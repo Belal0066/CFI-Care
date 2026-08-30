@@ -101,7 +101,7 @@ router.post("/keycloak-register", requireApiAuth, requireProvisionerClient, asyn
     return res.status(200).json({ ok: true, resourceType, fhirId: userId });
 
   } catch (e) {
-    console.error("[PROVISION] failed:", e.response?.data , e.message);
+    console.error("[PROVISION] failed:", e.response?.data, e.message);
     return res.status(500).json({ error: "provisioning failed" });
   }
 });

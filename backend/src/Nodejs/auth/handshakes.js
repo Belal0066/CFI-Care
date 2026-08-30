@@ -101,7 +101,7 @@ router.post('/verify-caregiver-otp', requireApiAuth, async (req, res) => {
 
     const requesterType = resolveRequesterType(req.jwt || req.kauth?.token?.grant);
 
-    // to dynamically add caregiver user role caregiver , dk if there's a better appraoch this is the best i could come up with :/
+    // to dynamically add caregiver user role caregiver, dk if there's a better appraoch this is the best i could come up with :/
     // let caregiverRoleAssignment =null;
     // if (requesterType!= "caregiver"){
     //   caregiverRoleAssignment="caregiver_onboarding";
@@ -310,7 +310,7 @@ router.get('/pending', requireApiAuth, async (req, res) => {
       if (raw) {
         pending.push(JSON.parse(raw));
       } else {
-        // expired — clean up the set
+        // expired,  clean up the set
         // await redis.sRem(`patient_pending:${patientId}`, handshakeId);
         await deletePendingGrant(handshakeId, patientId);
       }
@@ -340,7 +340,7 @@ router.get('/status/:handshakeId', requireApiAuth, async (req, res) => {
       return res.status(200).json({ status: "pending", handshakeId });
     }
 
-    // pending_grant is gone — check if an active grant was issued
+    // pending_grant is gone,  check if an active grant was issued
     const patientId = req.query.patientId;
     if (patientId) {
       const grant = await getGrantByRequesterAndPatient(requesterId, patientId);

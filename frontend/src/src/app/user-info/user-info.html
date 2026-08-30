@@ -170,14 +170,14 @@
                                         <tr *ngFor="let obs of enrichedLabData[i].observations"
                                             style="border-bottom:1px solid #f1f5f9">
                                             <td style="padding:7px 8px;color:#1a2332">
-                                                {{ obs.code?.text || obs.code?.coding?.[0]?.display || '—' }}
+                                                {{ obs.code?.text || obs.code?.coding?.[0]?.display || ', ' }}
                                                 <i *ngIf="isLowConfidence(obs)"
                                                    class="bi bi-exclamation-triangle-fill ms-1"
                                                    style="color:#d97706;font-size:10px"
                                                    title="Low extraction confidence"></i>
                                             </td>
                                             <td style="padding:7px 8px;text-align:right;font-weight:600;color:#1a2332">
-                                                {{ obs.valueQuantity?.value ?? obs.valueString ?? '—' }}
+                                                {{ obs.valueQuantity?.value ?? obs.valueString ?? ', ' }}
                                                 <span style="font-weight:400;color:#64748b">
                                                     {{ obs.valueQuantity?.unit ?? '' }}
                                                 </span>
@@ -199,7 +199,7 @@
                                                     {{ obs.referenceRange?.[0]?.text }}
                                                 </ng-container>
                                                 <ng-container *ngIf="obs.referenceRange?.[0]?.low?.value == null && obs.referenceRange?.[0]?.high?.value == null && !obs.referenceRange?.[0]?.text">
-                                                    —
+                                                   , 
                                                 </ng-container>
                                             </td>
                                         </tr>

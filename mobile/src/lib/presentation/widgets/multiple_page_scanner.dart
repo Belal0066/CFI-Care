@@ -25,7 +25,7 @@ class _MultiPageScannerState extends State<MultiPageScanner> {
   bool isLevel = false;
   bool _isProcessing = false;
 
-  // Blur check state — reset after each capture decision
+  // Blur check state,  reset after each capture decision
   bool _isCheckingBlur = false;
   bool _lastPageBlurry = false;
   String? _pendingPagePath;    // cropped path waiting for user decision
@@ -352,7 +352,7 @@ class _MultiPageScannerState extends State<MultiPageScanner> {
           if (_enhancedPagePath != null)
             _buildEnhancedPreview(),
 
-          // BLUR RESULT BANNER — appears right after capture (hidden during enhanced preview)
+          // BLUR RESULT BANNER,  appears right after capture (hidden during enhanced preview)
           if (_enhancedPagePath == null &&
               (_isCheckingBlur || _pendingPagePath != null))
             Positioned(
@@ -395,7 +395,7 @@ class _MultiPageScannerState extends State<MultiPageScanner> {
       );
     }
 
-    // Check complete — sharp page
+    // Check complete,  sharp page
     if (!_lastPageBlurry) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -427,7 +427,7 @@ class _MultiPageScannerState extends State<MultiPageScanner> {
       );
     }
 
-    // Check complete — blurry page
+    // Check complete,  blurry page
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -556,7 +556,7 @@ class _MultiPageScannerState extends State<MultiPageScanner> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                 child: Row(
                   children: [
-                    // Retake — throw away everything
+                    // Retake,  throw away everything
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _retakePage,

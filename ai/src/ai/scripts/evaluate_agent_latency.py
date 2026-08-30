@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Agent Latency Benchmark — measures the full LangGraph agent graph including the
+Agent Latency Benchmark,  measures the full LangGraph agent graph including the
 real LLM call in generate_response. Times each node individually.
 
 Usage: PYTHONPATH=$PWD python3 scripts/evaluate_agent_latency.py
@@ -37,7 +37,7 @@ def test(name: str, condition: bool, detail: str = "") -> None:
         FAIL += 1
         msg = f"  ❌ {name}"
         if detail:
-            msg += f" — {detail}"
+            msg += f",  {detail}"
         print(msg)
 
 
@@ -140,7 +140,7 @@ def main() -> int:
 
     results = []
 
-    # Query 1: Gamma cohort — Enalapril safety (medication intent)
+    # Query 1: Gamma cohort,  Enalapril safety (medication intent)
     r1 = benchmark_query(
         query="Is it safe to escalate the patient's Enalapril prescription?",
         patient_id="pat-cohort-gamma",
@@ -149,7 +149,7 @@ def main() -> int:
     )
     results.append(r1)
 
-    # Query 2: Gamma cohort — differential diagnosis
+    # Query 2: Gamma cohort,  differential diagnosis
     r2 = benchmark_query(
         query="What diagnoses contribute to this patient's hypertension complexity?",
         patient_id="pat-cohort-gamma",

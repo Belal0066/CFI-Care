@@ -275,7 +275,7 @@ def main():
     print(f"  • P95:    {results['aggregate_statistics']['p95_latency_ms']:.0f}ms")
     print(f"  • P99:    {results['aggregate_statistics']['p99_latency_ms']:.0f}ms")
     
-    print(f"  (Deterministic pipeline only — no LLM. See evaluate_agent_latency.py for full graph timing.)")
+    print(f"  (Deterministic pipeline only,  no LLM. See evaluate_agent_latency.py for full graph timing.)")
     
     print("\nThesis Target Achievement:")
     p95 = results['aggregate_statistics']['p95_latency_ms']

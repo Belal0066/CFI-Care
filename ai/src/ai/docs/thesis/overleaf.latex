@@ -161,7 +161,7 @@ The practical utility of the MedGemma framework is demonstrated through its abil
 
 \subsection{Clinical Synthesis and Retrieval-Augmented Generation}
 
-Figure \ref{fig:summarize_encounters} demonstrates the system's capability to generate a longitudinal summary of a patient's clinical course. By utilizing a \textbf{Local RAG (Retrieval-Augmented Generation)} architecture, the model parses data across multiple encounters—in this case, ten distinct interactions between December 1 and December 21, 2025. 
+Figure \ref{fig:summarize_encounters} demonstrates the system's capability to generate a longitudinal summary of a patient's clinical course. By utilizing a \textbf{Local RAG (Retrieval-Augmented Generation)} architecture, the model parses data across multiple encounters, in this case, ten distinct interactions between December 1 and December 21, 2025. 
 
 The system successfully identifies the primary diagnosis of \textit{Mycoplasma Pneumonia} and synthesizes critical safety information, such as the patient's allergy to the penicillin class (Amoxicillin). Notably, the interface provides \textbf{Verification Sources}, allowing clinicians to trace summarized points back to specific encounter IDs, ensuring transparency and reducing the risk of model hallucinations.
 
@@ -317,7 +317,7 @@ The evaluation demonstrates that the system achieves:
     \item \textbf{Temporal Accuracy:} Correct longitudinal tracking of diagnostic progression with full citation auditability.
 \end{itemize}
 
-These results validate the architectural choices—TOON normalization, intent-driven retrieval, and bounded reasoning—as effective mechanisms for building trustworthy clinical AI.
+These results validate the architectural choices, TOON normalization, intent-driven retrieval, and bounded reasoning, as effective mechanisms for building trustworthy clinical AI.
 
 
 % --- Section 8: Performance ---
@@ -371,7 +371,7 @@ While the RAG architecture provides a robust grounding mechanism, several fronti
 \begin{itemize}
     \item \textbf{The ``Lost-in-the-Middle'' Phenomenon:} Despite expanding context windows, LLMs often struggle to retrieve information buried in the middle of long patient trajectories (100+ document chunks). This necessitates more advanced \textit{re-ranking} architectures and better memory management.
     \item \textbf{Retrieval Noise and Domain Shift:} Standard embedding models may suffer from performance degradation when moving between specialties (e.g., from Oncology to Pediatrics) due to the dense use of niche acronyms and shifting semantic definitions. We mitigate this by using medical-domain embedding models like \texttt{ModernPubMedBERT}.
-    \item \textbf{Temporal Reasoning Gaps:} Current RAG systems excel at ``point-in-time'' retrieval but still struggle with complex causal reasoning over time—such as determining if a specific medication \textit{caused} a later adverse event or if it was merely correlated. We attempt to solve this with \textbf{Agentic RAG} and Multi-Step LLM Reasoning.
+    \item \textbf{Temporal Reasoning Gaps:} Current RAG systems excel at ``point-in-time'' retrieval but still struggle with complex causal reasoning over time, such as determining if a specific medication \textit{caused} a later adverse event or if it was merely correlated. We attempt to solve this with \textbf{Agentic RAG} and Multi-Step LLM Reasoning.
 \end{itemize}
 
 \subsection{Clinical and Operational Hurdles}
@@ -394,7 +394,7 @@ The implementation of a longitudinal, evidence-grounded RAG system offers a para
 \subsection{Conclusion}
 This thesis has presented an architecture for a clinical RAG system that prioritizes faithfulness, auditability, and temporal consistency. By combining TOON-normalized patient records, intent-driven retrieval, and bounded reasoning with local LLM inference, we have demonstrated a viable path toward safety-critical clinical AI. 
 
-The results from our evaluations—achieving 100\% faithfulness and sub-millisecond retrieval—validate that the information paradox in modern EHRs can be addressed without compromising patient safety. As the field of medical AI moves toward multi-agent systems and larger longitudinal datasets, the principles of citation-grounding and determinant intent-routing will remain fundamental to building systems that clinicians can trust.
+The results from our evaluations, achieving 100\% faithfulness and sub-millisecond retrieval, validate that the information paradox in modern EHRs can be addressed without compromising patient safety. As the field of medical AI moves toward multi-agent systems and larger longitudinal datasets, the principles of citation-grounding and determinant intent-routing will remain fundamental to building systems that clinicians can trust.
 
 \vfill
 \begin{center}

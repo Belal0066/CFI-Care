@@ -234,7 +234,7 @@ def _fallback_coding(system: str, code: str, display: str) -> dict[str, Any]:
 def _narrative(resource_type: str, detail: str | None = None) -> dict[str, Any]:
     text = f"Generated narrative for {resource_type}"
     if detail:
-        text += f" — {detail}"
+        text += f",  {detail}"
     return {
         "status": "generated",
         "div": f"<div xmlns=\"http://www.w3.org/1999/xhtml\">{text}</div>",
@@ -361,7 +361,7 @@ _LATEX_SYMBOLS: dict[str, str] = {
     r"\Omega": "Ω",
 }
 
-# Characters allowed in a valid UCUM code (subset check — if anything else remains we skip system claim)
+# Characters allowed in a valid UCUM code (subset check,  if anything else remains we skip system claim)
 _UCUM_SAFE_PATTERN = re.compile(r"^[A-Za-z0-9 /\.\[\]\{\}\^\-\+\(\)_°%'\"]+$")
 
 
@@ -370,7 +370,7 @@ def _sanitize_unit(raw: str) -> str:
 
     Replaces known LaTeX sequences with Unicode equivalents, strips $ delimiters,
     and collapses whitespace.  Returns the cleaned string (may still not be a
-    valid UCUM code — callers should check before claiming system = UCUM).
+    valid UCUM code,  callers should check before claiming system = UCUM).
     """
     if not raw:
         return raw
@@ -569,7 +569,7 @@ def _map_composition(
             "coding": [{"system": "http://loinc.org", "code": code_info[0], "display": code_info[1]}],
             "text": code_info[1],
         },
-        "title": f"{code_info[1]} — Clinical Summary",
+        "title": f"{code_info[1]},  Clinical Summary",
         "date": _normalize_date(encounter_date) or str(date.today()),
         "subject": [{"reference": patient_ref}],
         "author": [{"display": "DOC2FHIR AI Pipeline"}],

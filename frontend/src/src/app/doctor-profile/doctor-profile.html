@@ -186,7 +186,7 @@
                   {{ slot.patientName }}
                 </span>
                 <ng-template #noPatient>
-                  <span style="color:var(--t3);font-size:11px">—</span>
+                  <span style="color:var(--t3);font-size:11px">, </span>
                 </ng-template>
               </td>
               <td style="color:var(--t2)">{{ fmt(slot.start) }}</td>
@@ -270,7 +270,7 @@
       </div>
       <div class="def-item">
         <div class="def-term"><span class="def-badge unavail">Unavailable</span></div>
-        <div class="def-desc">Blocked by the doctor — break or admin time. Cannot be booked.</div>
+        <div class="def-desc">Blocked by the doctor,  break or admin time. Cannot be booked.</div>
       </div>
     </div>
   </div>

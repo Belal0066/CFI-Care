@@ -2,7 +2,7 @@
     "job": {
         "job_id": "job_cfb5b373b94f427a9b7bbe86e19479cc",
         "state": "COMPLETED",
-        "detail": "Successfully processed and delivered — verified DocumentReference/4588 in Neon DB",
+        "detail": "Successfully processed and delivered,  verified DocumentReference/4588 in Neon DB",
         "filename": "diff lightning 2-3.pdf",
         "progress": 100.0,
         "created_at": "2026-05-29T03:56:54.525317Z",
@@ -81,7 +81,7 @@
         },
         {
             "state": "COMPLETED",
-            "detail": "Successfully processed and delivered — verified DocumentReference/4588 in Neon DB",
+            "detail": "Successfully processed and delivered,  verified DocumentReference/4588 in Neon DB",
             "created_at": "2026-05-29T03:58:38.260726+00:00",
             "payload": {
                 "verification": {
@@ -163,7 +163,7 @@
                     "id": "e99fbf5f-0019-569a-9ba9-eae6f9ee0761",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Patient — Mr. Saubhik Bhaumik</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Patient,  Mr. Saubhik Bhaumik</div>"
                     },
                     "name": [
                         {
@@ -188,7 +188,7 @@
                     "id": "ca6df1ee-ed44-57cc-a84e-69d5d2dd1473",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation — HEMOGLOBIN</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation,  HEMOGLOBIN</div>"
                     },
                     "status": "final",
                     "code": {
@@ -270,7 +270,7 @@
                     "id": "3e6b0177-e0c7-5f3c-826e-af880f658eff",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation — TOTAL LEUKOCYTE COUNT</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation,  TOTAL LEUKOCYTE COUNT</div>"
                     },
                     "status": "final",
                     "code": {
@@ -352,7 +352,7 @@
                     "id": "2035eac1-ee0b-5d7f-babb-f5e4563e54b0",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation — NEUTROPHILS</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation,  NEUTROPHILS</div>"
                     },
                     "status": "final",
                     "code": {
@@ -434,7 +434,7 @@
                     "id": "c7f54028-3500-5e7a-974b-88c21ec06cd7",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation — LYMPHOCYTE</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation,  LYMPHOCYTE</div>"
                     },
                     "status": "final",
                     "code": {
@@ -516,7 +516,7 @@
                     "id": "6812adaf-b86a-5caf-bfec-7de702d97502",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation — EOSINOPHILS</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Observation,  EOSINOPHILS</div>"
                     },
                     "status": "final",
                     "code": {
@@ -588,7 +588,7 @@
                     "id": "2cc79fb8-f339-525c-b108-cdbce6c0bf87",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for DiagnosticReport — Laboratory Report</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for DiagnosticReport,  Laboratory Report</div>"
                     },
                     "status": "final",
                     "code": {
@@ -640,7 +640,7 @@
                     "id": "f9708fac-285f-5df1-8fa6-6123988e693e",
                     "text": {
                         "status": "generated",
-                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Composition — Laboratory Report</div>"
+                        "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Generated narrative for Composition,  Laboratory Report</div>"
                     },
                     "status": "final",
                     "type": {
@@ -653,7 +653,7 @@
                         ],
                         "text": "Laboratory Report"
                     },
-                    "title": "Laboratory Report — Clinical Summary",
+                    "title": "Laboratory Report,  Clinical Summary",
                     "date": "2024-10-17",
                     "subject": [
                         {

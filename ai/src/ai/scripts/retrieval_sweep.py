@@ -100,7 +100,7 @@ def evaluate_hybrid_config(
         results = retriever.search(patient_id=patient_id, query=query_text, limit=10)
         elapsed = time.time() - start
 
-        # Qdrant point IDs are UUID5 hashes — compare against the original ID in payload
+        # Qdrant point IDs are UUID5 hashes,  compare against the original ID in payload
         retrieved_ids = [r.anchor_id for r in results]
 
         recall_1 = evaluate_recall_at_k(retrieved_ids, relevant, 1)

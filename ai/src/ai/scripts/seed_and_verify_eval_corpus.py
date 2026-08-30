@@ -34,7 +34,7 @@ def run_system_seeding():
     dense_embedder = TextEmbedding(model_name="BAAI/bge-base-en-v1.5")
     sparse_embedder = SparseTextEmbedding(model_name="prithivida/Splade_PP_en_v1")
 
-    # Recreate collection — wipe stale 10-doc footprint
+    # Recreate collection,  wipe stale 10-doc footprint
     print(f"Recreating collection '{collection_name}'...")
     client.recreate_collection(
         collection_name=collection_name,

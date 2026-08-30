@@ -60,7 +60,7 @@ echo "========================================"
 echo " DOC2FHIR Integration Test Runner"
 echo "========================================"
 if [ "$INCLUDE_SLOW" = false ]; then
-    echo " Mode: fast (skip WAL storm — use --slow to include)"
+    echo " Mode: fast (skip WAL storm,  use --slow to include)"
 else
     echo " Mode: full (including slow WAL integrity tests)"
 fi

@@ -194,9 +194,9 @@ The practical utility of the MedGemma framework is demonstrated through its abil
 
 \subsection{Clinical Synthesis and Retrieval-Augmented Generation}
 
-demonstrates the system's capability to generate a longitudinal summary of a patient's clinical course. By utilizing a \textbf{RAG (Retrieval-Augmented Generation)} architecture, the model parses data across multiple encounters—in this case, ten distinct interactions between December 1 and December 21, 2025. 
+demonstrates the system's capability to generate a longitudinal summary of a patient's clinical course. By utilizing a \textbf{RAG (Retrieval-Augmented Generation)} architecture, the model parses data across multiple encounters, in this case, ten distinct interactions between December 1 and December 21, 2025. 
 
-The system successfully identifies the primary diagnosis of \textit{Mycoplasma Pneumonia} and synthesizes critical safety information, such as the patient's allergy to the penicillin class (Amoxicillin). Notably, the interface provides \textbf{Verification Sources} and a \textbf{Confidence Assessment} block, allowing clinicians to trace summarized points back to specific encounter IDs while also gauging the system's certainty in its output. Each response concludes with a structured confidence breakdown covering intent routing, evidence quality, response consistency, and factual verification—ensuring transparency and reducing the risk of model hallucinations.
+The system successfully identifies the primary diagnosis of \textit{Mycoplasma Pneumonia} and synthesizes critical safety information, such as the patient's allergy to the penicillin class (Amoxicillin). Notably, the interface provides \textbf{Verification Sources} and a \textbf{Confidence Assessment} block, allowing clinicians to trace summarized points back to specific encounter IDs while also gauging the system's certainty in its output. Each response concludes with a structured confidence breakdown covering intent routing, evidence quality, response consistency, and factual verification, ensuring transparency and reducing the risk of model hallucinations.
 
 \begin{figure}[htbp]
     \centering
@@ -350,7 +350,7 @@ The evaluation demonstrates that the system achieves:
     \item \textbf{Temporal Accuracy:} Correct longitudinal tracking of diagnostic progression with full citation auditability.
 \end{itemize}
 
-These results validate the architectural choices—TOON normalization, intent-driven retrieval, bounded reasoning, and multi-layer confidence scoring—as effective mechanisms for building trustworthy clinical AI.
+These results validate the architectural choices, TOON normalization, intent-driven retrieval, bounded reasoning, and multi-layer confidence scoring, as effective mechanisms for building trustworthy clinical AI.
 
 
 % --- Section 7: Performance ---
@@ -370,7 +370,7 @@ The system is currently deployed on a Ubuntu Server cloud instance BWS (Belal We
 
     \item \textbf{Software Stack:}
     \begin{itemize}
-        \item \textbf{Inference Engine:} \texttt{llama.cpp} server with full CUDA offloading and \texttt{FlashAttention-2} enabled. The MedGemma 1.5-4b-it model is quantized to \texttt{Q6\_K} format, occupying approximately 5.4GB of VRAM. The KV-cache at 4,096-token context consumes roughly 1.6GB (FP16), and CUDA context adds another $\sim$0.3GB, bringing the steady-state total to $\sim$7.3GB — safely within the 8GB RTX 2070 budget. FlashAttention-2 reduces KV-cache memory bandwidth by fusing the attention kernels, preventing OOM failures during deep-context inference.
+        \item \textbf{Inference Engine:} \texttt{llama.cpp} server with full CUDA offloading and \texttt{FlashAttention-2} enabled. The MedGemma 1.5-4b-it model is quantized to \texttt{Q6\_K} format, occupying approximately 5.4GB of VRAM. The KV-cache at 4,096-token context consumes roughly 1.6GB (FP16), and CUDA context adds another $\sim$0.3GB, bringing the steady-state total to $\sim$7.3GB,  safely within the 8GB RTX 2070 budget. FlashAttention-2 reduces KV-cache memory bandwidth by fusing the attention kernels, preventing OOM failures during deep-context inference.
         \item \textbf{Vector Database:} Qdrant (v1.7.0) running in a lightweight Docker container. It manages the High-Dimensional Vector Space (768d) for patient encounter retrieval, utilizing \texttt{HNSW} indexing for sub-millisecond search latencies.
         \item \textbf{Clinical Data Source:} Redis Cloud connected to HAPI FHIR R4 server for standards-compliant data persistence, ensuring the system can integrate with modern EHR architectures.
         \item \textbf{Application Layer:} A FastAPI backend orchestrates the RAG pipeline, connecting the CPU-bound embedding generation with the GPU-bound inference. Streamlit serves as the clinical dashboard, while an MCP (Model Context Protocol) server allows internet connectivity.

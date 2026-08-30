@@ -164,7 +164,7 @@ const getCurrentPatient = async (req, res) => {
       sub = req.kauth.token.grant.sub;
     }
 
-    //fallback , probs not needed :/
+    //fallback, probs not needed :/
 
     // if (!sub) {
     //   const forwarded = req.headers['x-auth-request-access-token'] || req.headers['x-access-token'] ||

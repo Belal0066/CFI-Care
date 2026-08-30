@@ -549,7 +549,7 @@ class DocumentDetailScreen extends StatelessWidget {
         return (
           icon: Icons.warning_amber_outlined,
           color: Colors.orange,
-          label: 'Upload failed — retrying',
+          label: 'Upload failed,  retrying',
           badge: 'RETRYING',
         );
       default:

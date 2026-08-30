@@ -1156,7 +1156,7 @@ def build_home() -> str:
 
       mPageTpsVal.textContent = pageTps.toFixed(2) + ' p/s';
       const pagesMin = (pageTps * 60).toFixed(1);
-      mPageMin.textContent = `≈ ${pagesMin} pages/min ${pageTps < 1 && pageTps > 0 ? '— below 1 p/s target' : ''}`;
+      mPageMin.textContent = `≈ ${pagesMin} pages/min ${pageTps < 1 && pageTps > 0 ? ',  below 1 p/s target' : ''}`;
       if (pageTps > 0 && pageTps < 0.2) cardPageTps.classList.add('warning'); else cardPageTps.classList.remove('warning');
 
       document.getElementById('m-token-tps').textContent = totalTokenTps.toFixed(1);
@@ -1178,7 +1178,7 @@ def build_home() -> str:
       
       const bLabel = document.getElementById('t-bottleneck-label');
       if (tVlm / tTotal > 0.8) {
-        bLabel.textContent = `VLM recognition is ${(tVlm/tTotal*100).toFixed(1)}% of elapsed time — bottleneck`;
+        bLabel.textContent = `VLM recognition is ${(tVlm/tTotal*100).toFixed(1)}% of elapsed time,  bottleneck`;
       } else {
         bLabel.textContent = '';
       }
@@ -1216,8 +1216,8 @@ def build_home() -> str:
              const item = document.createElement('div');
              item.className = 'config-item';
              let note = '';
-             if (key === 'gpu_memory_utilization' && val < 0.5) note = 'Conservative — try 0.55+ for better KV cache';
-             if (key === 'enforce_eager' && val === true) note = 'Disables CUDA graph — reduces throughput';
+             if (key === 'gpu_memory_utilization' && val < 0.5) note = 'Conservative,  try 0.55+ for better KV cache';
+             if (key === 'enforce_eager' && val === true) note = 'Disables CUDA graph,  reduces throughput';
              if (key === 'max_model_len' && val <= 2048) note = 'Safe for 8 GB. Increase to 4096 if needed';
              
              item.innerHTML = `

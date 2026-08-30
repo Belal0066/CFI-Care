@@ -334,7 +334,7 @@ export class UserInfo implements OnInit {
           }
         },
         error: () => {
-          // Keep empty arrays on error — the episode card will show "no data" states
+          // Keep empty arrays on error,  the episode card will show "no data" states
         },
       });
   }
@@ -399,7 +399,7 @@ export class UserInfo implements OnInit {
 
     if (attachment.url) {
       const url: string = attachment.url;
-      // FHIR relative Binary reference (e.g. "Binary/bin-123") — fetch via backend
+      // FHIR relative Binary reference (e.g. "Binary/bin-123"),  fetch via backend
       const binaryMatch = url.match(/^Binary\/(.+)$/i);
       if (binaryMatch) {
         this.patientApi.getBinaryResource(binaryMatch[1]).subscribe({
@@ -576,12 +576,12 @@ export class UserInfo implements OnInit {
       recentLabResults: [
         'CBC Panel (10/17/2024)',
         'Lipid Panel (10/17/2024)',
-        'Urinalysis — no linked data (10/17/2024)',
+        'Urinalysis,  no linked data (10/17/2024)',
       ],
       episodes: [],
     };
 
-    // Mock DocumentReferences — first two have a sentinel URL so hasLabPdf returns true
+    // Mock DocumentReferences,  first two have a sentinel URL so hasLabPdf returns true
     this.rawDocumentReferences = [
       {
         id: 'mock-dr-1',
@@ -620,10 +620,10 @@ export class UserInfo implements OnInit {
 
     // Directly populate enrichedLabData with realistic mock linked resources
     this.enrichedLabData = [
-      // ── Lab 1: CBC — mix of N / L / H results + low-confidence warnings ──
+      // ── Lab 1: CBC,  mix of N / L / H results + low-confidence warnings ──
       {
         composition: {
-          title: 'Complete Blood Count — Clinical Summary',
+          title: 'Complete Blood Count,  Clinical Summary',
           date: '2024-10-17',
           section: [
             {
@@ -762,10 +762,10 @@ export class UserInfo implements OnInit {
         observationsLoaded: true,
       },
 
-      // ── Lab 2: Lipid Panel — elevated cholesterol + low HDL ──
+      // ── Lab 2: Lipid Panel,  elevated cholesterol + low HDL ──
       {
         composition: {
-          title: 'Lipid Panel — Clinical Summary',
+          title: 'Lipid Panel,  Clinical Summary',
           date: '2024-10-17',
           section: [
             {
@@ -887,7 +887,7 @@ export class UserInfo implements OnInit {
         observationsLoaded: true,
       },
 
-      // ── Lab 3: Urinalysis — no FHIR resources linked (shows fallback) ──
+      // ── Lab 3: Urinalysis,  no FHIR resources linked (shows fallback) ──
       {
         composition: null,
         report: null,

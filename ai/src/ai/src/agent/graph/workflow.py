@@ -89,7 +89,7 @@ def _prepare_retrieval_retry(state: ClinicalAgentState) -> Dict[str, Any]:
         current_k = state.get("retrieval_top_k") or retriever_config.retrieval_top_k
         widened_k = current_k * retriever_config.retry_top_k_multiplier
         logger.info(
-            f"Retrieval insufficient (retry {iterations}/{retriever_config.max_retrieval_retries}) — "
+            f"Retrieval insufficient (retry {iterations}/{retriever_config.max_retrieval_retries}),  "
             f"widening top-k {current_k} -> {widened_k}, intent filter off"
         )
         return {
@@ -100,7 +100,7 @@ def _prepare_retrieval_retry(state: ClinicalAgentState) -> Dict[str, Any]:
     current_threshold = state.get("retrieval_threshold", retriever_config.retrieval_gatekeeper_threshold)
     relaxed_threshold = current_threshold * retriever_config.retrieval_retry_threshold_factor
     logger.info(
-        f"Retrieval insufficient (retry {iterations}/{retriever_config.max_retrieval_retries}) — "
+        f"Retrieval insufficient (retry {iterations}/{retriever_config.max_retrieval_retries}),  "
         f"relaxing threshold {current_threshold:.3f} -> {relaxed_threshold:.3f}"
     )
     return {"retrieval_iterations": iterations, "retrieval_threshold": relaxed_threshold}
@@ -164,7 +164,7 @@ def route_intent(state):
 
     # Low confidence → broad RAG (safer than hallucinating from internet sources)
     if confidence < CONFIDENCE_THRESHOLD:
-        logger.info(f"Low routing confidence ({confidence:.2f} < {CONFIDENCE_THRESHOLD}) — falling back to broad RAG retrieval")
+        logger.info(f"Low routing confidence ({confidence:.2f} < {CONFIDENCE_THRESHOLD}),  falling back to broad RAG retrieval")
         return "rag_retrieve"
 
     if intent in rag_intents:
@@ -183,7 +183,7 @@ workflow.add_conditional_edges(
     }
 )
 
-# RAG Path — bounded adaptive retry before reasoning on insufficient evidence
+# RAG Path,  bounded adaptive retry before reasoning on insufficient evidence
 def route_after_retrieval(state):
     """
     When retriever_config.graded_retrieval_evaluator_enabled is off
@@ -192,8 +192,8 @@ def route_after_retrieval(state):
 
     When on, retrieval_grade (set by _grade_retrieval in nodes.py) selects
     among three branches: proceed (sufficient), a model-controlled
-    reformulation retry (ambiguous — the "Agentic RAG" branch), or a
-    deterministic corrective fallback (insufficient — the "Corrective RAG"
+    reformulation retry (ambiguous,  the "Agentic RAG" branch), or a
+    deterministic corrective fallback (insufficient,  the "Corrective RAG"
     branch). Both branches remain bounded by the same
     retrieval_iterations / max_retrieval_retries counter as the plain path.
     """
@@ -239,7 +239,7 @@ def route_after_insufficient_evidence(state):
 def route_after_reason(state):
     """After clinical reasoning, go to MCP for external drug-safety evidence if needed."""
     if state.get("needs_drug_check", False):
-        logger.info("needs_drug_check=True — routing reason → mcp_search for external evidence")
+        logger.info("needs_drug_check=True,  routing reason → mcp_search for external evidence")
         return "mcp_search"
     return "generate"
 
@@ -256,7 +256,7 @@ workflow.add_edge("mcp_search", "generate")
 # Visualization Path
 workflow.add_edge("visualize", "generate")
 
-# Audit Path — self-correction loop after generation
+# Audit Path,  self-correction loop after generation
 workflow.add_edge("generate", "audit_claims")
 
 
@@ -265,15 +265,15 @@ def route_after_audit(state):
     If the retry budget is exhausted without passing, fail closed instead of
     returning a response whose claims never verified against evidence."""
     if state.get("audit_passed", True):
-        logger.info("Audit passed — computing confidence")
+        logger.info("Audit passed,  computing confidence")
         return "compute_confidence"
 
     retries = state.get("audit_retry_count", 0)
     if retries < MAX_AUDIT_RETRIES:
-        logger.info(f"Audit failed — retry {retries + 1}/{MAX_AUDIT_RETRIES}")
+        logger.info(f"Audit failed,  retry {retries + 1}/{MAX_AUDIT_RETRIES}")
         return "retry_generate"
 
-    logger.warning(f"Audit failed after {MAX_AUDIT_RETRIES} retries — abstaining rather than returning unverified content")
+    logger.warning(f"Audit failed after {MAX_AUDIT_RETRIES} retries,  abstaining rather than returning unverified content")
     return "abstain"
 
 
@@ -296,7 +296,7 @@ def _abstain_on_failed_audit(state: ClinicalAgentState) -> Dict[str, Any]:
     exhausting its retry budget without the audit passing, or the graded
     retrieval evaluator's Corrective-RAG branch finding no relevant patient
     data at all with no general-knowledge fallback available. One
-    mechanism, one node — the message varies by reason rather than
+    mechanism, one node,  the message varies by reason rather than
     duplicating the abstention machinery.
     """
     reason = state.get("abstain_reason") or "default"

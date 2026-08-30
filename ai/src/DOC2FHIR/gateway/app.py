@@ -37,7 +37,7 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
 
     if not settings.internal_secret:
         logger.warning(
-            "DOC2FHIR_INTERNAL_SECRET is not set — the X-Internal-Secret check on "
+            "DOC2FHIR_INTERNAL_SECRET is not set,  the X-Internal-Secret check on "
             "internal endpoints will reject any caller that sends that header."
         )
 
@@ -449,7 +449,7 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
                     if evt.get("state") in {"COMPLETED", "FAILED", "SERVER_BUSY"}:
                         break
                 except asyncio.TimeoutError:
-                    # Keepalive ping — client should ignore unknown types
+                    # Keepalive ping,  client should ignore unknown types
                     await websocket.send_json({"type": "ping"})
         except WebSocketDisconnect:
             pass
@@ -676,7 +676,7 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
 
         The bundle was already fully assembled and saved before the job
         stopped short of delivery (low-confidence extraction and/or failed
-        FHIR validation) — this delivers exactly that saved bundle to the
+        FHIR validation),  this delivers exactly that saved bundle to the
         normally-configured downstream target (Node.js or HAPI FHIR,
         whichever `downstream_type` selects), the same adapter selection
         process_job itself uses. It does not re-run OCR, extraction, or
@@ -690,7 +690,7 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
         if job.state != JobStatus.NEEDS_REVIEW:
             raise HTTPException(
                 status_code=400,
-                detail=f"Job is in state {job.state.value}, not NEEDS_REVIEW — nothing to approve.",
+                detail=f"Job is in state {job.state.value}, not NEEDS_REVIEW,  nothing to approve.",
             )
 
         if not job.fhir_output_path:

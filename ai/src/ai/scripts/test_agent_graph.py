@@ -38,7 +38,7 @@ def test(name: str, condition: bool, detail: str = "") -> None:
         FAIL += 1
         msg = f"  ❌ {name}"
         if detail:
-            msg += f" — {detail}"
+            msg += f",  {detail}"
         print(msg)
 
 
@@ -168,7 +168,7 @@ def test_graph_invoke() -> None:
     print("\n─── Graph Invocation Tests ───")
     from src.agent.graph.workflow import app
 
-    # Test A: Mode = "chat" — simplest path, no retrieval needed
+    # Test A: Mode = "chat",  simplest path, no retrieval needed
     state = build_state(mode="chat")
     result = app.invoke(state)
     msgs = result.get("messages", [])

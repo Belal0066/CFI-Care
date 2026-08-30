@@ -80,7 +80,7 @@ class FamilyAccessProvider with ChangeNotifier {
     try {
       _pendingRequests = await repository.getPendingFamilyRequests();
     } catch (_) {
-      // silently ignore — pending section stays empty
+      // silently ignore,  pending section stays empty
     } finally {
       _isLoadingPending = false;
       notifyListeners();

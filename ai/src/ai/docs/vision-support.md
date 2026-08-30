@@ -233,7 +233,7 @@ identify image.jpg  # requires ImageMagick
 
 - [Dashboard Usage Guide](ui-usage-guide.md)
 - [Data Reference](data-reference.md)
-- [../README.md](../README.md) — launch instructions
+- [../README.md](../README.md),  launch instructions
 
 ---
 

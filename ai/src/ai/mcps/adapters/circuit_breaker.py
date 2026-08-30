@@ -3,7 +3,7 @@ A small async circuit breaker for MedMCP's external API adapters
 (PubMed, OpenFDA, MedlinePlus).
 
 These are third-party dependencies outside our control, with their own
-rate limits and uptime — this is the hop the architecture redesign
+rate limits and uptime,  this is the hop the architecture redesign
 specifically justified a circuit breaker for, as distinct from the
 client -> MCP-server hop (a co-located dependency, where a breaker adds
 no value and isn't added here).
@@ -54,7 +54,7 @@ class CircuitBreaker:
         current = self.state
         if current == CircuitState.OPEN:
             raise CircuitOpenError(
-                f"Circuit '{self.name}' is open — failing fast without calling the external API"
+                f"Circuit '{self.name}' is open,  failing fast without calling the external API"
             )
 
         try:
@@ -67,13 +67,13 @@ class CircuitBreaker:
                     self._opened_at = time.monotonic()
                     logger.warning(
                         f"Circuit '{self.name}' opened after {self._consecutive_failures} "
-                        f"consecutive failures — failing fast for {self.reset_timeout_sec:.0f}s"
+                        f"consecutive failures,  failing fast for {self.reset_timeout_sec:.0f}s"
                     )
             raise
         else:
             async with self._lock:
                 if self._state != CircuitState.CLOSED:
-                    logger.info(f"Circuit '{self.name}' closed — external API call recovered")
+                    logger.info(f"Circuit '{self.name}' closed,  external API call recovered")
                 self._consecutive_failures = 0
                 self._state = CircuitState.CLOSED
             return result

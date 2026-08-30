@@ -918,7 +918,7 @@
             width: 14px;
             outline: none;
           ">
-            <option value="">—</option>
+            <option value="">, </option>
             <option value="finish_case">🏁 Finish</option>
             <option value="in_progress">▶ Reopen</option>
           </select>
@@ -3680,7 +3680,7 @@ container.selectAll(".timeline-link-hitbox")
     //     });
     //     await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
 
-    //     // The SVG uses width/height="100%" — read actual dimensions from viewBox instead.
+    //     // The SVG uses width/height="100%",  read actual dimensions from viewBox instead.
     //     let svgW = 1200, svgH = 600;
     //     const viewBox = svgEl.getAttribute("viewBox");
     //     if (viewBox) {
@@ -3916,7 +3916,7 @@ container.selectAll(".timeline-link-hitbox")
   //       },
   //       {
   //         title: "Diagnosis Nodes",
-  //         body: "A diagnosis node: white circle with a red border — starts a new independent branch. Only main-timeline nodes can start a branch. You cannot branch from an existing branch.",
+  //         body: "A diagnosis node: white circle with a red border,  starts a new independent branch. Only main-timeline nodes can start a branch. You cannot branch from an existing branch.",
   //         target: null,
   //         cardPos: "diagnosis",
   //         onEnter: () => {
@@ -4201,7 +4201,7 @@ container.selectAll(".timeline-link-hitbox")
       },
       allowClicks: true,   // user must click expand trigger
       allowModeChange: false,
-      waitForExpand: true  // special flag — advance only after an expand-trigger click
+      waitForExpand: true  // special flag,  advance only after an expand-trigger click
     },
     // 4 – Node details panel (user clicks a node)
     {
@@ -4255,11 +4255,11 @@ container.selectAll(".timeline-link-hitbox")
     // 10 – Switch to Chronological (user MUST click the toggle)
     {
       title: '<i class="bi bi-clock-history"></i> Switch to Chronological view',
-      body: "Click <strong>Chronological</strong> in the toggle to continue — events will lay out on a timeline.",
+      body: "Click <strong>Chronological</strong> in the toggle to continue,  events will lay out on a timeline.",
       cardPos: "below-element", highlight: ".toggle-group",
       onEnter: () => {
         clearPulse();
-        // On back-navigation the view may already be chronological — revert it so
+        // On back-navigation the view may already be chronological,  revert it so
         // the user can actually perform the switch action again.
         if (typeof window._getCurrentMode === 'function' && window._getCurrentMode() === 'chronological') {
           document.querySelectorAll(".toggle-btn").forEach(b => b.classList.remove("active"));
@@ -4334,7 +4334,7 @@ container.selectAll(".timeline-link-hitbox")
     // 16 – Click main timeline line (user clicks, menu opens, but choices are blocked)
     {
       title: '<i class="bi bi-circle-fill" style="color:#3B82F6"></i> Main timeline state',
-      body: "Click the <strong>main horizontal line</strong> to see its state options (In Progress / Finish Case). Menu will open — just look, no need to choose.",
+      body: "Click the <strong>main horizontal line</strong> to see its state options (In Progress / Finish Case). Menu will open,  just look, no need to choose.",
       cardPos: "bottom-left", highlight: null,
       onEnter: () => {
         clearPulse();
@@ -4390,7 +4390,7 @@ container.selectAll(".timeline-link-hitbox")
     if (el) el.classList.add("tut-pulse");
   }
 
-  // Interaction blocker — blocks everything EXCEPT elements the current step allows
+  // Interaction blocker,  blocks everything EXCEPT elements the current step allows
   let _blocker = null;
   function updateBlocker() {
     const step = STEPS[tutStep];
@@ -4408,7 +4408,7 @@ container.selectAll(".timeline-link-hitbox")
     }
 
     if (step.allowClicks) {
-      // Clicks allowed — no full-page blocker, but we still block node detail opens
+      // Clicks allowed,  no full-page blocker, but we still block node detail opens
       // (unless waitForNodeClick)
       return;
     }
@@ -4430,7 +4430,7 @@ container.selectAll(".timeline-link-hitbox")
     if (toggleGroup) toggleGroup.style.pointerEvents = "";
   }
 
-  // Advance-condition listeners — cleaned up on each step transition
+  // Advance-condition listeners,  cleaned up on each step transition
   let _stepListeners = [];
   function clearStepListeners() {
     _stepListeners.forEach(fn => fn());
@@ -4540,7 +4540,7 @@ container.selectAll(".timeline-link-hitbox")
     if (realRoot) {
       data.push(JSON.parse(JSON.stringify(realRoot)));
     } else {
-      // No real root — push the demo root so the tree has a valid anchor
+      // No real root,  push the demo root so the tree has a valid anchor
       data.push(JSON.parse(JSON.stringify(DEMO_DATA.find(n => n.id === "t1"))));
     }
 
@@ -4691,7 +4691,7 @@ container.selectAll(".timeline-link-hitbox")
   // ─── START / END ──────────────────────────────────────────────────────────────
 
   function doStartTutorial() {
-    if (!graphInitialized) return; // graph not ready yet — avoid crash on undefined data
+    if (!graphInitialized) return; // graph not ready yet,  avoid crash on undefined data
     tutActive = true;
     tutStep = 0;
     saveAndLoadDemo();
@@ -4727,7 +4727,7 @@ container.selectAll(".timeline-link-hitbox")
       position: relative;
       z-index: 2010 !important;
     }
-    /* SVG elements can't use outline — use filter glow instead */
+    /* SVG elements can't use outline,  use filter glow instead */
     circle.tut-pulse, line.tut-pulse, path.tut-pulse {
       outline: none !important;
       animation: none !important;
@@ -4764,7 +4764,7 @@ container.selectAll(".timeline-link-hitbox")
       <div style="font-size:36px;margin-bottom:10px;"><i class="bi bi-hospital" style="font-size:36px;color:#3B82F6;"></i></div>
       <h3 style="margin:0 0 8px;font-size:17px;color:#1E293B;">Welcome to MedFlow Graph</h3>
       <p style="margin:0 0 20px;font-size:13px;color:#6B7280;line-height:1.6;">
-        Would you like a quick <strong>interactive tour</strong>? It uses demo data — your real patient data is safe.
+        Would you like a quick <strong>interactive tour</strong>? It uses demo data,  your real patient data is safe.
       </p>
       <div style="display:flex;gap:10px;justify-content:center;">
         <button id="tutWelcomeSkip"  style="padding:9px 20px;border-radius:8px;border:1px solid #E5E7EB;background:white;color:#374151;font-size:13px;cursor:pointer;font-weight:500;">Skip for now</button>

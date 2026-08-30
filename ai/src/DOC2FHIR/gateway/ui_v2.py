@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified DOC2FHIR Command Center — FastAPI SPA, port 8503."""
+"""Unified DOC2FHIR Command Center,  FastAPI SPA, port 8503."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ OCR_URL = os.getenv("DOC2FHIR_OCR_URL", "http://127.0.0.1:7862")
 MAPPER_URL = os.getenv("DOC2FHIR_MAPPER_URL", "http://127.0.0.1:8070")
 HAPI_FHIR_URL = os.getenv("DOC2FHIR_HAPI_FHIR_URL", "http://127.0.0.1:8080/fhir")
 
-# Local-only by default — this debug UI is not meant to be exposed cross-origin.
+# Local-only by default,  this debug UI is not meant to be exposed cross-origin.
 UI_V2_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
@@ -43,7 +43,7 @@ UI_V2_ALLOWED_ORIGINS = [
 ]
 
 # Shared secret guarding destructive endpoints (history/FHIR resource deletion).
-# Unset by default — deletion is disabled until an operator explicitly sets it.
+# Unset by default,  deletion is disabled until an operator explicitly sets it.
 UI_V2_INTERNAL_SECRET = os.getenv("DOC2FHIR_INTERNAL_SECRET", "")
 
 
@@ -419,7 +419,7 @@ def build_home() -> str:
         <div class="field">
           <div id="pl-dropzone" class="dropzone" role="button" tabindex="0">
             <div class="dropzone-title">Drop PDF or Image</div>
-            <div class="dropzone-sub">Click to browse — .pdf .png .jpg .tif</div>
+            <div class="dropzone-sub">Click to browse,  .pdf .png .jpg .tif</div>
             <div id="pl-file-name" class="file-name"></div>
           </div>
           <input id="pl-file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp"/>
@@ -1059,7 +1059,7 @@ def build_home() -> str:
         document.getElementById('t-layout').style.width = (tLayout/tTotal*100)+'%';
         document.getElementById('t-vlm').style.width = (tVlm/tTotal*100)+'%';
         const bLabel = document.getElementById('ocr-bottleneck');
-        if (tVlm/tTotal > 0.8) bLabel.textContent = 'VLM is '+(tVlm/tTotal*100).toFixed(1)+'% of time — bottleneck';
+        if (tVlm/tTotal > 0.8) bLabel.textContent = 'VLM is '+(tVlm/tTotal*100).toFixed(1)+'% of time,  bottleneck';
         else bLabel.textContent = '';
 
         // Perf history
@@ -1133,7 +1133,7 @@ def build_home() -> str:
         for (const [key, val] of Object.entries(cfg)) {
           const item = document.createElement('div'); item.className = 'config-item';
           let note = '';
-          if (key === 'gpu_memory_utilization' && val < 0.5) note = 'Conservative — try 0.55+';
+          if (key === 'gpu_memory_utilization' && val < 0.5) note = 'Conservative,  try 0.55+';
           if (key === 'enforce_eager' && val === true) note = 'Disables CUDA graph';
           if (key === 'max_model_len' && val <= 2048) note = 'Safe for 8GB';
           item.innerHTML = '<span class="cfg-lbl">'+key+'</span><span class="cfg-val">'+val+'</span>'+(note?'<span class="cfg-note">'+note+'</span>':'');

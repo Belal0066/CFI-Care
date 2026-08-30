@@ -139,7 +139,7 @@ def fhir_bundle() -> dict[str, Any]:
             "coding": [{"system": "http://loinc.org", "code": "11502-2", "display": "Laboratory Report"}],
             "text": "Laboratory Report",
         },
-        "title": "Laboratory Report — Clinical Summary",
+        "title": "Laboratory Report,  Clinical Summary",
         "date": "2024-10-17",
         "subject": [{"reference": f"urn:uuid:{PATIENT_ID}"}],
         "author": [{"reference": f"urn:uuid:{PATIENT_ID}"}],

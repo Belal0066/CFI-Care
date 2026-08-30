@@ -35,7 +35,7 @@ class DocumentProvider extends ChangeNotifier {
     final updated = await repository.getDocumentById(docId);
     if (updated == null) return;
     final idx = _documents.indexWhere((d) => d.id == docId);
-    if (idx < 0) return; // not in list yet — fetchDocuments will pick it up
+    if (idx < 0) return; // not in list yet,  fetchDocuments will pick it up
     _documents[idx] = updated;
     _refreshPendingUserRetry();
     notifyListeners();
@@ -160,7 +160,7 @@ class DocumentProvider extends ChangeNotifier {
       ),
       DocumentModel(
         id: 'mock-4',
-        title: 'Prescription — Amoxicillin',
+        title: 'Prescription,  Amoxicillin',
         filePath: '/mock/rx.pdf',
         isPDF: true,
         type: TypeOfEventEnum.other,
@@ -188,7 +188,7 @@ class DocumentProvider extends ChangeNotifier {
       ),
       DocumentModel(
         id: 'mock-6',
-        title: 'Surgical Report — Appendectomy',
+        title: 'Surgical Report,  Appendectomy',
         filePath: '/mock/surgery.pdf',
         isPDF: true,
         type: TypeOfEventEnum.surgery,
@@ -238,7 +238,7 @@ class DocumentProvider extends ChangeNotifier {
         speciality: speciality,
       );
 
-      // Show the document immediately as pending — real-time updates arrive via the stream.
+      // Show the document immediately as pending,  real-time updates arrive via the stream.
       _documents.add(newDoc);
       _isLoading = false;
       notifyListeners();

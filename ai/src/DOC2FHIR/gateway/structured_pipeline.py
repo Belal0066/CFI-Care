@@ -85,8 +85,8 @@ def _ground_extraction_evidence(
     deterministically grounded against the real OCR layout blocks, in
     place of whatever the LLM extractor reported for those fields (it can
     report which text supports a claim; it cannot know real offsets or
-    page coordinates). evidence.text — the LLM's own account of which
-    span it used — is left untouched; only the geometry is replaced.
+    page coordinates). evidence.text,  the LLM's own account of which
+    span it used,  is left untouched; only the geometry is replaced.
     """
     if not layout_blocks:
         return

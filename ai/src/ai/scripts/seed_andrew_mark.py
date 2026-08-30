@@ -48,7 +48,7 @@ def ingest_bundle(bundle: dict, label: str) -> int:
             else:
                 logger.warning(f"  [SKIP] {rt}/{rid}")
         except Exception as e:
-            logger.error(f"  [ERR] {rt}/{rid} — {e}")
+            logger.error(f"  [ERR] {rt}/{rid},  {e}")
     logger.info(f"{label}: {count}/{len(entries)} seeded")
     return count
 
@@ -71,13 +71,13 @@ def main(fhir_base: str) -> int:
     conditions = fetch(fhir_base, f"Condition?subject=Patient/{PATIENT_ID}")
     total += ingest_bundle(conditions, "Conditions")
 
-    # 3. DiagnosticReports (labs + imaging — not in the Redis ingest filter, but
+    # 3. DiagnosticReports (labs + imaging,  not in the Redis ingest filter, but
     #    IngestionService itself handles any FHIR resource type)
     logger.info("\n--- DiagnosticReports ---")
     reports = fetch(fhir_base, f"DiagnosticReport?patient=Patient/{PATIENT_ID}")
     total += ingest_bundle(reports, "DiagnosticReports")
 
-    # 4. Encounters — skip auto-generated linker nodes (no clinical content)
+    # 4. Encounters,  skip auto-generated linker nodes (no clinical content)
     logger.info("\n--- Encounters ---")
     enc_bundle = fetch(fhir_base, f"Encounter?patient={PATIENT_ID}&_count=100")
     clinical = {
@@ -103,7 +103,7 @@ def main(fhir_base: str) -> int:
     obs = fetch(fhir_base, f"Observation?patient=Patient/{PATIENT_ID}&_count=100")
     total += ingest_bundle(obs, "Observations")
 
-    # Verify — do a patient-filtered search in Qdrant to confirm data landed
+    # Verify,  do a patient-filtered search in Qdrant to confirm data landed
     logger.info("\n--- Verification ---")
     q_client = qdrant_client.connect()
     from qdrant_client.models import Filter, FieldCondition, MatchValue
@@ -120,7 +120,7 @@ def main(fhir_base: str) -> int:
     logger.info(f"Qdrant sample ({len(hits)} hits):")
     for h in hits:
         snippet = h.payload.get("toon_content", "")[:80].replace("\n", " ")
-        logger.info(f"  [{h.score:.3f}] {h.payload.get('resource_type')} — {snippet}")
+        logger.info(f"  [{h.score:.3f}] {h.payload.get('resource_type')},  {snippet}")
 
     return 0
 

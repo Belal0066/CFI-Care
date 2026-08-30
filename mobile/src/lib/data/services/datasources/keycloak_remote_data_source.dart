@@ -361,17 +361,17 @@ class KeycloakRemoteDataSource {
   //         // print(data);
   //         return AuthenticationModel.fromJson(data);
   //     } else if(response.statusCode==400){
-  //         throw Exception('Invalid credentails , please try again');
+  //         throw Exception('Invalid credentails, please try again');
   //     } else{
   //         throw Exception('Failed to login');
 
   //     }
   // }
 
-  // Future <bool> register(String fName, String lName , String email, String pass) async{
+  // Future <bool> register(String fName, String lName, String email, String pass) async{
   //     final url = Uri.parse('mobile-register');
   //     final headers = {'Content-Type': 'application/json'};
-  //     final body = jsonEncode({'email': email, 'password': pass , 'firstName': fName , 'lastName' : lName});
+  //     final body = jsonEncode({'email': email, 'password': pass, 'firstName': fName, 'lastName' : lName});
 
   //     final response = await http.post(url, headers: headers, body: body);
 
@@ -408,7 +408,7 @@ class KeycloakRemoteDataSource {
 
   //     if (response.statusCode == 200) {
   //         var data = jsonDecode(response.body);
-  //         return AuthenticationModel.fromJson(data);   // has so many null fields , will refactor :(
+  //         return AuthenticationModel.fromJson(data);   // has so many null fields, will refactor :(
   //     } else {
   //         throw Exception('Refresh failed');
   //     }

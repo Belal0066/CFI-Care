@@ -17,7 +17,7 @@ samples, guidance on mobile development, and a full API reference.
 
 
 ## Common auth errors 
-- device time isn't adjusted , mainly an emulator problem :/
+- device time isn't adjusted, mainly an emulator problem :/
 
 
 ## Dev-only setup
@@ -28,7 +28,7 @@ samples, guidance on mobile development, and a full API reference.
     flutter run --dart-define-from-file=env/dev_env.json
 ```
 
-### copy cert to device , adjust tcp 
+### copy cert to device, adjust tcp 
 #### windows implementation
 
 

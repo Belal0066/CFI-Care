@@ -46,10 +46,10 @@ class _MyProfileState extends State<MyProfile> {
   final Map<String, bool> _pendingResponding = {};
   final Map<String, TextEditingController> _durationControllers = {};
 
-  // Revoke state (per requesterId) — doctors
+  // Revoke state (per requesterId),  doctors
   final Map<String, bool> _revoking = {};
 
-  // Revoke state (per caregiverId) — family accessors
+  // Revoke state (per caregiverId),  family accessors
   final Map<String, bool> _familyRevoking = {};
 
   PatientProvider? _patientProviderRef;
@@ -103,7 +103,7 @@ class _MyProfileState extends State<MyProfile> {
       _patientProviderRef = context.read<PatientProvider>();
       _patientProviderRef!.addListener(_syncFromFhir);
       // Catch a fetch that may have already completed before the listener was
-      // registered (initState ordering race) — otherwise the form stays blank.
+      // registered (initState ordering race),  otherwise the form stays blank.
       _syncFromFhir();
 
       final grantProvider = context.read<AccessGrantProvider>();
@@ -139,7 +139,7 @@ class _MyProfileState extends State<MyProfile> {
         'edit=${editPersonal || editMedical || editEmergency}');
     // END DIAGNOSTIC
 
-    // Still fetching — wait for the next notification.
+    // Still fetching,  wait for the next notification.
     if (provider.isLoading) return;
 
     // Fetch finished. Clear spinner regardless of outcome so it never gets stuck.
@@ -302,7 +302,7 @@ class _MyProfileState extends State<MyProfile> {
     };
 
     // Only persist to Y's local SQLite when editing Y's OWN profile.
-    // Skip it in proxy mode — we never want X's data in Y's local cache.
+    // Skip it in proxy mode,  we never want X's data in Y's local cache.
     if (!isProxy) {
       await DBHelper.upsertProfile(currentUserId!, updateData);
     }
@@ -350,7 +350,7 @@ class _MyProfileState extends State<MyProfile> {
       Fluttertoast.showToast(
         msg: isProxy
             ? 'Failed to save. Please try again.'
-            : 'Saved locally. Server sync failed — will retry next time.',
+            : 'Saved locally. Server sync failed,  will retry next time.',
         toastLength: Toast.LENGTH_LONG,
       );
       return;
@@ -969,7 +969,7 @@ class _MyProfileState extends State<MyProfile> {
   }
 
   // ----------------------------------------------------------------
-  // FAMILY — OTP input (x enters y's 6-digit code)
+  // FAMILY,  OTP input (x enters y's 6-digit code)
   // ----------------------------------------------------------------
   Widget _buildFamilyOtpInput(FamilyAccessProvider provider) {
     return Padding(
@@ -982,7 +982,7 @@ class _MyProfileState extends State<MyProfile> {
           if (mounted) {
             Fluttertoast.showToast(
               msg: ok
-                  ? 'Request sent — waiting for their approval'
+                  ? 'Request sent,  waiting for their approval'
                   : (provider.submitError ?? 'Failed. Try again.'),
             );
             if (ok) {
@@ -996,7 +996,7 @@ class _MyProfileState extends State<MyProfile> {
   }
 
   // ----------------------------------------------------------------
-  // FAMILY — list of patients x can access
+  // FAMILY,  list of patients x can access
   // ----------------------------------------------------------------
   Widget _buildFamilyMembersList(FamilyAccessProvider provider) {
     if (provider.isLoadingMembers) {
@@ -1058,7 +1058,7 @@ class _MyProfileState extends State<MyProfile> {
   }
 
   // ----------------------------------------------------------------
-  // FAMILY — pending requests y received (y's view, Accept / Deny)
+  // FAMILY,  pending requests y received (y's view, Accept / Deny)
   // ----------------------------------------------------------------
   Widget _buildPendingFamilyRequestsSection(FamilyAccessProvider provider) {
     if (provider.isLoadingPending) {
@@ -1426,7 +1426,7 @@ class _MyProfileState extends State<MyProfile> {
   }
 
   // ----------------------------------------------------------------
-  // FAMILY — list of Y's who currently have access to X's data
+  // FAMILY,  list of Y's who currently have access to X's data
   // ----------------------------------------------------------------
   Widget _buildFamilyAccessorsList(FamilyAccessProvider provider) {
     if (provider.isLoadingAccessors) {

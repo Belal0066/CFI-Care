@@ -4,7 +4,7 @@ import socket
 import streamlit as st
 import pandas as pd
 
-# LLM Backend — check env var set by launch.sh or fall back to config
+# LLM Backend,  check env var set by launch.sh or fall back to config
 LLM_BACKEND = os.getenv("LLM_BACKEND", "local")
 LIGHTNING_BASE_URL = os.getenv("LIGHTNING_BASE_URL", "").rstrip("/")
 

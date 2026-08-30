@@ -68,7 +68,7 @@ class RetrieverConfig(BaseSettings):
     retrieval_gatekeeper_threshold: float = 0.15
     generation_entropy_warning_threshold: float = 0.30
 
-    # ---- Adaptive retrieval (bounded, deterministic — no model call) ----
+    # ---- Adaptive retrieval (bounded, deterministic,  no model call) ----
     # If the first retrieval pass scores below the gatekeeper threshold,
     # retry once with a relaxed threshold before proceeding to reasoning on
     # thin evidence. Hard-bounded by max_retrieval_retries; the decision to
@@ -86,7 +86,7 @@ class RetrieverConfig(BaseSettings):
     #   >= retrieval_gatekeeper_threshold        -> sufficient
     #   >= retrieval_insufficient_threshold       -> ambiguous (model-
     #      and < retrieval_gatekeeper_threshold      controlled reformulation
-    #                                                 retry — the "Agentic
+    #                                                 retry,  the "Agentic
     #                                                 RAG" branch)
     #   <  retrieval_insufficient_threshold       -> insufficient (deterministic
     #                                                 corrective fallback, 
@@ -100,7 +100,7 @@ class RetrieverConfig(BaseSettings):
 
     # ---- Bounded ReAct loop (MedMCP evidence-gathering only) ----
     # Off by default. Scoped deliberately to MedMCP's read-only external
-    # lookups (get_medical_data) — never to patient-record reasoning, which
+    # lookups (get_medical_data),  never to patient-record reasoning, which
     # stays fully deterministic (ClinicalReasoner). See src/agent/react.py.
     mcp_react_loop_enabled: bool = False
     mcp_react_max_iterations: int = 3

@@ -462,14 +462,14 @@ Underfull \hbox (badness 2310) in paragraph at lines 38--38
 Chapter 5.
 [117] [118] [119] [120]
 Overfull \hbox (9.62573pt too wide) in paragraph at lines 85--86
-\T1/cmtt/m/n/12 Observation\T1/cmr/m/n/12 (-20) , \T1/cmtt/m/n/12 Condition\T1/
+\T1/cmtt/m/n/12 Observation\T1/cmr/m/n/12 (-20), \T1/cmtt/m/n/12 Condition\T1/
 cmr/m/n/12 (-20) ) into a stan-dard-ized string for-mat: \T1/cmtt/m/n/12 [Date]
  Type: Value
 [121]
 Overfull \hbox (8.99536pt too wide) in paragraph at lines 94--95
 []\T1/cmr/m/it/12 (-20) Differential Di-ag-no-sis: \T1/cmr/m/n/12 (-20) Re-trie
 ves \T1/cmtt/m/n/12 Diagnosis \T1/cmr/m/n/12 (-20) nodes + \T1/cmtt/m/n/12 Symp
-tom\T1/cmr/m/n/12 (-20) , \T1/cmtt/m/n/12 Investigation\T1/cmr/m/n/12 (-20) ,
+tom\T1/cmr/m/n/12 (-20), \T1/cmtt/m/n/12 Investigation\T1/cmr/m/n/12 (-20) ,
 (./AI/ocr_pipeline.tex [122]) (./AI/data_mapper.tex [123] [124 <./AI/OCR-FHIR_M
 apper.png>] [125]) (./AI/ocr_mapper_testing.tex [126]) [127] [128 <./AI/High-Le
 vel-Architecture.png>] [129 <./AI/Data-Ingestion-Pipeline-TOON.png>] [130 <./AI

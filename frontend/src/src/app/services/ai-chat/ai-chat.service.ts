@@ -48,15 +48,15 @@ Always reassess within 30 minutes of initial evaluation and escalate to cardiolo
   mcp: {
     context: [
       {
-        source: 'PubMed — Drug Interaction Study',
+        source: 'PubMed,  Drug Interaction Study',
         content: `**Summary:** Aspirin interacts with P2Y12 inhibitors through enhanced antiplatelet mechanisms, significantly increasing bleeding risk when used in dual antiplatelet therapy.\n\n**Source Detail:**\n{'title': 'Dual Antiplatelet Therapy: Balancing Efficacy and Bleeding Risk', 'pmid': '29084738', 'url': 'https://pubmed.ncbi.nlm.nih.gov/29084738/', 'abstract': 'Dual antiplatelet therapy with aspirin and a P2Y12 inhibitor is the standard of care after ACS...'}`,
       },
       {
-        source: 'PubMed — Clinical Trial',
+        source: 'PubMed,  Clinical Trial',
         content: `**Summary:** Apixaban demonstrated superior stroke prevention compared to aspirin in patients with subclinical atrial fibrillation with a history of TIA, at the cost of increased major bleeding events.\n\n**Source Detail:**\n{'title': 'Apixaban versus Aspirin for Stroke Prevention in Subclinical AF', 'pmid': '39862882', 'url': 'https://pubmed.ncbi.nlm.nih.gov/39862882/', 'abstract': 'In the ARTESiA trial, apixaban reduced stroke or systemic embolism compared with aspirin...'}`,
       },
       {
-        source: 'PubMed — Oncology Research',
+        source: 'PubMed,  Oncology Research',
         content: `**Summary:** Aspirin inhibits arachidonic acid metabolism in ARID1A-deficient colorectal cancer, enhancing immunotherapy efficacy through CD8+ T cell activation.\n\n**Source Detail:**\n{'title': 'Targeting Arachidonic Acid Metabolism Enhances Immunotherapy in ARID1A-Deficient CRC', 'pmid': '39652583', 'url': 'https://pubmed.ncbi.nlm.nih.gov/39652583/', 'abstract': 'ARID1A deficiency is mutated in approximately 10% of colorectal cancers...'}`,
       },
     ],
@@ -83,7 +83,7 @@ Always individualize therapy based on the patient's comorbidities, bleeding risk
 
   rag: {
     context: [],
-    text: `**Diabetes Mellitus — Overview**
+    text: `**Diabetes Mellitus,  Overview**
 
 Based on the clinical knowledge base:
 
@@ -246,7 +246,7 @@ export class AiChatService {
         })
         .catch((err) => {
           if (err.name !== 'AbortError') {
-            console.error('%c[AI Fetch] ✖ Network/CORS error — could not reach endpoint', 'color:#D0021B;font-weight:bold', err);
+            console.error('%c[AI Fetch] ✖ Network/CORS error,  could not reach endpoint', 'color:#D0021B;font-weight:bold', err);
             observer.error(err);
           }
         });

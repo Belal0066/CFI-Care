@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Master Test Runner — all DOC2FHIR test suites
+# Master Test Runner,  all DOC2FHIR test suites
 # Runs quality evaluation, integration (fast), and gateway acceptance tests,
 # then saves combined results to a timestamped report.
 #

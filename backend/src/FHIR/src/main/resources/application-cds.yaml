@@ -38,7 +38,7 @@ management:
 
 spring:
   # -------------------------------------------------------------------------------
-  # A. Spring AI — Model Context Protocol (MCP)
+  # A. Spring AI,  Model Context Protocol (MCP)
   # -------------------------------------------------------------------------------
   ai:
     # Run e.g. `npx @modelcontextprotocol/inspector` and connect to http://localhost:8080/mcp/messages using Streamable HTTP
@@ -134,14 +134,14 @@ spring:
           #     type: local-filesystem
           #     root: target/lucenefiles
           #   lucene_version: lucene_current
-          # Elasticsearch backend (alternative) — see also hapi.fhir.elasticsearch section in docs
+          # Elasticsearch backend (alternative),  see also hapi.fhir.elasticsearch section in docs
           # backend:
           #   type: elasticsearch
           #   analysis:
           #     configurer: ca.uhn.fhir.jpa.search.HapiHSearchAnalysisConfigurers$HapiElasticAnalysisConfigurer
 
 # -------------------------------------------------------------------------------------
-# HAPI FHIR — grouped by domain
+# HAPI FHIR,  grouped by domain
 # -------------------------------------------------------------------------------------
 hapi:
   fhir:

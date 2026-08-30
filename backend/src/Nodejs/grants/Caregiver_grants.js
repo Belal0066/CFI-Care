@@ -10,7 +10,7 @@ const { saveGrant,
   getGrant,
   getPractitionerGrants,
   setCaregiverMappings,getGrantbyKey,
-    deleteGrantbyKey , getCaregiverGrants} = require("../services/Grant_Storage_Redis");
+    deleteGrantbyKey, getCaregiverGrants} = require("../services/Grant_Storage_Redis");
 
 
 const router = express.Router();

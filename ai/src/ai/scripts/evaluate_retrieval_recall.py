@@ -120,7 +120,7 @@ class RetrievalRecallEvaluator:
             rewritten_query=query_text
         )
         
-        # Retrieve documents — different interfaces per backend
+        # Retrieve documents,  different interfaces per backend
         if self.backend == "hybrid":
             try:
                 hybrid_results = self.retriever.search(

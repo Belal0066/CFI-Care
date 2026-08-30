@@ -1,7 +1,7 @@
 \section{CFI-Care Mobile Application}\label{chap:Mobile}
 
-% Change Password — triggers UPDATE_PASSWORD, opening the Keycloak password change page in the secure browser.
-% Set up 2FA (OTP) — triggers CONFIGURE_TOTP, which walks the user through scanning a QR code to register an authenticator app (Google Authenticator, etc.) and generates backup recovery codes.
+% Change Password,  triggers UPDATE_PASSWORD, opening the Keycloak password change page in the secure browser.
+% Set up 2FA (OTP),  triggers CONFIGURE_TOTP, which walks the user through scanning a QR code to register an authenticator app (Google Authenticator, etc.) and generates backup recovery codes.
 % Both actions return a fresh token set upon completion, so the session remains valid without requiring the user to log in again.
 \subsection{Overview and Design Objectives}
 
@@ -194,7 +194,7 @@ One of the most common problems with phone-based document scanning is perspectiv
 \paragraph{Mathematical Mechanism}
 The sensors\_plus \cite{sensors_plus} package provides a continuous stream of accelerometer events. The scanner subscribes to this stream in \textbf{\_initSensors()}.
 \begin{itemize}
-    \item The accelerometer reports gravitational force in m/s² along three axes. When the phone is held perfectly flat and parallel to a surface, both x and y approach 0 and only z carries the full gravitational value (~9.8). The threshold of 0.7 on both axes was chosen experimentally to give a comfortable tolerance — the phone does not need to be perfectly flat, just reasonably aligned.
+    \item The accelerometer reports gravitational force in m/s² along three axes. When the phone is held perfectly flat and parallel to a surface, both x and y approach 0 and only z carries the full gravitational value (~9.8). The threshold of 0.7 on both axes was chosen experimentally to give a comfortable tolerance,  the phone does not need to be perfectly flat, just reasonably aligned.
     \item The bubble's position is a direct mapping of the accelerometer's x and y values. When the phone tilts right, the bubble moves right. When it tilts forward, it moves down, exactly like a physical spirit level. The bubble and its containing ring turn green when the phone is level and red when it is not.
 \end{itemize}
 \begin{figure}[H]
@@ -549,7 +549,7 @@ Future<bool> handlePermission(
 \end{figure}
 
 \subsection{Firebase Cloud Messaging (FCM) Push Notifications}
-The system uses Firebase Cloud Messaging (FCM) to deliver real-time push notifications from the Node.js backend to the Flutter mobile app. FCM acts as a broker: the backend never sends a message directly to a device — it sends a message to Google's FCM servers, which deliver it to the target device using its unique FCM token.
+The system uses Firebase Cloud Messaging (FCM) to deliver real-time push notifications from the Node.js backend to the Flutter mobile app. FCM acts as a broker: the backend never sends a message directly to a device,  it sends a message to Google's FCM servers, which deliver it to the target device using its unique FCM token.
 
 \subsubsection{Transactional Notification Lifecycle Flow}
 \paragraph{Token Registration Pipeline}

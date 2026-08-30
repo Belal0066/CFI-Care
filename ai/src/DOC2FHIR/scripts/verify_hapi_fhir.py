@@ -162,7 +162,7 @@ async def main() -> None:
         print()
 
     print("=" * 60)
-    print("VERIFICATION COMPLETE — HAPI FHIR integration is working")
+    print("VERIFICATION COMPLETE,  HAPI FHIR integration is working")
     print("=" * 60)
 
 

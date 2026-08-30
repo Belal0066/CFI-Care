@@ -163,7 +163,7 @@ void main() {
       await provider.fetchProfile('p-1');
       expect(provider.profile?.firstName, 'Original');
 
-      // Attempt save with a modified profile — fails
+      // Attempt save with a modified profile,  fails
       when(mockRepo.updatePatient(any)).thenThrow(Exception('Server error'));
       await provider.saveProfile(dummyProfile(firstName: 'Modified'));
 

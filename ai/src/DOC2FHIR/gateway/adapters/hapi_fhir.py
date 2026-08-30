@@ -148,7 +148,7 @@ class HapiFhirDownstreamAdapter:
             if response.status_code >= 400:
                 error_detail = self._parse_operation_outcome(response)
                 raise HapiFhirDownstreamError(
-                    f"Failed to retrieve {resource_url}: HTTP {response.status_code} — {error_detail}",
+                    f"Failed to retrieve {resource_url}: HTTP {response.status_code},  {error_detail}",
                     retry_allowed=response.status_code >= 500,
                 )
 
@@ -179,7 +179,7 @@ class HapiFhirDownstreamAdapter:
             if response.status_code >= 400:
                 error_detail = self._parse_operation_outcome(response)
                 raise HapiFhirDownstreamError(
-                    f"HAPI FHIR rejected bundle: HTTP {response.status_code} — {error_detail}",
+                    f"HAPI FHIR rejected bundle: HTTP {response.status_code},  {error_detail}",
                     retry_allowed=response.status_code >= 500,
                 )
 

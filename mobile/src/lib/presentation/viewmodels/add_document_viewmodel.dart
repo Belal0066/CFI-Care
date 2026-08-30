@@ -116,7 +116,7 @@ class DocumentAddViewModel extends ChangeNotifier {
     await _runBlurCheck();
   }
 
-  // Shared blur detection — called right after any image is captured or picked.
+  // Shared blur detection,  called right after any image is captured or picked.
   Future<void> _runBlurCheck() async {
     if (filePath == null) return;
 
@@ -185,7 +185,7 @@ Future<void> scanDocument(BuildContext context) async {
 
       if (resultPath != null) {
         await _copyFileToAppDir(resultPath, isPDF: true);
-        // Scanned documents are PDFs — no blur check needed for PDFs.
+        // Scanned documents are PDFs,  no blur check needed for PDFs.
         // If the scanner ever returns a JPEG instead, swap isPDF to false
         // in _copyFileToAppDir and call _runBlurCheck() here.
       }

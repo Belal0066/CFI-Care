@@ -65,7 +65,7 @@ future iterations will focus on advancing this prototype toward enterprise-grade
     which will decouple cryptographic key material from the host file system, enabling programmatic key rotation, tamper-evident audit logging, and ephemeral secret injection.
     \item \textbf{Automated Infrastructure Hardening (IaC):} Move from manual container management to Infrastructure-as-Code (IaC) via hardened Kubernetes (K8s) manifests, to enable the enforcement of \textit{Pod Security Admissions} and ensure least-privilege runtime enforcement.
     \item \textbf{Identity Provider Federation and mTLS:} Scale the identity architecture by transitioning from standard OIDC/OIDC-proxy patterns to mTLS (Mutual TLS) service-to-service authentication; requiring certificate-based validation for all internal API traffic should eliminate the reliance on network-level isolation, establishing a true Zero-Trust architecture.
-    \item \textbf{Production Lifecycle Orchestration:} Migrate the current static TLS configuration to automated lifecycle management (using the Let's Encrypt providers) integrated directly into the ingress gateway ensuring consistent, zero-touch certificate rotation across production environments , eliminating manual maintenance and preventing expiry-related downtime.
+    \item \textbf{Production Lifecycle Orchestration:} Migrate the current static TLS configuration to automated lifecycle management (using the Let's Encrypt providers) integrated directly into the ingress gateway ensuring consistent, zero-touch certificate rotation across production environments, eliminating manual maintenance and preventing expiry-related downtime.
 \end{itemize}
 
 \subsection{Mobile Application}

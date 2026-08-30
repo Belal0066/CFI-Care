@@ -75,7 +75,7 @@
 ' ' ' Browser -> nginx : GET /callback with Authz code
 ' ' ' nginx -> NodeJS : Authentication request with Authz code
 ' ' ' NodeJS -> Keycloak : exchange code for tokens
-' ' ' Keycloak -> NodeJS : Access token , Refresh token , ID token
+' ' ' Keycloak -> NodeJS : Access token, Refresh token, ID token
 ' ' ' NodeJS -> NodeJS : validate tokens
 ' ' ' NodeJS -> nginx : valid session
 
@@ -86,7 +86,7 @@
 ' ' nginx -> oauth2Proxy : callback with Authz code
 ' ' oauth2Proxy -> Keycloak : exchange code for tokens
 ' ' oauth2Proxy -> oauth2Proxy : store session cookie
-' ' oauth2Proxy -> nginx : return authorization headers , set session cookie
+' ' oauth2Proxy -> nginx : return authorization headers, set session cookie
 ' ' ' nginx -> NodeJs : proxy request with authorization headers
 
 
@@ -121,7 +121,7 @@
 ' ' nginx -> oauth2Proxy : validate session cookie
 ' ' alt session cookie expired
 ' ' oauth2Proxy -> Keycloak : use refresh token to get new tokens
-' ' Keycloak -> oauth2Proxy : new Access token , new Refresh token , new ID token
+' ' Keycloak -> oauth2Proxy : new Access token, new Refresh token, new ID token
 ' ' oauth2Proxy -> oauth2Proxy : update session cookie
 ' ' end
 ' ' oauth2Proxy -> nginx : return access token
@@ -189,9 +189,9 @@
 ' ' alt access token expired
 ' '     nginx -> NodeJS : use refresh token to get new tokens
 ' '     NodeJS -> Keycloak : exchange refresh token for new tokens
-' '     Keycloak -> NodeJS : new Access token , new Refresh token , new ID token
+' '     Keycloak -> NodeJS : new Access token, new Refresh token, new ID token
 ' '     NodeJS -> NodeJS : validate new tokens
-' '      nginx -> NodeJS : proxy request , forward sanitized authorization
+' '      nginx -> NodeJS : proxy request, forward sanitized authorization
 ' '     NodeJS -> NodeJS : enforce resource authorization checks
 ' '     alt resource available in cache
 ' '         NodeJS -> Redis : get resource from cache
@@ -203,7 +203,7 @@
 ' '         Redis -> NodeJS : ack
 ' '     end
 ' ' else access token valid
-' '     nginx -> NodeJS : proxy request , forward sanitized authorization
+' '     nginx -> NodeJS : proxy request, forward sanitized authorization
 ' '     NodeJS -> NodeJS : enforce resource authorization checks
 ' '     alt resource available in cache
 ' '         NodeJS -> Redis : get resource from cache

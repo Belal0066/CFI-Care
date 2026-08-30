@@ -38,7 +38,7 @@ class ClinicalAgentState(TypedDict):
     has_insufficient_data: bool
     retrieval_iterations: int
 
-    # Graded retrieval evaluator (off by default — see
+    # Graded retrieval evaluator (off by default,  see
     # retriever_config.graded_retrieval_evaluator_enabled). None when the
     # flag is off; "sufficient"/"ambiguous"/"insufficient" when on.
     retrieval_grade: Optional[str]
@@ -56,7 +56,7 @@ class ClinicalAgentState(TypedDict):
     audit_retry_count: int
     abstained: bool
 
-    # Tier-2 semantic verification (shadow-mode by default — see
+    # Tier-2 semantic verification (shadow-mode by default,  see
     # retriever_config.semantic_verification_enabled/_gating_enabled)
     claim_verifications: List[Dict[str, Any]]
 

@@ -51,7 +51,7 @@ class TestGpuLockContention:
 
 class TestQueueCapacity:
     def test_queue_accepts_up_to_max_size(self, job_queue, sample_pdf_bytes, client, repo):
-        """Upload exactly queue_max_size (32) documents — all should succeed."""
+        """Upload exactly queue_max_size (32) documents,  all should succeed."""
         ids_created = []
         for i in range(32):
             resp = client.post(

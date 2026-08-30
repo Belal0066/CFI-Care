@@ -15,7 +15,7 @@ cd "$PROJECT_ROOT" || exit 1
 
 # Write results header
 cat > "$RESULTS_FILE" << 'HEADER'
-# Clinical AI System — Test Results: MedGemma 27B (Lightning AI)
+# Clinical AI System,  Test Results: MedGemma 27B (Lightning AI)
 
 HEADER
 echo "| Test | Status | Duration | Details" >> "$RESULTS_FILE"
@@ -262,5 +262,5 @@ done
 
 echo ""
 echo "============================================"
-echo "  DONE — Results: $RESULTS_FILE"
+echo "  DONE,  Results: $RESULTS_FILE"
 echo "============================================"

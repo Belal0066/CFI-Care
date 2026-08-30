@@ -12,20 +12,20 @@ something. This script is that check, reusing the exact corpus and claim
 extraction evaluate_faithfulness.py already uses rather than inventing a
 new one.
 
-It does NOT replace evaluate_faithfulness.py — it imports and extends
+It does NOT replace evaluate_faithfulness.py,  it imports and extends
 FaithfulnessEvaluator so the two verification methods run over the same
 claims, side by side, instead of being computed separately and compared
 only at the aggregate level.
 
 Known limitation, inherited unchanged from the existing corpus: only 4
-non-MCP queries / 9 claims exist in Data/retrieval_ground_truth.json —
+non-MCP queries / 9 claims exist in Data/retrieval_ground_truth.json, 
 already flagged in ai/src/ai/README.md as "too small to be conclusive."
 This script makes the two methods' disagreements visible; it does not fix
 the sample-size problem. Treat "0 disagreements" as "no evidence of a
 problem on 9 claims," not as "the verifier is validated."
 
 Neither method here has an independent human-labeled ground truth for
-"is this claim actually supported" — the term-overlap score is itself a
+"is this claim actually supported",  the term-overlap score is itself a
 heuristic proxy, not gold labels. This script measures agreement between
 two methods, not accuracy against truth. A real go/no-go on
 semantic_verification_gating_enabled should have a clinician-reviewed
@@ -48,14 +48,14 @@ from src.retrieval.config import retriever_config
 class SemanticVerificationComparison(FaithfulnessEvaluator):
     def __init__(self):
         super().__init__()
-        # Force-enabled regardless of the production default — this script
+        # Force-enabled regardless of the production default,  this script
         # IS the evaluation semantic_verification_enabled's docstring says
         # to run before trusting the model's predictions.
         self.verifier = ClaimVerifier(enabled=True)
         if self.verifier._get_model() is None:
             print(
                 "WARNING: the NLI model could not be loaded (see the log line above "
-                "for why) — every semantic result below will be 'skipped', which is "
+                "for why),  every semantic result below will be 'skipped', which is "
                 "not the same as 'no disagreement'. Install sentence-transformers/torch "
                 "and retry before treating this run's output as meaningful."
             )
@@ -98,7 +98,7 @@ class SemanticVerificationComparison(FaithfulnessEvaluator):
         result = super().evaluate_response_faithfulness(query)
 
         # super()'s verification_details truncates claim_text to 100 chars
-        # for display — using that truncated text for the NLI check could
+        # for display,  using that truncated text for the NLI check could
         # cut off exactly the clause that determines entailment. Re-derive
         # the full claim text by re-running classify+retrieve+reason for
         # this query (wasteful but correct; this is an offline eval script,
@@ -154,7 +154,7 @@ def main():
     disagreements = [c for c in scored if not c["methods_agree"]]
 
     print("\n" + "=" * 70)
-    print("TERM-OVERLAP vs NLI SEMANTIC VERIFICATION — AGREEMENT REPORT")
+    print("TERM-OVERLAP vs NLI SEMANTIC VERIFICATION,  AGREEMENT REPORT")
     print("=" * 70)
     print(f"Total claims compared: {len(all_comparisons)}")
     print(f"  Scored by both methods: {len(scored)}")
@@ -172,7 +172,7 @@ def main():
         print(
             f"\nNOTE: only {len(scored)} claims were scored by both methods. This is not "
             "enough to draw a statistical conclusion about the verifier's precision/recall "
-            "— it can only surface obvious disagreements on this small corpus. Do not treat "
+            ",  it can only surface obvious disagreements on this small corpus. Do not treat "
             "an empty disagreement list here as validation for enabling "
             "semantic_verification_gating_enabled in production."
         )

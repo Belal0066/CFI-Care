@@ -241,8 +241,8 @@ class OCRAdapter:
                 #  {"pages": [{"parsing_res_list": [{"block_content", "block_bbox",
                 #  "block_label", "block_order", ...}, ...]}, ...]}>, ...}.
                 # This previously matched none of the branches below, so
-                # extracted_text always fell through to str(raw_output) — a
-                # stringified dict including the base64 original_file_url —
+                # extracted_text always fell through to str(raw_output),  a
+                # stringified dict including the base64 original_file_url, 
                 # and layouts was always empty.
                 if "raw_markdown" in raw_output:
                     extracted_text = str(raw_output.get("raw_markdown") or "")
@@ -260,7 +260,7 @@ class OCRAdapter:
                                 # PaddleOCR-VL reports block_bbox as [x1, y1, x2, y2]
                                 # (pixel corners); convert to [x, y, w, h] here so it
                                 # matches what ocr_normalizer._normalize_bbox assumes
-                                # for a 4-element list — leaving that function's
+                                # for a 4-element list,  leaving that function's
                                 # existing assumption alone rather than guessing at
                                 # two conventions there.
                                 raw_bbox = block.get("block_bbox")
@@ -276,13 +276,13 @@ class OCRAdapter:
                                     "order": block.get("block_order"),
                                 })
                     except (json.JSONDecodeError, AttributeError, TypeError) as parse_exc:
-                        # Layout/bbox grounding is best-effort — a malformed
+                        # Layout/bbox grounding is best-effort,  a malformed
                         # raw_json shouldn't fail the whole OCR stage over it,
                         # only degrade to text-only (as before this fix).
                         pass
 
                 # Fallback shapes, kept for any other OCR engine/response shape
-                # (ocr_engine_name is configurable) — unchanged from before.
+                # (ocr_engine_name is configurable),  unchanged from before.
                 if not extracted_text and "text" in raw_output:
                     extracted_text = str(raw_output.get("text", ""))
                 if not extracted_text and "pages" in raw_output:

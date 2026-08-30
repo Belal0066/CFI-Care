@@ -1,5 +1,5 @@
 ---
-title: High-Level Architecture — Clinical AI System (BWS)
+title: High-Level Architecture,  Clinical AI System (BWS)
 ---
 
 graph TD
@@ -9,7 +9,7 @@ graph TD
     Clinician <--> Dashboard
     Dashboard <--> FastAPI
 
-    subgraph BWS [Core System — Belal Workstation Server]
+    subgraph BWS [Core System,  Belal Workstation Server]
         FastAPI[FastAPI Backend]
 
         subgraph ORCH [Orchestration Layer]
@@ -50,9 +50,9 @@ graph TD
 
         subgraph REAS [Reasoning Layer]
             CR[ClinicalReasoner<br/>Deterministic Reasoning<br/>CitedClaim · Data Sufficiency]
-            MCP[MCP Client<br/>MCPToolManager — protocol client, ADR-012]
-            MCPS[get_medical_data — MedMCP<br/>PubMed · OpenFDA · MedlinePlus<br/>circuit breaker per source, ADR-013]
-            VIZ[render_clinical_viz — VizMCP]
+            MCP[MCP Client<br/>MCPToolManager,  protocol client, ADR-012]
+            MCPS[get_medical_data,  MedMCP<br/>PubMed · OpenFDA · MedlinePlus<br/>circuit breaker per source, ADR-013]
+            VIZ[render_clinical_viz,  VizMCP]
             LLM[MedGemma<br/>Local: llama.cpp 4B GGUF<br/>Remote: Lightning AI 27B]
         end
     end

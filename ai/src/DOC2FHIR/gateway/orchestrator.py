@@ -68,13 +68,13 @@ def _add_cross_references(bundle: dict[str, Any]) -> None:
         rtype = res.get("resourceType")
 
         if rtype == "Observation":
-            # R5: Observation.derivedFrom — Reference(DocumentReference|...)
+            # R5: Observation.derivedFrom,  Reference(DocumentReference|...)
             derived = res.setdefault("derivedFrom", [])
             if not any(isinstance(r, dict) and r.get("reference") == ref for r in derived):
                 derived.append({"reference": ref})
 
         elif rtype == "Composition":
-            # R5: Composition.relatesTo — documents the source document
+            # R5: Composition.relatesTo,  documents the source document
             relates = res.setdefault("relatesTo", [])
             if not any(isinstance(r, dict) and r.get("type") == "transforms" for r in relates):
                 relates.append({
@@ -83,7 +83,7 @@ def _add_cross_references(bundle: dict[str, Any]) -> None:
                 })
 
         elif rtype == "Condition":
-            # R5: Condition.evidence — CodeableReference(Any)
+            # R5: Condition.evidence,  CodeableReference(Any)
             evidence = res.setdefault("evidence", [])
             if not any(
                 isinstance(e, dict)
@@ -94,19 +94,19 @@ def _add_cross_references(bundle: dict[str, Any]) -> None:
                 evidence.append({"reference": {"reference": ref}})
 
         elif rtype == "MedicationRequest":
-            # R5: MedicationRequest.supportingInformation — Reference(Any)
+            # R5: MedicationRequest.supportingInformation,  Reference(Any)
             supporting = res.setdefault("supportingInformation", [])
             if not any(isinstance(r, dict) and r.get("reference") == ref for r in supporting):
                 supporting.append({"reference": ref})
 
         elif rtype == "Procedure":
-            # R5: Procedure.report — Reference(DocumentReference|DiagnosticReport|Composition)
+            # R5: Procedure.report,  Reference(DocumentReference|DiagnosticReport|Composition)
             report = res.setdefault("report", [])
             if not any(isinstance(r, dict) and r.get("reference") == ref for r in report):
                 report.append({"reference": ref})
 
         elif rtype in {"DiagnosticReport", "AllergyIntolerance", "Basic"}:
-            # No standard R5 field — use custom extension
+            # No standard R5 field,  use custom extension
             exts = res.setdefault("extension", [])
             if not any(isinstance(e, dict) and e.get("url") == source_ext_url for e in exts):
                 exts.append(source_ext)
@@ -396,7 +396,7 @@ class JobOrchestrator:
             detail = "Successfully processed and delivered"
             extra = {}
             if verification:
-                detail += f" — verified {verification.get('resource_type', '?')}/{verification.get('resource_id', '?')} in Neon DB"
+                detail += f",  verified {verification.get('resource_type', '?')}/{verification.get('resource_id', '?')} in Neon DB"
                 extra["verification"] = verification
             if downstream_result.created_resources:
                 extra["created_resources"] = downstream_result.created_resources

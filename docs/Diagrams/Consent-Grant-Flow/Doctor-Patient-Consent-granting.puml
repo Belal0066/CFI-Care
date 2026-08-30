@@ -70,7 +70,7 @@
 ' NJS-> TDB : Retrieve PID token
 ' TDB-> NJS : return patient token
 ' NJS->Firebase: Push notifictaion req 
-' note left of NJS : req includes relevant details (dr id , timestamp, title , etc..)
+' note left of NJS : req includes relevant details (dr id, timestamp, title, etc..)
 ' Firebase-> App : send req
 
 
@@ -90,7 +90,7 @@
 ' note left of NJS: access grant:{PID}:{PractitionerID} Value: {consentId, scopes, expiresAt, signature}\nTTL: patient-specified dur.
 ' AR -> NJS : Grant cached successfully
 
-' note right of NJS : create database for consent storage? , database/redis for mobile token?
+' note right of NJS : create database for consent storage?, database/redis for mobile token?
 ' else patient refuses
 
 ' App->App : do nothing 
@@ -98,12 +98,12 @@
 
 ' end
 
-' note left of Patient: "Patient login (&& notif permission granted) -> app Gets token from firebase , sends to backend , backend stores  token associated to PID to send notifictaions later"
+' note left of Patient: "Patient login (&& notif permission granted) -> app Gets token from firebase, sends to backend, backend stores  token associated to PID to send notifictaions later"
 
 ' ' consent could have 
 
 
-' ' event\n{patientId, PractitionerId, consentId, timestamp, scopes, purposes, verification} , hal me7tagen keda tho?
+' ' event\n{patientId, PractitionerId, consentId, timestamp, scopes, purposes, verification}, hal me7tagen keda tho?
 ' NJS -> AuditLog : Log consent grant 
 ' AuditLog -> NJS : Logged successfully
 
@@ -187,7 +187,7 @@
 ' ' Browser -> Practitioner: display requested patient data 
 
 
-' ' ' redis auto deletes expired data , double check :/
+' ' ' redis auto deletes expired data, double check :/
 
 ' ' ' else Access Grant expired 
 ' ' ' AR->NJS: 

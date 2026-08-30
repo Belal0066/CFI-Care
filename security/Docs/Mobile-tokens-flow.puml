@@ -43,7 +43,7 @@
 ' ' MobileApplication -> Keycloak : Redirect to auth endpoint (PKCE challenge)
 ' ' Keycloak -> MobileApplication : Authorization code (Authz code Flow)
 ' ' MobileApplication -> Keycloak : exchange code for tokens (with PKCE verifier)
-' ' Keycloak -> MobileApplication : Access token , Refresh token , ID token
+' ' Keycloak -> MobileApplication : Access token, Refresh token, ID token
 ' ' MobileApplication -> MobileApplication : store tokens securely
 ' ' MobileApplication -> User : display main page
 
@@ -102,7 +102,7 @@
 '     App -> nginx : Retry API call with new Bearer token
 ' end
 
-' == Logout Flow (Mobile — Per-session) ==
+' == Logout Flow (Mobile,  Per-session) ==
 
 ' ' User -> MobileApplication : Tap "Sign out"
 ' ' MobileApplication -> nginx : POST /auth/logout { sessionId or accessToken }
@@ -122,7 +122,7 @@
 ' App -> App : Clear stored tokens from Keystore
 ' App -> User : Return to login screen
 
-' == Logout Flow (Mobile — Global across all devices) ==
+' == Logout Flow (Mobile,  Global across all devices) ==
 ' User -> App : Tap "Logout of all devices"
 ' App -> nginx : POST /auth/logout-all with refresh_token
 ' nginx -> NodeJS : Forward logout-all request
@@ -134,6 +134,6 @@
 ' App -> User : All sessions signed out
 
 ' ' MobileApplication -> Keycloak : use refresh token to obtain new tokens
-' ' Keycloak -> MobileApplication : new Access token , new Refresh token , new ID token
+' ' Keycloak -> MobileApplication : new Access token, new Refresh token, new ID token
 ' ' MobileApplication -> nginx : API call with new Access token
 ' @enduml

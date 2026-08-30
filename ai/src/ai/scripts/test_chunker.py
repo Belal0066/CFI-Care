@@ -29,7 +29,7 @@ def test(name: str, condition: bool, detail: str = "") -> None:
         FAIL += 1
         msg = f"  ❌ {name}"
         if detail:
-            msg += f" — {detail}"
+            msg += f",  {detail}"
         print(msg)
 
 

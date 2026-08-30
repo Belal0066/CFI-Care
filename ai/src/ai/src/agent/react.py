@@ -3,7 +3,7 @@ Bounded ReAct loop types, scoped to MedMCP evidence-gathering only (see
 query_mcp / _run_mcp_react_loop in graph/nodes.py).
 
 Genuine ReAct requires the model to iteratively decide actions and observe
-results between them — this is deliberately NOT applied to patient-record
+results between them,  this is deliberately NOT applied to patient-record
 reasoning. ClinicalReasoner stays fully deterministic; that boundary is the
 system's actual grounding guarantee and isn't touched here. This loop is
 scoped to MedMCP's read-only, side-effect-free external lookups, where a
@@ -13,7 +13,7 @@ checking cross-reactivity with a second drug class after finding the first
 interaction).
 
 Steps are stored as this structured type, not hidden free-form chain-of-
-thought — the loop is auditable data, not an opaque generation.
+thought,  the loop is auditable data, not an opaque generation.
 """
 from typing import Any, Dict, Literal
 

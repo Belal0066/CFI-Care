@@ -2056,7 +2056,7 @@
           "$ref": "#/definitions/Element"
         },
         "comparator": {
-          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\" , then the real value is \u003c stated value.",
+          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\", then the real value is \u003c stated value.",
           "enum": [
             "\u003c",
             "\u003c\u003d",
@@ -2120,7 +2120,7 @@
           "$ref": "#/definitions/Element"
         },
         "comparator": {
-          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\" , then the real value is \u003c stated value.",
+          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\", then the real value is \u003c stated value.",
           "enum": [
             "\u003c",
             "\u003c\u003d",
@@ -2184,7 +2184,7 @@
           "$ref": "#/definitions/Element"
         },
         "comparator": {
-          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\" , then the real value is \u003c stated value.",
+          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\", then the real value is \u003c stated value.",
           "enum": [
             "\u003c",
             "\u003c\u003d",
@@ -2248,7 +2248,7 @@
           "$ref": "#/definitions/Element"
         },
         "comparator": {
-          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\" , then the real value is \u003c stated value.",
+          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\", then the real value is \u003c stated value.",
           "enum": [
             "\u003c",
             "\u003c\u003d",
@@ -2346,7 +2346,7 @@
           "$ref": "#/definitions/Element"
         },
         "comparator": {
-          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\" , then the real value is \u003c stated value.",
+          "description": "How the value should be understood and represented - whether the actual value is greater or less than the stated value due to measurement issues; e.g. if the comparator is \"\u003c\", then the real value is \u003c stated value.",
           "enum": [
             "\u003c",
             "\u003c\u003d",
@@ -42280,7 +42280,7 @@
           "type": "array"
         },
         "totalNet": {
-          "description": "Invoice total , taxes excluded.",
+          "description": "Invoice total, taxes excluded.",
           "$ref": "#/definitions/Money"
         },
         "totalGross": {
@@ -54767,7 +54767,7 @@
           "type": "array"
         },
         "basis": {
-          "description": "This would be a codeableconcept, or a coding, which can be constrained to , for example, the 6 grounds for processing in GDPR.",
+          "description": "This would be a codeableconcept, or a coding, which can be constrained to, for example, the 6 grounds for processing in GDPR.",
           "items": {
             "$ref": "#/definitions/CodeableConcept"
           },

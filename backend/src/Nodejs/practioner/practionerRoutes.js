@@ -7,11 +7,11 @@ const {
   requireResourceOwnership,
 } = require("../middleware/requireResourceOwnership");
 
-// Read-only — any authenticated user can list or view practitioners (required for booking flow)
+// Read-only,  any authenticated user can list or view practitioners (required for booking flow)
 router.get("/", requireApiAuth, practitonerController.getAllPractitioners);
 router.get("/:id", requireApiAuth, practitonerController.getPractitionerById);
 
-// Write — only the practitioner themselves (or admin) can mutate their own resource
+// Write,  only the practitioner themselves (or admin) can mutate their own resource
 router.put(
   "/",
   requireApiAuth,

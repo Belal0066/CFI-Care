@@ -710,7 +710,7 @@ class ApiService {
     return status.state;
   }
 
-  /// Returns full [DocJobStatus] including progress and error — never throws on FAILED.
+  /// Returns full [DocJobStatus] including progress and error,  never throws on FAILED.
   Future<DocJobStatus> getDocOnFhirJobStatusDetails(String jobId) async {
     final response = await http.get(
       Uri.parse('$_docOnFhirBaseUrl/v1/documents/$jobId/status'),
@@ -761,7 +761,7 @@ class ApiService {
   /// caller cancels the subscription.
   ///
   /// Each event is a [DocJobStatus]. Keepalive pings from the server (type=ping)
-  /// are silently dropped. On any connection error the stream simply ends —
+  /// are silently dropped. On any connection error the stream simply ends, 
   /// the caller should fall back to HTTP polling.
   Stream<DocJobStatus> streamDocOnFhirJobStatus(String jobId) async* {
     final wsBase = _docOnFhirBaseUrl
@@ -795,7 +795,7 @@ class ApiService {
         if (status.isCompleted || status.isFailed) break;
       }
     } catch (e) {
-      // Connection failed or dropped — caller falls back to polling
+      // Connection failed or dropped,  caller falls back to polling
       print('[streamDocOnFhirJobStatus] WebSocket error job=$jobId: $e');
     } finally {
       await channel?.sink.close();

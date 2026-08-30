@@ -71,7 +71,7 @@ class _MyAppState extends State<MyApp> {
     //   2. The backend should store it in Redis (or the DB) keyed by patientId:
     //        redis.set(`fcm_token:${patientId}`, token)
     //
-    //   3. Also handle token refresh — FirebaseMessaging.instance.onTokenRefresh
+    //   3. Also handle token refresh,  FirebaseMessaging.instance.onTokenRefresh
     //      fires when the token rotates and you should re-send it:
     //
     //        FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
@@ -82,7 +82,7 @@ class _MyAppState extends State<MyApp> {
     // Send token to backend
     if (token != null) {
       try {
-        // You need access to apiService here — either inject it or use a static accessor
+        // You need access to apiService here,  either inject it or use a static accessor
         await widget.apiService.postData(
           endpoint: '/FCM/fcm-token',
           data: {'fcmToken': token},
@@ -129,7 +129,7 @@ class _MyAppState extends State<MyApp> {
           ),
         );
       } else if (type == 'grant_approved') {
-        // Y's access was approved by X — refresh Y's accessible members list
+        // Y's access was approved by X,  refresh Y's accessible members list
         // and navigate to Profile tab so Y can see X in the list immediately.
         context.read<FamilyAccessProvider>().fetchAccessibleMembers();
         setState(() => selectedIndex = 3);

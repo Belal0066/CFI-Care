@@ -156,7 +156,7 @@ class TestHapiFhirRetryAndDeadLetter:
         assert len(list(dl_dir.glob("deadletter_dl-004_*.json"))) == 0
 
     def test_retry_backoff_timing(self, tmp_path: Path):
-        """Retries use exponential backoff (1s, 2s, 4s) — verify with mocked sleep."""
+        """Retries use exponential backoff (1s, 2s, 4s),  verify with mocked sleep."""
         from gateway.adapters.hapi_fhir import HapiFhirDownstreamAdapter, HapiFhirDownstreamError
 
         dl_dir = tmp_path / "dead_letters"

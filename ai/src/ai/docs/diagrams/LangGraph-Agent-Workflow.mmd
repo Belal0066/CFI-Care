@@ -1,14 +1,14 @@
 ---
-title: LangGraph Agent Workflow — StateGraph with Bounded Self-Correction
+title: LangGraph Agent Workflow,  StateGraph with Bounded Self-Correction
 ---
 
 graph TD
     Start(( ))
     End((( )))
 
-    CLASSIFY[classify<br/>IntentClassifier — regex pattern-match, not an LLM call]
+    CLASSIFY[classify<br/>IntentClassifier,  regex pattern-match, not an LLM call]
 
-    subgraph Routing ["route_intent — deterministic, precedence-ordered"]
+    subgraph Routing ["route_intent,  deterministic, precedence-ordered"]
         RM{Mode Select<br/>chat / local / mcp / auto}
         VZ{intent ==<br/>visualization?}
         MQ{is_mcp_query<br/>flag?}
@@ -17,20 +17,20 @@ graph TD
     end
 
     subgraph RAGPath ["Adaptive RAG Path"]
-        RR[rag_retrieve<br/>HybridRetriever — Qdrant<br/>dense bge-base + sparse SPLADE, manual RRF]
+        RR[rag_retrieve<br/>HybridRetriever,  Qdrant<br/>dense bge-base + sparse SPLADE, manual RRF]
         RGATE{retrieval grade}
-        RETRY[retry_retrieval<br/>relaxed threshold, bounded x1<br/>default behavior — always on]
-        REFORM[reformulate_query<br/>model-controlled rewrite<br/>off by default — ADR-010]
-        INSUFF[handle_insufficient_evidence<br/>→ mcp_search or abstain<br/>off by default — ADR-010]
-        REAS[reason<br/>run_deterministic_reasoning<br/>ClinicalReasoner — zero LLM/HTTP imports<br/>→ Claim + source_node_ids]
+        RETRY[retry_retrieval<br/>relaxed threshold, bounded x1<br/>default behavior,  always on]
+        REFORM[reformulate_query<br/>model-controlled rewrite<br/>off by default,  ADR-010]
+        INSUFF[handle_insufficient_evidence<br/>→ mcp_search or abstain<br/>off by default,  ADR-010]
+        REAS[reason<br/>run_deterministic_reasoning<br/>ClinicalReasoner,  zero LLM/HTTP imports<br/>→ Claim + source_node_ids]
     end
 
-    subgraph MCPath ["mcp_search — internal steps, one graph node"]
+    subgraph MCPath ["mcp_search,  internal steps, one graph node"]
         QT[classify_mcp_question_type<br/>drug_safety / guidelines / general]
         DS[Deterministic query construction<br/>drug-safety questions]
         LO[LLM query optimization<br/>general questions]
-        MCPC[MCPToolManager.call_tool<br/>MCP protocol — SSE, retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest — ADR-012]
-        REACT[[Bounded ReAct loop — observe/decide/act<br/>max 3 iterations, actions: get_medical_data or finish<br/>off by default — ADR-011]]
+        MCPC[MCPToolManager.call_tool<br/>MCP protocol,  SSE, retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest,  ADR-012]
+        REACT[[Bounded ReAct loop,  observe/decide/act<br/>max 3 iterations, actions: get_medical_data or finish<br/>off by default,  ADR-011]]
         QT --> DS --> MCPC
         QT --> LO --> MCPC
         MCPC -.->|"if mcp_react_loop_enabled"| REACT
@@ -38,9 +38,9 @@ graph TD
 
     VIZ[visualize<br/>generate_visualization → render_clinical_viz VizMCP]
 
-    GEN[generate<br/>generate_response — LLM phrasing only<br/>polymorphic: RAG / MCP / Chat]
+    GEN[generate<br/>generate_response,  LLM phrasing only<br/>polymorphic: RAG / MCP / Chat]
 
-    AUDIT{audit_claims<br/>tier 1: source_node_ids exist — always on<br/>tier 2: NLI entailment — off by default, ADR-009<br/>max 2 retries}
+    AUDIT{audit_claims<br/>tier 1: source_node_ids exist,  always on<br/>tier 2: NLI entailment,  off by default, ADR-009<br/>max 2 retries}
 
     ABSTAIN[abstain<br/>fail-closed: retries exhausted, or<br/>no relevant patient data found]
 

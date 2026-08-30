@@ -945,7 +945,7 @@ async function persistMappedResources(mappedResources) {
   const { primaryResource, relatedResources = [] } = mappedResources;
 
   // Upsert primary resource first so HAPI reference validation passes for related resources
-  // (e.g. DiagnosticReport.result references Observation — must exist before DiagnosticReport is created)
+  // (e.g. DiagnosticReport.result references Observation,  must exist before DiagnosticReport is created)
   const primaryResult = await upsertFHIRResource(primaryResource);
 
   const relatedResults = await Promise.all(
@@ -2110,7 +2110,7 @@ async function restoreNode(patientId, nodeId) {
 }
 
 // Get graph analytics and metrics
-// getGraphStats is unused — commented out pending optimisation (fix #4)
+// getGraphStats is unused,  commented out pending optimisation (fix #4)
 /*
 async function getGraphStats(patientId) {
   if (!patientId) throw new Error("patientId is required");
@@ -2215,7 +2215,7 @@ module.exports = {
   updateNode,
   deleteNode,
   restoreNode,
-  // getGraphStats, // commented out — unused
+  // getGraphStats, // commented out,  unused
   validateNodeData,
   buildErrorResponse,
   ALLOWED_CATEGORIES,

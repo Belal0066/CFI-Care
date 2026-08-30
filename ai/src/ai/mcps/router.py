@@ -16,7 +16,7 @@ from adapters.circuit_breaker import CircuitBreaker, CircuitOpenError
 
 logger = logging.getLogger(__name__)
 
-# One breaker per external source — an outage on one (e.g. PubMed) should not
+# One breaker per external source,  an outage on one (e.g. PubMed) should not
 # affect calls to another (e.g. MedlinePlus).
 _pubmed_breaker = CircuitBreaker("pubmed", failure_threshold=3, reset_timeout_sec=60.0)
 _medlineplus_breaker = CircuitBreaker("medlineplus", failure_threshold=3, reset_timeout_sec=60.0)
@@ -162,12 +162,12 @@ async def summarizer_node(state: GraphState):
 
 async def _search_pubmed_safe(query: str, max_results: int) -> list:
     """Breaker-guarded PubMed call. Returns [] on failure or an open
-    circuit — degrades this source gracefully instead of raising and
+    circuit,  degrades this source gracefully instead of raising and
     aborting the whole retrieval."""
     try:
         return await _pubmed_breaker.call(search_pubmed, query, max_results=max_results)
     except CircuitOpenError:
-        logger.warning("PubMed circuit open — skipping this source for now")
+        logger.warning("PubMed circuit open,  skipping this source for now")
         return []
     except Exception as e:
         logger.error(f"PubMed search failed: {e}")
@@ -178,7 +178,7 @@ async def _search_medlineplus_safe(query: str) -> list:
     try:
         return await _medlineplus_breaker.call(search_medlineplus, query)
     except CircuitOpenError:
-        logger.warning("MedlinePlus circuit open — skipping this source for now")
+        logger.warning("MedlinePlus circuit open,  skipping this source for now")
         return []
     except Exception as e:
         logger.error(f"MedlinePlus search failed: {e}")
@@ -192,7 +192,7 @@ async def retriever_node(state: GraphState):
     if c == "G": return {}
     raw_data = []
 
-    # Each source below is individually guarded — an outage or open circuit
+    # Each source below is individually guarded,  an outage or open circuit
     # on one source degrades that source only, rather than the previous
     # behavior of one exception anywhere aborting the entire retrieval.
     if c in ["A", "D", "E", "F"]:
@@ -235,7 +235,7 @@ async def retriever_node(state: GraphState):
             try:
                 res = await _openfda_breaker.call(get_drug_interactions, term)
             except CircuitOpenError:
-                logger.warning("OpenFDA circuit open — skipping this source for now")
+                logger.warning("OpenFDA circuit open,  skipping this source for now")
                 continue
             except Exception as e:
                 logger.error(f"OpenFDA lookup failed for '{term}': {e}")

@@ -94,7 +94,7 @@ function requireScopes(requiredScopes = []) {
                     if (patientClaim && req.params && req.params.id) {
                         if (patientClaim !== req.params.id) {
                             // requirePatientContext already ran and approved this as delegated access
-                            // (caregiver or practitioner with active grant) — skip the ownership check.
+                            // (caregiver or practitioner with active grant),  skip the ownership check.
                             const accessType = req.accessContext?.type || '';
                             const isDelegated = accessType.endsWith('_delegated');
                             if (!isDelegated) {

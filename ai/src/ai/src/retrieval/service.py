@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 # The patient_id is always AND-ed; intent flags below use SHOULD (any can match).
 # This mirrors the RetrievalStrategy methods in context_retrieval.py.
 _INTENT_FILTER_MAP: Dict[str, Optional[List[FieldCondition]]] = {
-    # No filter — return all documents for the patient
+    # No filter,  return all documents for the patient
     "summary": None,
     "timeline": None,
     "unknown": None,
@@ -44,7 +44,7 @@ _INTENT_FILTER_MAP: Dict[str, Optional[List[FieldCondition]]] = {
         FieldCondition(key="is_symptom", match=MatchValue(value=True)),
         FieldCondition(key="is_outcome", match=MatchValue(value=True)),
     ],
-    # allergy (same as medication strategy — allergy context includes related symptoms + outcomes)
+    # allergy (same as medication strategy,  allergy context includes related symptoms + outcomes)
     "allergy": [
         FieldCondition(key="is_allergy", match=MatchValue(value=True)),
         FieldCondition(key="is_medication", match=MatchValue(value=True)),

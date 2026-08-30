@@ -2,7 +2,7 @@
 
 > this readme file docments the scripts provided in this direct**or**y and the usage of each
 
-<!-- To run a script , make sure to run them from their direct**or**y
+<!-- To run a script, make sure to run them from their direct**or**y
 
 ```bash
 cd ./
@@ -12,7 +12,7 @@ All **bash** scripts use relative paths; run from this current `quick-run-script
 
 ## System Start scripts
 
-based on the host system you're using , pick the appropriate option:
+based on the host system you're using, pick the appropriate option:
 
 ### Linux Host (Bash)
 

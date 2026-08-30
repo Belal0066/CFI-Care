@@ -12,7 +12,7 @@ import '../utils/enums/speciality_event.dart';
 
 class Session {
   static String? currentUserId;
-  // Always the Keycloak JWT sub — used for backend API calls where the server
+  // Always the Keycloak JWT sub,  used for backend API calls where the server
   // checks reqId (claims.sub) === patientId. May differ from currentUserId for
   // legacy accounts that were created before Keycloak integration.
   static String? fhirPatientId;

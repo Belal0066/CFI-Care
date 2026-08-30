@@ -130,7 +130,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
 
         final existingJobId = doc.jobId;
 
-        // Phase 2: job already submitted — attach stream if not already active
+        // Phase 2: job already submitted,  attach stream if not already active
         if (existingJobId != null && existingJobId.isNotEmpty) {
           if (!_activeStreamingJobs.contains(existingJobId)) {
             unawaited(_streamDocOnFhirJob(
@@ -162,7 +162,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
           _statusController.add(docId);
           print('[sync] DocOnFHIR upload queued: doc=$docId job=$submittedJobId');
 
-          // Start streaming in background — returns immediately
+          // Start streaming in background,  returns immediately
           unawaited(_streamDocOnFhirJob(
               docId: docId, jobId: submittedJobId, retryCount: 0));
         } catch (e) {
@@ -186,7 +186,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     required String jobId,
     required int retryCount,
   }) async {
-    // Synchronous — runs before first await so the guard is set instantly.
+    // Synchronous,  runs before first await so the guard is set instantly.
     _activeStreamingJobs.add(jobId);
     bool receivedAnyEvent = false;
 
@@ -223,7 +223,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     }
 
     // WebSocket either never connected or dropped mid-stream without a terminal
-    // event — fall back to a single HTTP poll so the sync cycle is not lost.
+    // event,  fall back to a single HTTP poll so the sync cycle is not lost.
     if (!receivedAnyEvent) {
       await _fallbackPoll(docId: docId, jobId: jobId, retryCount: retryCount);
       _statusController.add(docId);
@@ -257,7 +257,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
   }
 
   /// Fetches the AI summary from the Node.js → HAPI FHIR Composition endpoint
-  /// and persists it to local SQLite. Safe to call concurrently — the
+  /// and persists it to local SQLite. Safe to call concurrently,  the
   /// [_pendingSummaryFetches] guard prevents duplicate in-flight requests.
   Future<void> _fetchAndCacheSummary({
     required String docId,
@@ -298,7 +298,7 @@ class DocumentRepositoryImpl implements DocumentRepository {
     }
   }
 
-  /// Single HTTP poll — used only when the WebSocket is unavailable.
+  /// Single HTTP poll,  used only when the WebSocket is unavailable.
   Future<void> _fallbackPoll({
     required String docId,
     required String jobId,

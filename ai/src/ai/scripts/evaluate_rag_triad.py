@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Advanced RAG Triad Evaluator — measures faithfulness, answer relevance, and
+Advanced RAG Triad Evaluator,  measures faithfulness, answer relevance, and
 context precision on the actual LLM-synthesized output from the agent graph.
 
 Uses Ragas with an external GPT-5 mini judge API for evaluation.
@@ -57,7 +57,7 @@ def test(name: str, condition: bool, detail: str = "") -> None:
         FAIL += 1
         msg = f"  ❌ {name}"
         if detail:
-            msg += f" — {detail}"
+            msg += f",  {detail}"
         print(msg)
 
 
@@ -166,7 +166,7 @@ def main() -> int:
 
     # ── 2. Define evaluation queries ─────────────────────────────────────
     queries = [
-        # Gamma cohort — polypharmacy trap
+        # Gamma cohort,  polypharmacy trap
         {
             "query": "Is it safe to escalate the patient's Enalapril prescription?",
             "patient_id": "pat-cohort-gamma",
@@ -177,7 +177,7 @@ def main() -> int:
             "patient_id": "pat-cohort-gamma",
             "description": "Gamma: Differential Diagnosis",
         },
-        # Alpha cohort — simple single-hop
+        # Alpha cohort,  simple single-hop
         {
             "query": "What medication was prescribed for the patient's hypertension?",
             "patient_id": "pat-cohort-alpha",
@@ -206,7 +206,7 @@ def main() -> int:
     print("  This may take a moment per query...\n")
 
     # Configure v1 metrics with the judge LLM
-    # (v1 metrics are pre-instantiated singletons — set their llm directly)
+    # (v1 metrics are pre-instantiated singletons,  set their llm directly)
     _faithfulness.llm = judge_llm
     _answer_relevancy.llm = judge_llm
 

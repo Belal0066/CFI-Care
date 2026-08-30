@@ -123,13 +123,13 @@ def ground_evidence_span(
     Deterministically locates an extracted evidence text within the real,
     OCR-derived layout blocks (already positioned against clean_text by
     _enrich_layout_blocks above), and returns the grounded
-    {start, end, page, bbox} — or None if the text can't be matched to
+    {start, end, page, bbox},  or None if the text can't be matched to
     anything.
 
     Why this exists, not just an LLM-reported offset: the structured
     extractor's LLM is asked to report which text span supports each
     claim, which it can do reasonably well, but it has no way to know real
-    character offsets or page coordinates — those require actually
+    character offsets or page coordinates,  those require actually
     searching the OCR output, which only this deterministic step can do.
     This is intentionally the same substring-matching approach
     _enrich_layout_blocks already uses, applied to one entity's text

@@ -52,7 +52,7 @@ Also, to ensure architectural integrity and prevent host-header injection attack
 The application runtime security model hardens the \ac{BFF} by sealing the client-browser execution environment through its constraining middleware
 
 \begin{itemize}
-%     \item \textbf{Content Security Policy (CSP) \& Frame Options:} \newline \texttt{Content-Security-Policy} and \texttt{X-Frame-Options} (SAMEORIGIN) , significantly reduce the surface area for \ac{XSS}, clickjacking attacks and unauthorized framing.
+%     \item \textbf{Content Security Policy (CSP) \& Frame Options:} \newline \texttt{Content-Security-Policy} and \texttt{X-Frame-Options} (SAMEORIGIN), significantly reduce the surface area for \ac{XSS}, clickjacking attacks and unauthorized framing.
 %     \item \textbf{HSTS:} \texttt{Strict-Transport-Security} mandates HTTPS for a duration of one year, preventing protocol downgrade attacks.
 %     \item \textbf{CORS:} Configured to restrict \ac{API} access strictly to the Angular frontend's origin. By enabling \texttt{withCredentials: true}, the system supports secure, cross-origin cookie transmission without exposing tokens to the client-side JavaScript.
 % \end{itemize}

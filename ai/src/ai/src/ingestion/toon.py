@@ -246,7 +246,7 @@ def extract_observation_values(toon_content: str) -> dict:
     search_text = vs_match.group(1) if vs_match else toon_content
 
     # Patterns applied to lowercased search_text.
-    # [\d,]+ captures comma-formatted numbers like 2,176 — commas stripped later.
+    # [\d,]+ captures comma-formatted numbers like 2,176,  commas stripped later.
     # Non-greedy [^\d]{0,60} lets keywords like "BNP" be separated from the value
     # by short prose without over-consuming the string.
     patterns = [

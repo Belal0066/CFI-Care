@@ -92,7 +92,7 @@ Core Missing Features
     - What: If changing public APIs or schema, provide versioned endpoints (e.g., `/v1/mcp/query`) and a deprecation policy in docs.
     - Why: Prevent breaking downstream clients and enable safe migration.
 
-Impact Summary — What Each Feature Brings
+Impact Summary,  What Each Feature Brings
 ----------------------------------------
 - Packaging & CLI: One-step installs, consistent startup (`medmcp stdio`), simpler VS Code configuration.
 - Plugins & optional extras: Modular codebase, smaller installs, community adapters.

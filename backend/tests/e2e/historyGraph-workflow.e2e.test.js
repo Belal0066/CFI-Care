@@ -461,7 +461,7 @@ describe("History Graph E2E Workflow", () => {
     expect(updateResponse.body.branchState).toBe("completed");
     expect(updateResponse.body.isManualBranch).toBe(true);
 
-    // Step 4: Retrieve graph — branch node reflects completed state
+    // Step 4: Retrieve graph,  branch node reflects completed state
     historyGraphService.getGraphForPatient.mockResolvedValue({
       nodes: [
         { ...branchNode, branchState: "completed" },

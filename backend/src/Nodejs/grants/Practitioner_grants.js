@@ -65,7 +65,7 @@ router.get('/my-patients', requireApiAuth, async (req, res) => {
           grantExpiresAt: grant.expiresAt,
         });
       } catch (_) {
-        // patient not in FHIR — skip
+        // patient not in FHIR,  skip
       }
     }
 

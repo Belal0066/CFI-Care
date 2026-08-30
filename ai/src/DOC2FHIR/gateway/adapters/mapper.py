@@ -782,7 +782,7 @@ class MapperAdapter:
                 # Remove DocumentReferences without content (will be populated by _attach_pdf_to_bundle)
                 content = res.get("content")
                 if not isinstance(content, list) or len(content) == 0:
-                    # Keep it — _attach_pdf_to_bundle will add content
+                    # Keep it,  _attach_pdf_to_bundle will add content
                     pass
                 else:
                     cleaned_content = []

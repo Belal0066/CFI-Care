@@ -214,7 +214,7 @@ To make the raw JSON strings easily scannable on the security dashboard, the log
 ```
 {source="redis-audit-db"}
 | json
-| line_format "[{{if .namespace}}{{.namespace}}{{else}}auth{{end}}] {{.eventType}} — User: {{if .userId}}{{.userId}}{{else if .email}}{{.email}}{{else}}system{{end}} | Details: {{if .patientId}}Patient ({{.patientId}}) -> {{.resourceType}} : {{.action}}{{else}}{{.reason}}{{end}} | [IP: {{.ip}} | ID: {{.requestId}}]"
+| line_format "[{{if .namespace}}{{.namespace}}{{else}}auth{{end}}] {{.eventType}},  User: {{if .userId}}{{.userId}}{{else if .email}}{{.email}}{{else}}system{{end}} | Details: {{if .patientId}}Patient ({{.patientId}}) -> {{.resourceType}} : {{.action}}{{else}}{{.reason}}{{end}} | [IP: {{.ip}} | ID: {{.requestId}}]"
 ```
 
 ### Firewall setup

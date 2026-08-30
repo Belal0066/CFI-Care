@@ -104,7 +104,7 @@ Running graphical console command: virt-viewer --connect qemu:///system --wait o
 
 ## Initialization
 
-- when the VM started , I was prompted to login with default opnsense credentials (`root`, `opnsense`)
+- when the VM started, I was prompted to login with default opnsense credentials (`root`, `opnsense`)
 - After successful login, i got this view in the terminal (after not pressing enter when promted)
 
 ```bash
@@ -121,7 +121,7 @@ Running graphical console command: virt-viewer --connect qemu:///system --wait o
 - As this was from a live image, I needed to install the firewall, so i picked option 8 `shell`
 - ran command `opnsense-installer` and followed along with the steps, finally picked reboot
 
-- After reboot i started by setting up LAN and WAN , and assigning them `vtnet1` and `vtnet0` respectively
+- After reboot i started by setting up LAN and WAN, and assigning them `vtnet1` and `vtnet0` respectively
 
 ```bash
 Enter an option: 1
@@ -165,7 +165,7 @@ The following URL in your web browser:
 
 ```
 
-- that IP was temporarily taken on my machine; i needed to change it by changing LAN address, so i picked option 3 , followed along and set a custom ip
+- that IP was temporarily taken on my machine; i needed to change it by changing LAN address, so i picked option 3, followed along and set a custom ip
 
 - Finally i accessed that IP and logged in
 

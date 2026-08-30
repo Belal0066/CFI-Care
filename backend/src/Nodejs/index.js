@@ -13,7 +13,7 @@ const helmet = require("helmet");
 
 const pagesDirectory = __dirname + "/TestPages/";
 
-//pateint , auth
+//pateint, auth
 const patientRoutes = require("./patient/patientRoutes");
 const practitonerRoutes = require("./practioner/practionerRoutes");
 const eocRoutes = require("./episodeOfCare/eocRoutes");
@@ -73,7 +73,7 @@ app.set("trust proxy", 1);
 
 // CORS configuration for Angular frontend
 const corsOptions = {
-  origin: process.env.CORS_ORIGIN || "https://localhost", // 5aleto https , w mn 8er port 3ashan y route thorugh nginx bas keda keda 3andoko cors_origin defined f env men 8ero fa mat8yrhosh l da law msh bt run-o el containers   //["http://localhost:4200", "https://localhost"],
+  origin: process.env.CORS_ORIGIN || "https://localhost", // 5aleto https, w mn 8er port 3ashan y route thorugh nginx bas keda keda 3andoko cors_origin defined f env men 8ero fa mat8yrhosh l da law msh bt run-o el containers   //["http://localhost:4200", "https://localhost"],
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
@@ -144,7 +144,7 @@ app.use(
     saveUninitialized: false,
     proxy: true,
     cookie: {
-      secure: process.env.NODE_ENV === "production", //for now because dev , frontend doesn't use ssl :/
+      secure: process.env.NODE_ENV === "production", //for now because dev, frontend doesn't use ssl :/
       httpOnly: true,
       sameSite: "lax",
       maxAge: 60 * 60 * 1000, // 1 hr
@@ -251,7 +251,7 @@ if (process.env.NODE_ENV !== "test") {
   app.get;
   app.listen(PORT, () => {
     console.log(
-      `Node.js server listening on port ${PORT} , Process ID: ${process.pid}`,
+      `Node.js server listening on port ${PORT}, Process ID: ${process.pid}`,
     );
     console.log(`Connecting to FHIR server at ${process.env.FHIR_SERVER_URL}`);
   });

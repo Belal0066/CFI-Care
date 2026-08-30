@@ -27,7 +27,7 @@ from src.shared.config import config
 
 logger = logging.getLogger(__name__)
 
-# LLM Backend — uses config singleton (set by launch.sh --local / --lightning)
+# LLM Backend,  uses config singleton (set by launch.sh --local / --lightning)
 # Append /v1 path for OpenAI-compatible endpoint; avoids double path when
 # the base URL already ends with /v1 (handles trailing-slash edge case too).
 BASE = config.active_llm_base_url
@@ -388,7 +388,7 @@ def _call_mcp_endpoint_protocol(original_query: str, optimized_query: str) -> Di
                 backoff = MCP_RETRY_BACKOFF_BASE_SEC * (2 ** attempt)
                 logger.warning(
                     f"MCP tool call failed (attempt {attempt + 1}/{MCP_MAX_RETRIES + 1}): "
-                    f"{e} — retrying in {backoff:.1f}s"
+                    f"{e},  retrying in {backoff:.1f}s"
                 )
                 time.sleep(backoff)
             else:
@@ -405,7 +405,7 @@ def _parse_mcp_tool_result(content: Any) -> Dict[str, Any]:
     which transport served the call.
 
     FastMCP serializes a Pydantic-model tool return as a TextContent block
-    whose .text is the JSON-encoded model — this is the documented
+    whose .text is the JSON-encoded model,  this is the documented
     behavior this parsing relies on. It has not been exercised against a
     live server in this change; re-verify against the actual installed
     mcp/fastmcp versions before removing the MCP_TRANSPORT=rest fallback.
@@ -437,7 +437,7 @@ async def _render_chart_protocol(patient_data: List[Dict[str, Any]], sub_query: 
 async def _render_chart_rest(
     client: httpx.AsyncClient, mcp_server_url: str, patient_data: List[Dict[str, Any]], sub_query: str
 ) -> Dict[str, Any]:
-    """Rollback path — direct HTTP POST, bypassing the MCP protocol."""
+    """Rollback path,  direct HTTP POST, bypassing the MCP protocol."""
     resp = await client.post(
         f"{mcp_server_url}/mcp/viz/render",
         json={"patient_data": patient_data, "query": sub_query},
@@ -448,7 +448,7 @@ async def _render_chart_rest(
 
 
 def _call_mcp_endpoint_rest(original_query: str, optimized_query: str) -> Dict[str, Any]:
-    """Rollback path — direct HTTP POST to the MCP server's REST wrapper, bypassing the MCP protocol."""
+    """Rollback path,  direct HTTP POST to the MCP server's REST wrapper, bypassing the MCP protocol."""
     MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://localhost:8002/mcp/query")
 
     logger.info(f"Querying MCP at {MCP_SERVER_URL} for: {optimized_query[:80]}...")
@@ -481,7 +481,7 @@ def audit_claims(state: ClinicalAgentState) -> Dict[str, Any]:
     Two-tier claim audit, deliberately kept as two distinct questions:
 
     Tier 1 (citation attribution): does every cited ID actually exist among
-    the retrieved evidence? Cheap, deterministic, always on — unchanged from
+    the retrieved evidence? Cheap, deterministic, always on,  unchanged from
     before.
 
     Tier 2 (semantic support): does the text at that citation actually
@@ -841,7 +841,7 @@ def reformulate_query(state: ClinicalAgentState) -> Dict[str, Any]:
     what the plain retry_retrieval path still does when this flag is off).
 
     Bounded by the same retrieval_iterations / max_retrieval_retries
-    counter the threshold-retry path uses — no separate, additional budget.
+    counter the threshold-retry path uses,  no separate, additional budget.
     """
     iterations = state.get("retrieval_iterations", 0) + 1
     original_query = _user_query(state)
@@ -854,7 +854,7 @@ def reformulate_query(state: ClinicalAgentState) -> Dict[str, Any]:
     system_prompt = (
         "You are a clinical search query reformulator. The following patient-"
         "record search returned only low-confidence matches. Rewrite the "
-        "query to be more likely to match relevant clinical documentation — "
+        "query to be more likely to match relevant clinical documentation,  "
         "broaden or rephrase medical terminology, but do not change what is "
         "being asked.\nRespond with ONLY the reformulated query text."
     )
@@ -892,7 +892,7 @@ def handle_insufficient_evidence(state: ClinicalAgentState) -> Dict[str, Any]:
     """
     The deterministic branch of the graded retrieval evaluator ("Corrective
     RAG" in the sense of a genuine corrective action per grade, not just
-    "try harder"): reached when retrieval_grade == "insufficient" — the
+    "try harder"): reached when retrieval_grade == "insufficient",  the
     query plainly doesn't match this patient's record, and another
     same-patient retrieval attempt is unlikely to help.
 
@@ -901,7 +901,7 @@ def handle_insufficient_evidence(state: ClinicalAgentState) -> Dict[str, Any]:
     record, route onward to mcp_search with general_knowledge_fallback set,
     so the eventual answer is labeled as general guidance rather than
     blended with patient-specific claims. Otherwise, route to the existing
-    abstain node — reusing the one abstention message format already
+    abstain node,  reusing the one abstention message format already
     built, not inventing a second one.
     """
     intent = state.get("intent", "unknown")
@@ -909,12 +909,12 @@ def handle_insufficient_evidence(state: ClinicalAgentState) -> Dict[str, Any]:
 
     if intent in general_knowledge_intents:
         logger.info(
-            f"Retrieval insufficient for intent={intent} — falling back to "
+            f"Retrieval insufficient for intent={intent},  falling back to "
             "general medical knowledge via MCP (no matching patient record found)"
         )
         return {"general_knowledge_fallback": True, "is_mcp_query": True}
 
-    logger.info(f"Retrieval insufficient for intent={intent} — no general-knowledge fallback applies, abstaining")
+    logger.info(f"Retrieval insufficient for intent={intent},  no general-knowledge fallback applies, abstaining")
     return {"abstain_reason": "no_matching_patient_data"}
 
 
@@ -1013,7 +1013,7 @@ def _extract_drugs_from_state(state: Dict) -> List[str]:
             if name not in _STOP and len(name) > 4:
                 drugs.add(name)
 
-    # 1. Scan RAG encounter groups (highest-quality source — directly from patient record)
+    # 1. Scan RAG encounter groups (highest-quality source,  directly from patient record)
     for eg in state.get("encounter_groups", []):
         chunks = eg.chunks if hasattr(eg, "chunks") else eg.get("chunks", [])
         for chunk in chunks:
@@ -1041,7 +1041,7 @@ def _mcp_react_decide(query: str, steps: List[MCPReActStep]) -> MCPReActStep:
     do next given the original question and prior steps' observations.
 
     Uses prompted JSON (the same convention already used by
-    mcps/router.py's classification_node — "respond in strict JSON
+    mcps/router.py's classification_node,  "respond in strict JSON
     format"), not grammar-constrained decoding; this codebase has none of
     that anywhere, and this doesn't introduce it.
     """
@@ -1090,9 +1090,9 @@ def _mcp_react_decide(query: str, steps: List[MCPReActStep]) -> MCPReActStep:
         )
     except Exception as e:
         # Fail toward stopping, not toward looping further on a malformed
-        # response — the deterministic cap below is a backstop, not the
+        # response,  the deterministic cap below is a backstop, not the
         # only line of defense.
-        logger.warning(f"MCP ReAct decision step failed ({e}) — finishing loop early")
+        logger.warning(f"MCP ReAct decision step failed ({e}),  finishing loop early")
         return MCPReActStep(step_index=len(steps), thought="decision step failed, stopping", action="finish")
 
 
@@ -1102,7 +1102,7 @@ def _run_mcp_react_loop(state: ClinicalAgentState) -> Dict[str, Any]:
     model decides an action -> act -> observe -> ... -> finish.
 
     Hard-capped at MAX_REACT_ITERATIONS regardless of what the model
-    requests — the deterministic control plane owns the bound, not the
+    requests,  the deterministic control plane owns the bound, not the
     model. Every actual tool call still goes through _call_mcp_endpoint,
     so the existing MCP-protocol client, retry+backoff, and (server-side)
     circuit breakers all still apply per call; this loop only decides
@@ -1153,7 +1153,7 @@ def query_mcp(state: ClinicalAgentState) -> Dict[str, Any]:
 
     When retriever_config.mcp_react_loop_enabled is set, this becomes a
     bounded ReAct loop (_run_mcp_react_loop) instead of the single-call
-    flow below — off by default; with it off, behavior is unchanged.
+    flow below,  off by default; with it off, behavior is unchanged.
     """
     if retriever_config.mcp_react_loop_enabled:
         return _run_mcp_react_loop(state)
@@ -1413,7 +1413,7 @@ def inject_audit_feedback(state: ClinicalAgentState) -> str:
     failures = state.get("audit_failures", [])
     if not failures:
         return ""
-    lines = ["\n\n**CORRECTION REQUIRED — Citation Audit Failed:**"]
+    lines = ["\n\n**CORRECTION REQUIRED,  Citation Audit Failed:**"]
     for f in failures:
         lines.append(f"- {f.get('message', 'unknown error')}")
     lines.append("Fix all citations so every source_node_id references a valid document.")
@@ -1491,7 +1491,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             final_output = f"I apologize, but I'm having trouble connecting to the chat model. Error: {str(e)}"
 
     # =========================================================================
-    # MODE 2: HYBRID — RAG patient context + MCP drug-safety evidence
+    # MODE 2: HYBRID,  RAG patient context + MCP drug-safety evidence
     # Detected when needs_drug_check=True and both sources are present.
     # Must come before the plain RAG check (clinical_response alone) so the
     # elif chain doesn't swallow MCP evidence silently.
@@ -1697,14 +1697,14 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             if state.get("general_knowledge_fallback"):
                 # Reached via handle_insufficient_evidence: no matching data
                 # was found in this patient's own record, so this is general
-                # literature guidance, not a patient-specific claim — the
+                # literature guidance, not a patient-specific claim,  the
                 # response must say so plainly rather than reading as if it
                 # were grounded in this patient's chart.
                 system_prompt += (
                     "\n\nCRITICAL: No matching data was found in this patient's own "
                     "record for this question. Begin your response by stating that "
                     "explicitly, then provide general medical guidance from the "
-                    "literature below — do not imply it is specific to this patient."
+                    "literature below,  do not imply it is specific to this patient."
                 )
 
             user_prompt = (
@@ -1780,11 +1780,11 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
 # ============================================================================
 def generate_visualization(state: ClinicalAgentState) -> Dict[str, Any]:
     """
-    Agentic visualization node — produces 3 charts from Qdrant data.
+    Agentic visualization node,  produces 3 charts from Qdrant data.
 
-    Chart 1 — Renal Function (dual_line): creatinine + eGFR trend
-    Chart 2 — Cardiac Markers (line):     BNP trend
-    Chart 3 — Clinical Timeline (gantt):  encounter phases over time
+    Chart 1,  Renal Function (dual_line): creatinine + eGFR trend
+    Chart 2,  Cardiac Markers (line):     BNP trend
+    Chart 3,  Clinical Timeline (gantt):  encounter phases over time
 
     Each chart is rendered by the MCP viz endpoint and stored in
     viz_result["charts"] as a list of {image_base64, summary, chart_type, title}.
@@ -1915,8 +1915,8 @@ def _extract_patient_data_for_viz(
     Extract structured data from Qdrant for all three chart categories.
 
     Returns a dict with three lists (may be empty):
-      observations  — records with numeric measurements (for line/dual_line charts)
-      encounters    — records with phase/event data (for gantt chart)
+      observations ,  records with numeric measurements (for line/dual_line charts)
+      encounters   ,  records with phase/event data (for gantt chart)
     """
     from qdrant_client.models import Filter, FieldCondition, MatchValue
 

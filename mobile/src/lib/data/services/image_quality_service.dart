@@ -5,7 +5,7 @@ import 'package:image/image.dart' as img;
 
 class ImageQualityService {
   // ------------------------------------------------------------------
-  // BLUR DETECTION — Laplacian Variance
+  // BLUR DETECTION,  Laplacian Variance
   // ------------------------------------------------------------------
   static const double blurThreshold = 80.0;
 
@@ -51,28 +51,28 @@ class ImageQualityService {
   // ------------------------------------------------------------------
   // DOCUMENT SCANNING PIPELINE
   //
-  //   Step 1 — Grayscale            removes colour noise
-  //   Step 2 — Gaussian blur        suppresses sensor noise before threshold
-  //   Step 3 — Adaptive threshold   handles uneven lighting / shadows
-  //   Step 4 — Laplacian sharpening crisps text edges on the binary image
-  //   Step 5 — Auto-invert          ensures black text on white background
+  //   Step 1,  Grayscale            removes colour noise
+  //   Step 2,  Gaussian blur        suppresses sensor noise before threshold
+  //   Step 3,  Adaptive threshold   handles uneven lighting / shadows
+  //   Step 4,  Laplacian sharpening crisps text edges on the binary image
+  //   Step 5,  Auto-invert          ensures black text on white background
   // ------------------------------------------------------------------
   static Future<String> applyMagicFilter(String imagePath) async {
     final bytes = await File(imagePath).readAsBytes();
     final original = img.decodeImage(bytes);
     if (original == null) return imagePath;
 
-    // Step 1 — Grayscale
+    // Step 1,  Grayscale
     img.Image processed = img.grayscale(original);
 
-    // Step 2 — Gaussian blur (radius 1 = mild, just kills salt-and-pepper noise)
+    // Step 2,  Gaussian blur (radius 1 = mild, just kills salt-and-pepper noise)
     processed = img.gaussianBlur(processed, radius: 1);
 
-    // Step 3 — Adaptive threshold (local illumination correction)
+    // Step 3,  Adaptive threshold (local illumination correction)
     //   blockSize 21 × 21 window, subtract constant C = 10 to avoid halo around text
     processed = _adaptiveThreshold(processed, blockSize: 21, c: 10);
 
-    // Step 4 — Laplacian sharpening (safe on binary/grayscale: R==G==B so no desaturation)
+    // Step 4,  Laplacian sharpening (safe on binary/grayscale: R==G==B so no desaturation)
     //   Kernel:  [ 0 -1  0 ]
     //            [-1  5 -1 ]    sum = 1, so div = 1
     //            [ 0 -1  0 ]
@@ -83,7 +83,7 @@ class ImageQualityService {
       offset: 0,
     );
 
-    // Step 5 — Auto-invert: if dark pixels dominate, background was dark → invert
+    // Step 5,  Auto-invert: if dark pixels dominate, background was dark → invert
     processed = _autoInvert(processed);
 
     final dir     = File(imagePath).parent.path;
@@ -98,7 +98,7 @@ class ImageQualityService {
   // ADAPTIVE THRESHOLD
   //
   // Uses a summed-area table (integral image) for O(1) per-pixel
-  // local mean computation — much faster than a naive sliding window.
+  // local mean computation,  much faster than a naive sliding window.
   // ------------------------------------------------------------------
   static img.Image _adaptiveThreshold(
     img.Image src, {
@@ -150,7 +150,7 @@ class ImageQualityService {
   }
 
   // ------------------------------------------------------------------
-  // AUTO-INVERT — background normalisation
+  // AUTO-INVERT,  background normalisation
   // After adaptive threshold the dominant colour should be white (paper).
   // If more than half the pixels are dark, the image is inverted → fix it.
   // ------------------------------------------------------------------

@@ -5,7 +5,7 @@
 // const client_id = process.env.KC_CLIENT_ID;
 // const client_secret = process.env.KC_CLIENT_SECRET;
 
-// async function exchangeToken(code , code_verifier , redirect_uri) {
+// async function exchangeToken(code, code_verifier, redirect_uri) {
 //     const body = new URLSearchParams({
 //         grant_type: 'authorization_code',
 //         client_id : client_id,
@@ -50,7 +50,7 @@
 
 // // tok exchange law neghyr token ma5sos l fhir
 
-// async function exchangeToken(Token , audience) {
+// async function exchangeToken(Token, audience) {
 //     const body = new URLSearchParams({
 //         grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
 //         client_id: client_id,

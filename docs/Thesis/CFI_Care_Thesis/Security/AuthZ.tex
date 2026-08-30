@@ -344,7 +344,7 @@ By utilizing high-entropy, short-lived numerical OTPs, the system reduces the at
 
 % \subsubsection{Auditing \& Non-Repudiation}
 % To ensure accountability, the Consent Grant flow implements an auditing layer. 
-% Every stage of the grant lifecycle —`GRANT\_ISSUED`, `GRANT\_ACCESS\_DENIED`, and `GRANT\_REVOKED`—is logged with contextual metadata (IP, User-Agent, Timestamp, and Subject IDs), providing a full audit trail for privacy compliance.
+% Every stage of the grant lifecycle, `GRANT\_ISSUED`, `GRANT\_ACCESS\_DENIED`, and `GRANT\_REVOKED`, is logged with contextual metadata (IP, User-Agent, Timestamp, and Subject IDs), providing a full audit trail for privacy compliance.
 
 % % \caption{Doctor-Patient Consent Granting Flow: Patients grant doctors access to their data with TTL-based revocation}
 
@@ -396,7 +396,7 @@ By utilizing high-entropy, short-lived numerical OTPs, the system reduces the at
 
 % *   **Atomic Operations for Security:** The implementation utilizes atomic primitives (e.g., `set NX`, `getDel`) to prevent race conditions during OTP verification. This ensures that an OTP cannot be "replayed" or intercepted by multiple UserBs simultaneously.
 % *   **Indexing with Redis Sets:** To support mobile push notifications and Granter dashboards, **Redis Sets** are used to index active handshakes. This allows for $O(1)$ complexity when adding or removing pending requests, ensuring the system remains performant as the number of users scales.
-% *   **Automated Revocation via TTL:** Every security artifact—from the initial OTP to the final Grant—is bound by a TTL. This provides a "Defense-in-Depth" mechanism where access is automatically revoked even if the system fails to trigger an explicit `DELETE` command.
+% *   **Automated Revocation via TTL:** Every security artifact, from the initial OTP to the final Grant, is bound by a TTL. This provides a "Defense-in-Depth" mechanism where access is automatically revoked even if the system fails to trigger an explicit `DELETE` command.
 
 
 % \subsection{Angular Frontend Security Implementation}

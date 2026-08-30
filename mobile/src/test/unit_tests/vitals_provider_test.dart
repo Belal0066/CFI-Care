@@ -124,7 +124,7 @@ void main() {
       await provider.loadVitals();
 
       // VitalsProvider catches the error and leaves _vitals as-is from the
-      // failed assignment — the list is NOT reset on error by design.
+      // failed assignment,  the list is NOT reset on error by design.
       // This test documents that existing behaviour.
       expect(provider.isLoading, false);
     });

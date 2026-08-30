@@ -74,9 +74,9 @@ REDIS_HOST = os.getenv("REDIS_HOST", "redis-19534.c275.us-east-1-4.ec2.cloud.red
 REDIS_PORT = int(os.getenv("REDIS_PORT", 19534))
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "")
 if not REDIS_PASSWORD:
-    logger.warning("REDIS_PASSWORD is not set — connecting to Redis without a password.")
+    logger.warning("REDIS_PASSWORD is not set,  connecting to Redis without a password.")
 
-# LLM Backend — uses config singleton (set by launch.sh --local / --lightning)
+# LLM Backend,  uses config singleton (set by launch.sh --local / --lightning)
 LLAMA_API_BASE = config.active_llm_base_url + "/v1" if not config.active_llm_base_url.endswith("/v1") else config.active_llm_base_url
 LLAMA_API_KEY = config.active_llm_api_key
 MODEL_NAME = config.active_llm_model
@@ -386,7 +386,7 @@ async def chat_endpoint(request: ChatRequest):
     RAG Chat with Mode Toggle:
     - mode="rag":  Local Qdrant retrieval + MedGemma
     - mode="mcp":  Internet-based MCP server (PubMed/OpenFDA)
-    - mode="auto": Full agentic pipeline — intent classification routes to RAG, MCP, or visualization
+    - mode="auto": Full agentic pipeline,  intent classification routes to RAG, MCP, or visualization
     """
     # 0. Context Resolution via Query Rewriting
     if request.history:
@@ -644,7 +644,7 @@ async def chat_endpoint(request: ChatRequest):
 
 
 # ============================================================================
-# Visualization Helpers (internal, no route — invoked by auto-detect in /chat)
+# Visualization Helpers (internal, no route,  invoked by auto-detect in /chat)
 # ============================================================================
 
 class _VizChatRequest(BaseModel):
@@ -656,7 +656,7 @@ class _VizChatRequest(BaseModel):
 
 
 async def _call_viz_endpoint(request: _VizChatRequest):
-    """Internal viz logic — called by auto-detect in /chat, not exposed as a route."""
+    """Internal viz logic,  called by auto-detect in /chat, not exposed as a route."""
     patient_data = request.patient_data
 
     if not patient_data:
@@ -782,7 +782,7 @@ async def _call_viz_endpoint(request: _VizChatRequest):
 async def chat_reset():
     """Reset the LLM context (KV cache) for the next request."""
     state.reset_context = True
-    logger.info("Chat context reset requested — KV cache will be flushed on next query")
+    logger.info("Chat context reset requested,  KV cache will be flushed on next query")
     return {"status": "ok", "message": "Context will be reset on next query"}
 
 
@@ -808,7 +808,7 @@ def trigger_test_fetch():
     with open(path) as f:
         raw = f.read()
 
-    # Strip header line like "[10]:" — it breaks YAML parsing
+    # Strip header line like "[10]:",  it breaks YAML parsing
     lines = raw.splitlines()
     if lines and lines[0].strip().startswith("[") and lines[0].strip().endswith(":"):
         lines = lines[1:]

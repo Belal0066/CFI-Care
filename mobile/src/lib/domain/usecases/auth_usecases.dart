@@ -22,7 +22,7 @@ class AuthUsecases {
   // Future<AuthenticationModel> login(String email, String pass) async{
   //     return repo.login(email, pass);
   // }
-  // Future<bool> register(String fName, String lName , String email, String pass)async{
+  // Future<bool> register(String fName, String lName, String email, String pass)async{
   //     return repo.register(fName, lName, email, pass);
   // }
   // Future <bool> logout() async{

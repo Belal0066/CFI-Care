@@ -4,7 +4,7 @@ $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
 
 Write-Host "Starting container launcher (PowerShell-native)..."
 
-# Always detect the real LAN IP — never use a cached value.
+# Always detect the real LAN IP,  never use a cached value.
 # Priority 1: physical Wi-Fi or Ethernet adapter (excludes WSL2/Hyper-V/Docker virtual adapters).
 # Priority 2: default network route.
 # Priority 3: first non-loopback, non-APIPA, non-172 IP.

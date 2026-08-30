@@ -273,7 +273,7 @@ if st.button("Start Pipeline", type="primary", use_container_width=True):
                 if "fail" in detail.lower() or state == "FAILED":
                     icon = "❌"
 
-                with st.expander(f"{icon} {state} — {detail}", expanded=state in ("FAILED",)):
+                with st.expander(f"{icon} {state},  {detail}", expanded=state in ("FAILED",)):
                     st.caption(ts)
                     if payload:
                         st.json(payload)

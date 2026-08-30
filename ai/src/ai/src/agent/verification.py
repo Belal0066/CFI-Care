@@ -3,7 +3,7 @@ Phase 1 evidence verification.
 
 audit_claims (src/agent/graph/nodes.py) already checks that every claim's
 cited IDs exist among the retrieved encounter/chunk IDs. That answers "does
-this citation point at something real" — it does not answer "does the text
+this citation point at something real",  it does not answer "does the text
 at that citation actually support what the claim says." This module adds
 the second question as its own explicit, additive layer:
 
@@ -15,7 +15,7 @@ runs locally (sentence-transformers is already a project dependency), and
 is the smaller, easier-to-evaluate first step. Escalating to an LLM judge
 for the residual ambiguous cases is a possible later addition, not done
 here, and should not be assumed to be an improvement without the same kind
-of held-out evaluation this module itself hasn't had yet — see
+of held-out evaluation this module itself hasn't had yet,  see
 retriever_config.semantic_verification_gating_enabled.
 """
 import logging
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 # card / the sentence-transformers CrossEncoder NLI usage example) is
 # [contradiction, entailment, neutral]. If nli_model_name is changed to a
 # different checkpoint, this mapping must be re-verified against that
-# model's card — it is not a universal convention.
+# model's card,  it is not a universal convention.
 _NLI_LABELS = ["contradiction", "entailment", "neutral"]
 
 
@@ -56,7 +56,7 @@ class VerificationResult(BaseModel):
     cited_evidence_exists: the tier-1 check already done by audit_claims,
         carried here so callers get one place to see both tiers.
     semantically_supported: None if the semantic check didn't run (model
-        unavailable, disabled, or no resolvable evidence text) — this is
+        unavailable, disabled, or no resolvable evidence text),  this is
         distinct from False, which means it ran and found no support.
     """
     claim_index: int
@@ -102,7 +102,7 @@ class ClaimVerifier:
                 logger.info(f"Loaded NLI verification model: {self.model_name}")
             except Exception as e:
                 logger.warning(
-                    f"Semantic claim verification disabled — failed to load "
+                    f"Semantic claim verification disabled,  failed to load "
                     f"NLI model {self.model_name}: {e}"
                 )
                 ClaimVerifier._model = False
@@ -185,7 +185,7 @@ class ClaimVerifier:
         elif any_entailment:
             supported, reason = True, "at least one cited evidence entails the claim"
         else:
-            supported, reason = False, "cited evidence is neutral — does not entail the claim"
+            supported, reason = False, "cited evidence is neutral,  does not entail the claim"
 
         return VerificationResult(
             claim_index=claim_index,

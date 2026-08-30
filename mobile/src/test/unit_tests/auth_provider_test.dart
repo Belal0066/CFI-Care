@@ -37,7 +37,7 @@ AuthModel expiredSession() => AuthModel(
 
 void main() {
   // =========================================================================
-  // AuthUsecases — delegation tests
+  // AuthUsecases,  delegation tests
   // =========================================================================
   group('AuthUsecases', () {
     late MockAuthenticationRepository mockRepo;

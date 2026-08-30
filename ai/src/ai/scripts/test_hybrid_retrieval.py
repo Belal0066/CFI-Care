@@ -31,14 +31,14 @@ def test(name: str, condition: bool, detail: str = "") -> None:
         FAIL += 1
         msg = f"  ❌ {name}"
         if detail:
-            msg += f" — {detail}"
+            msg += f",  {detail}"
         print(msg)
 
 
 def skip(name: str, reason: str) -> None:
     global SKIP
     SKIP += 1
-    print(f"  ⏭️  {name} — {reason}")
+    print(f"  ⏭️  {name},  {reason}")
 
 
 def qdrant_available() -> bool:
@@ -136,7 +136,7 @@ def test_basic_search() -> None:
         test("intent filter returns list", isinstance(filtered, list))
         test("intent filter returns results", len(filtered) > 0, f"got {len(filtered)} results")
 
-        # Verify filtered results through scroll — retrieve with UUIDs only
+        # Verify filtered results through scroll,  retrieve with UUIDs only
         if filtered:
             # anchor_ids may not be Qdrant UUIDs; scroll and match by id
             client = qc.connect()

@@ -132,11 +132,11 @@ echo -e "${BLUE}[2/4] MedGemma LLM Server${NC}"
 
 if [ "$LLM_BACKEND" = "lightning" ]; then
     # -------------------------------------------------------------------------
-    # Lightning AI (Remote 27B) — skip local launch, verify connectivity
+    # Lightning AI (Remote 27B),  skip local launch, verify connectivity
     # -------------------------------------------------------------------------
     echo "   Backend: Lightning AI (MedGemma 27B)"
     
-    # Load only LIGHTNING_* vars from .env (don't source the whole file — it would overwrite LLM_BACKEND)
+    # Load only LIGHTNING_* vars from .env (don't source the whole file,  it would overwrite LLM_BACKEND)
     if [ -f "$PROJECT_ROOT/.env" ]; then
         LIGHTNING_BASE_URL=$(grep -E '^LIGHTNING_BASE_URL=' "$PROJECT_ROOT/.env" | tail -1 | cut -d= -f2-)
         LIGHTNING_ACCESS_TOKEN=$(grep -E '^LIGHTNING_ACCESS_TOKEN=' "$PROJECT_ROOT/.env" | tail -1 | cut -d= -f2-)
@@ -156,7 +156,7 @@ if [ "$LLM_BACKEND" = "lightning" ]; then
     echo "   Checking connectivity: $HEALTH_URL"
     
     wait_for_service "$HEALTH_URL" "Lightning AI (27B)" 10 || {
-        echo -e "${YELLOW}   Warning: Lightning AI not reachable yet — will retry at runtime${NC}"
+        echo -e "${YELLOW}   Warning: Lightning AI not reachable yet,  will retry at runtime${NC}"
         echo -e "${YELLOW}   Ensure your Lightning AI Studio is running at: ${LIGHTNING_BASE_URL%/v1}${NC}"
     }
 else

@@ -172,7 +172,7 @@ void main() {
 
     test('confirmBooking returns false when no slot is selected', () async {
       provider.selectDoctor(createDummyDoctor());
-      // No selectSlot() — confirmBooking guards on _selectedSlot != null
+      // No selectSlot(),  confirmBooking guards on _selectedSlot != null
 
       final result = await provider.confirmBooking();
 

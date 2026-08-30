@@ -99,7 +99,7 @@ fi
 LLM_BACKEND="${LLM_BACKEND:-local}"
 
 if [ "$LLM_BACKEND" = "lightning" ]; then
-    # Lightning AI (remote) — check URL is configured
+    # Lightning AI (remote),  check URL is configured
     if [ -f .env ]; then
         export $(grep -E '^LIGHTNING_BASE_URL=' .env | xargs 2>/dev/null)
     fi
@@ -110,7 +110,7 @@ if [ "$LLM_BACKEND" = "lightning" ]; then
         ((WARNINGS++))
     fi
 else
-    # Local llama.cpp — check binary and model
+    # Local llama.cpp,  check binary and model
     LLAMA_BUILD="./llama.cpp/build/bin/llama-server"
     MEDGEMMA_MODEL="models/medgemma-1.5-4b-it-Q6_K/medgemma-1.5-4b-it-Q6_K.gguf"
     MMPROJ="models/medgemma-1.5-4b-it-Q6_K/mmproj-F16.gguf"

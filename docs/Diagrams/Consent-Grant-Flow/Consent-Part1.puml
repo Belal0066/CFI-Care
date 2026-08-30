@@ -56,7 +56,7 @@ FE -> BE: GET practitioner/active-grants {ID: ID_Token}
 BE -> DB: SELECT * FROM active_grants WHERE Practitioner_ID = ID
 DB -> BE: List of valid tokens
 BE->BE : Map tokens' Patient IDs to Patients' main data
-BE -> FE: Forward tokens , main data
+BE -> FE: Forward tokens, main data
 FE -> FE: Store tokens in Session Mem
 FE -> U2: Display Patients list
 @enduml
