@@ -1,0 +1,18 @@
+# E005 forced tool: the full graph with mode: mcp, so every question goes to
+# MedMCP regardless of the router. Measures tool value GIVEN PERFECT ROUTING,
+# separately from whether the router reaches the tools (audit EV P0-1).
+# Run on Block C (and C2) only: `--blocks C`. The graph is otherwise identical to full.yaml.
+name: full_mcp
+pipeline: graph
+mode: mcp
+env:
+  RETRIEVAL_GATING_MODE: dense_topk
+  RETRIEVAL_SEARCH_MODE: hybrid
+  RETRIEVAL_TOP_K: "5"
+  RELEVANCE_GATE_THRESHOLD: from_calibration
+  RELEVANCE_GATE_AMBIGUOUS_THRESHOLD: from_calibration
+  INTENT_FILTER_ENABLED: from_calibration
+  GRADED_RETRIEVAL_EVALUATOR_ENABLED: "true"
+  MAX_RETRIEVAL_RETRIES: "1"
+  LLM_TEMPERATURE_OVERRIDE: "0"
+  LLM_SEED: "0"

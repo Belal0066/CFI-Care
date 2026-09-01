@@ -9,10 +9,10 @@ env:
   RETRIEVAL_SEARCH_MODE: hybrid
   RETRIEVAL_TOP_K: "5"
   # Set from the dev-split ROC (results/eval-v1/retrieval_study/gate_calibration.json)
-  RELEVANCE_GATE_THRESHOLD: "0.60"
-  RELEVANCE_GATE_AMBIGUOUS_THRESHOLD: "0.50"
+  RELEVANCE_GATE_THRESHOLD: from_calibration
+  RELEVANCE_GATE_AMBIGUOUS_THRESHOLD: from_calibration
   # Decided by retrieval-study ablation R3 (fix F7)
-  INTENT_FILTER_ENABLED: "false"
+  INTENT_FILTER_ENABLED: from_calibration
   GRADED_RETRIEVAL_EVALUATOR_ENABLED: "true"
   MAX_RETRIEVAL_RETRIES: "1"
   LLM_TEMPERATURE_OVERRIDE: "0"

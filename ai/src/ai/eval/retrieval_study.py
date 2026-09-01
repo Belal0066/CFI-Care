@@ -207,8 +207,36 @@ def calibrate_gate(dev_rows: list[dict], dev_patients: list[str], k: int, out_di
     return result
 
 
+def calibrate_gate_v2(set_path: Path, dev_rows: list[dict], gold_meta: dict, k: int, out_dir: Path) -> dict:
+    """
+    Calibrates both gate bands on the authored dev set (eval/gate_calibration.py build) and decides
+    the intent filter on dev. Writes gate_calibration.json with the `decision` block the runner reads.
+    """
+    from eval.gate_calibration import calibrate
+    from src.retrieval.service import HybridRetriever
+
+    retriever = HybridRetriever()
+    scored = []
+    for row in read_jsonl(set_path):
+        groups = retriever.search_topk_resources(patient_id=row["patient_id"], query=row["text"], k=k, use_intent_filter=False)
+        scored.append({**row, "score": max((g.score for g in groups), default=0.0)})
+
+    def r5(r: dict, config: str) -> float:
+        gold = set(gold_meta[r["qid"]]["ids"])
+        return len(gold & set(r["configs"][config]["ids"][:5])) / len(gold)
+
+    usable = [r for r in dev_rows if r["qid"] in gold_meta]
+    result = calibrate(scored, [r5(r, "hybrid") for r in usable], [r5(r, "hybrid_filter") for r in usable])
+    result["k"] = k
+    json.dump(result, open(out_dir / "gate_calibration.json", "w"), indent=1)
+    json.dump(scored, open(out_dir / "gate_calibration_scores.json", "w"), indent=1)
+    return result
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--gate-set", type=Path, default=RESULTS_DIR / "gate_calibration_set.jsonl",
+                    help="authored dev calibration set from `eval/gate_calibration.py build`")
     ap.add_argument("--agentbench-csv", type=Path, default=AGENTBENCH_CSV)
     ap.add_argument("--out-dir", type=Path, default=RESULTS_DIR / "retrieval_study")
     ap.add_argument("--limit", type=int, default=None, help="Questions per split (smoke tests)")
@@ -246,9 +274,18 @@ def main() -> int:
         rows = run_questions(questions[split], args.out_dir / f"runs_{split}.jsonl", args.resume)
         rows = [r for r in rows if r["qid"] in qrels[split]]
         results[split] = evaluate(rows, qrels[split], gold_meta)
-    results["gate"] = calibrate_gate(
-        read_jsonl(args.out_dir / "runs_dev.jsonl"), splits["dev"], args.gate_k, args.out_dir
-    )
+    if args.gate_set.exists():
+        results["gate"] = calibrate_gate_v2(args.gate_set, read_jsonl(args.out_dir / "runs_dev.jsonl"), gold_meta,
+                                            args.gate_k, args.out_dir)
+        d = results["gate"]["decision"]
+        print(f"Gate v2 (dev): thresholds {d['RELEVANCE_GATE_THRESHOLD']} / {d['RELEVANCE_GATE_AMBIGUOUS_THRESHOLD']}, "
+              f"intent filter {d['INTENT_FILTER_ENABLED']} (decided on dev; the test-split R3 numbers below are descriptive only)")
+    else:
+        print(f"WARNING: {args.gate_set} not found; falling back to the v1 gate calibration, which writes NO `decision` "
+              "block, so preflight will refuse the session. Build the set with eval/gate_calibration.py first.")
+        results["gate"] = calibrate_gate(
+            read_jsonl(args.out_dir / "runs_dev.jsonl"), splits["dev"], args.gate_k, args.out_dir
+        )
     json.dump(results, open(args.out_dir / "metrics.json", "w"), indent=1, default=str)
 
     t = results["test"]
@@ -259,7 +296,7 @@ def main() -> int:
         print(f"  context {config:18s} recall={g['context_recall']['mean']:.3f} "
               f"size={g['mean_context_resources']:.1f} empty={g['empty_context_rate']:.2%}")
     gate = results["gate"]
-    if gate["youden_best"]:
+    if gate.get("youden_best"):
         print(f"Gate (dev): AUC={gate['auc']:.3f}; Youden threshold={gate['youden_best']['threshold']:.3f} "
               f"(TPR {gate['youden_best']['tpr']:.2f}, FPR {gate['youden_best']['fpr']:.2f})")
     return 0

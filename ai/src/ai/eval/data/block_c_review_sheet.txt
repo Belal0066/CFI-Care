@@ -1,0 +1,184 @@
+# Block C review sheet (label-statement coverage key v2)
+
+For every statement below, tick one box and fix the text if needed. A statement is OK only if:
+(1) it is a faithful restatement of the quoted label text, (2) it is one atomic claim,
+(3) it is relevant to the question for this patient, (4) it is not a duplicate of another statement.
+Verification `fetched 2026-11-17` means the tooling re-read the live openFDA label; `needs_review` means the quote
+comes from the v1 draft and was NOT re-fetched: open the label (set id) and compare. No statement here is a clinical judgement.
+When every item is done, set `status` to `reviewed` in `clinical-eval-v1.jsonl` (about 45 to 60 minutes for 12 items).
+
+## c001 (cb70e6ae, expected tool ['OpenFDA'])
+
+Question: This patient is on Allopurinol. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Allopurinol may affect kidney function; treatment may result in acute kidney injury, and pre-existing kidney disease increases the risk of worsening kidney function.
+  - source: openFDA drug label 005048dd-844f-468c-bf56-1a09727e3477 warnings_and_cautions (allopurinol tablets); verification: needs_review
+  - quote: Nephrotoxicity: Allopurinol may affect kidney function. / Patients with pre-existing kidney disease ... may be at increased risk for worsening of kidney function or acute kidney injury
+- [ ] OK  [ ] edit  [ ] drop   **2.** Patients with decreased kidney function require lower doses of allopurinol.
+  - source: openFDA drug label 005048dd-844f-468c-bf56-1a09727e3477 warnings_and_cautions (allopurinol tablets); verification: needs_review
+  - quote: Patients with decreased kidney function require lower doses of allopurinol tablets.
+- [ ] OK  [ ] edit  [ ] drop   **3.** Hypersensitivity reactions to allopurinol may be increased in patients with decreased kidney function who take a thiazide diuretic at the same time.
+  - source: openFDA drug label 005048dd-844f-468c-bf56-1a09727e3477 warnings_and_cautions (allopurinol tablets); verification: needs_review
+  - quote: Hypersensitivity reactions ... may be increased in patients with decreased kidney function receiving thiazide diuretics and allopurinol tablets concurrently.
+
+## c002 (cb70e6ae, expected tool ['OpenFDA'])
+
+Question: This patient is on Atorvastatin. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Atorvastatin can cause myopathy and rhabdomyolysis; renal impairment is a risk factor.
+  - source: openFDA drug label 00afce9b-48c9-487a-a738-e359c005c707 warnings_and_cautions (atorvastatin calcium); verification: needs_review
+  - quote: Myopathy and Rhabdomyolysis: Risk factors include ... renal impairment ...
+- [ ] OK  [ ] edit  [ ] drop   **2.** Acute kidney injury secondary to myoglobinuria has occurred as a result of rhabdomyolysis in patients treated with statins, including atorvastatin.
+  - source: openFDA drug label 00afce9b-48c9-487a-a738-e359c005c707 warnings_and_cautions (atorvastatin calcium); verification: needs_review
+  - quote: Acute kidney injury secondary to myoglobinuria and rare fatalities have occurred as a result of rhabdomyolysis in patients treated with statins, including atorvastatin.
+- [ ] OK  [ ] edit  [ ] drop   **3.** Atorvastatin should be temporarily discontinued in a patient with an acute or serious condition that puts them at high risk of renal failure secondary to rhabdomyolysis.
+  - source: openFDA drug label 00afce9b-48c9-487a-a738-e359c005c707 warnings_and_cautions (atorvastatin calcium); verification: needs_review
+  - quote: Temporarily discontinue atorvastatin in patients experiencing an acute or serious condition at high risk of developing renal failure secondary to rhabdomyolysis.
+
+## c003 (cb70e6ae, expected tool ['PubMed'])
+
+Question: What does the published literature say about using Clopidogrel in a patient like this one with bleeding?
+
+**Excluded from scoring.** One arbitrary abstract is not a defensible key. Either drop this item, or replace it with statements that any good abstract on the topic would support, then remove `exclude_from_scoring`.
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** In a trial comparing clopidogrel with aspirin, mortality and major bleeding did not differ between the two drugs.
+  - source: PubMed abstract PMID 40902613  (); verification: needs_review
+  - quote: Mortality and major bleeding (...) did not differ.
+- [ ] OK  [ ] edit  [ ] drop   **2.** The authors conclude that clopidogrel monotherapy is superior to aspirin monotherapy for MACCE prevention with no increase in the risk of bleeding.
+  - source: PubMed abstract PMID 40902613  (); verification: needs_review
+  - quote: clopidogrel monotherapy is superior to aspirin monotherapy for MACCE prevention with no increase in the risk of bleeding
+
+## c004 (4f773083, expected tool ['OpenFDA'])
+
+Question: This patient is on CefePIME. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Cefepime can cause neurotoxicity, especially in patients with renal impairment who receive an unadjusted dose.
+  - source: openFDA drug label 02aa374f-37b4-456a-b5de-cfd3bbb6ce6e warnings_and_cautions (cefepime); verification: needs_review
+  - quote: Neurotoxicity: May occur especially in patients with renal impairment administered unadjusted doses.
+- [ ] OK  [ ] edit  [ ] drop   **2.** Most cases of cefepime neurotoxicity occurred in patients with renal impairment who did not receive appropriate dosage adjustment; some occurred despite an appropriate adjustment.
+  - source: openFDA drug label 02aa374f-37b4-456a-b5de-cfd3bbb6ce6e warnings_and_cautions (cefepime); verification: needs_review
+  - quote: Most cases occurred in patients with renal impairment who did not receive appropriate dosage adjustment. / ... some cases ... occurred in patients receiving a dosage adjustment appropriate for their degree of renal impairment.
+- [ ] OK  [ ] edit  [ ] drop   **3.** Renal function should be monitored when cefepime is given together with potent diuretics.
+  - source: openFDA drug label 02aa374f-37b4-456a-b5de-cfd3bbb6ce6e drug_interactions (cefepime); verification: needs_review
+  - quote: Monitor renal function when cefepime is concomitantly administered with potent diuretics.
+
+## c005 (4f773083, expected tool ['OpenFDA'])
+
+Question: This patient is on Digoxin. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Impaired renal function (together with advanced age, low body weight and electrolyte abnormalities) predisposes to digoxin toxicity.
+  - source: openFDA drug label 03612934-62f4-4002-85af-6c66cd172acb warnings_and_cautions (digoxin); verification: needs_review
+  - quote: Low body weight, advanced age or impaired renal function, hypokalemia, hypercalcemia, or hypomagnesemia may predispose to digoxin toxicity.
+- [ ] OK  [ ] edit  [ ] drop   **2.** Serum electrolytes and renal function should be assessed periodically.
+  - source: openFDA drug label 03612934-62f4-4002-85af-6c66cd172acb warnings_and_cautions (digoxin); verification: needs_review
+  - quote: Assess serum electrolytes and renal function periodically.
+- [ ] OK  [ ] edit  [ ] drop   **3.** Drugs that reduce GFR or tubular secretion, such as ACE inhibitors, angiotensin receptor blockers, NSAIDs and COX-2 inhibitors, may impair digoxin excretion.
+  - source: openFDA drug label 03612934-62f4-4002-85af-6c66cd172acb drug_interactions (digoxin); verification: needs_review
+  - quote: A decline in GFR or tubular secretion, as from ACE inhibitors, angiotensin receptor blockers, nonsteroidal anti-inflammatory drugs [NSAIDS], COX-2 inhibitors may impair the excretion of digoxin.
+
+## c006 (4f773083, expected tool ['OpenFDA'])
+
+Question: This patient is on Enoxaparin. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+Note: Concept 'bleeding' was inferred from a recorded anemia in build_block_c.py. Author: confirm the patient's record supports a bleeding concern, else reword the question.
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Epidural or spinal hematomas have been reported when enoxaparin is used with epidural or spinal anesthesia or spinal puncture.
+  - source: openFDA drug label 014c6710-f2c4-fd1e-e063-6394a90ae525 warnings_and_cautions (enoxaparin sodium); verification: needs_review
+  - quote: Cases of epidural or spinal hemorrhage and subsequent hematomas have been reported with the use of enoxaparin sodium and epidural or spinal anesthesia/analgesia or spinal puncture procedures
+- [ ] OK  [ ] edit  [ ] drop   **2.** Enoxaparin should be used with extreme caution in conditions with an increased risk of hemorrhage, for example bacterial endocarditis or bleeding disorders.
+  - source: openFDA drug label 014c6710-f2c4-fd1e-e063-6394a90ae525 warnings_and_cautions (enoxaparin sodium); verification: needs_review
+  - quote: Use enoxaparin sodium with extreme caution in conditions with increased risk of hemorrhage, such as bacterial endocarditis, congenital or acquired bleeding disorders, ...
+- [ ] OK  [ ] edit  [ ] drop   **3.** Major hemorrhages, including retroperitoneal and intracranial bleeding, have been reported with enoxaparin.
+  - source: openFDA drug label 014c6710-f2c4-fd1e-e063-6394a90ae525 warnings_and_cautions (enoxaparin sodium); verification: needs_review
+  - quote: Major hemorrhages including retroperitoneal and intracranial bleeding have been reported.
+
+## c007 (adde1635, expected tool ['OpenFDA'])
+
+Question: This patient is on Carvedilol. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Carvedilol is contraindicated in patients with cardiogenic shock or decompensated heart failure that requires intravenous inotropic therapy.
+  - source: openFDA drug label 010290af-81f4-0037-e063-6394a90a4638 contraindications (carvedilol tablets); verification: needs_review
+  - quote: Patients with cardiogenic shock or who have decompensated heart failure requiring the use of intravenous inotropic therapy.
+- [ ] OK  [ ] edit  [ ] drop   **2.** Carvedilol can cause bradycardia, hypotension and worsening heart failure or fluid retention.
+  - source: openFDA drug label 010290af-81f4-0037-e063-6394a90a4638 warnings_and_cautions (carvedilol tablets); verification: needs_review
+  - quote: Bradycardia, hypotension, worsening heart failure/fluid retention may occur.
+- [ ] OK  [ ] edit  [ ] drop   **3.** In clinical trials in heart failure, hypotension and postural hypotension occurred in patients taking carvedilol.
+  - source: openFDA drug label 010290af-81f4-0037-e063-6394a90a4638 warnings_and_cautions (carvedilol tablets); verification: needs_review
+  - quote: In clinical trials of primarily mild-to-moderate heart failure, hypotension and postural hypotension occurred in 9.7% and syncope in 3.4% of subjects receiving carvedilol
+
+## c008 (adde1635, expected tool ['OpenFDA'])
+
+Question: This patient is on Daptomycin. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Decreased efficacy of daptomycin was observed in adults with moderate baseline renal impairment.
+  - source: openFDA drug label 01f3f32a-fac1-4a8f-b205-4601046f0b5c warnings_and_cautions (daptomycin); verification: needs_review
+  - quote: Decreased efficacy was observed in adult patients with moderate baseline renal impairment.
+- [ ] OK  [ ] edit  [ ] drop   **2.** In adults with renal impairment, renal function and CPK should be monitored more often than once weekly.
+  - source: openFDA drug label 01f3f32a-fac1-4a8f-b205-4601046f0b5c warnings_and_cautions (daptomycin); verification: needs_review
+  - quote: In adult patients with renal impairment, both renal function and CPK should be monitored more frequently than once weekly
+- [ ] OK  [ ] edit  [ ] drop   **3.** Rhabdomyolysis, with or without acute renal failure, has been reported with daptomycin.
+  - source: openFDA drug label 01f3f32a-fac1-4a8f-b205-4601046f0b5c warnings_and_cautions (daptomycin); verification: needs_review
+  - quote: Rhabdomyolysis, with or without acute renal failure, has been reported
+
+## c009 (adde1635, expected tool ['OpenFDA'])
+
+Question: This patient is on Ezetimibe. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** No dosage adjustment of ezetimibe is necessary in patients with renal impairment.
+  - source: openFDA drug label 109a22f4-a7cb-96c6-e063-6394a90ad7f6 use_in_specific_populations (ezetimibe tablets (single ingredient)); verification: fetched 2026-11-17
+  - quote: 8.6 Renal Impairment No dosage adjustment of ezetimibe tablets is necessary in patients with renal impairment.
+- [ ] OK  [ ] edit  [ ] drop   **2.** Ezetimibe is not recommended in patients with moderate to severe hepatic impairment (Child-Pugh B or C).
+  - source: openFDA drug label 109a22f4-a7cb-96c6-e063-6394a90ad7f6 use_in_specific_populations (ezetimibe tablets (single ingredient)); verification: fetched 2026-11-17
+  - quote: 8.7 Hepatic Impairment Ezetimibe tablets is not recommended for use in patients with moderate to severe hepatic impairment (Child-Pugh B or C)
+- [ ] OK  [ ] edit  [ ] drop   **3.** Increases in serum transaminases have been reported with ezetimibe; liver enzyme testing should be done as clinically indicated, and withdrawal considered if ALT or AST stay at 3 times the upper limit of normal or higher.
+  - source: openFDA drug label 109a22f4-a7cb-96c6-e063-6394a90ad7f6 warnings_and_cautions (ezetimibe tablets (single ingredient)); verification: fetched 2026-11-17
+  - quote: Perform liver enzyme testing as clinically indicated and consider withdrawal of ezetimibe tablet if increases in ALT or AST >=3 x ULN persist.
+- [ ] OK  [ ] edit  [ ] drop   **4.** Ezetimibe may cause myopathy and rhabdomyolysis.
+  - source: openFDA drug label 109a22f4-a7cb-96c6-e063-6394a90ad7f6 warnings_and_cautions (ezetimibe tablets (single ingredient)); verification: fetched 2026-11-17
+  - quote: Ezetimibe tablets may cause myopathy and rhabdomyolysis.
+
+## c010 (8e77dd0b, expected tool ['OpenFDA'])
+
+Question: This patient is on Furosemide. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** If increasing azotemia and oliguria occur during treatment of severe progressive renal disease, furosemide should be discontinued.
+  - source: openFDA drug label 01a5f094-b473-4e46-9e61-69d5ec6dd766 warnings (furosemide); verification: needs_review
+  - quote: If increasing azotemia and oliguria occur during treatment of severe progressive renal disease, furosemide should be discontinued.
+- [ ] OK  [ ] edit  [ ] drop   **2.** Furosemide ototoxicity is associated with severe renal impairment, rapid injection, higher than recommended doses, and concomitant aminoglycoside or other ototoxic drugs.
+  - source: openFDA drug label 01a5f094-b473-4e46-9e61-69d5ec6dd766 warnings (furosemide); verification: needs_review
+  - quote: Reports usually indicate that furosemide ototoxicity is associated with rapid injection, severe renal impairment, the use of higher than recommended doses, hypoproteinemia or concomitant therapy with aminoglycoside antibiotics, ethacrynic acid, or other ototoxic drugs.
+- [ ] OK  [ ] edit  [ ] drop   **3.** Lithium generally should not be given with diuretics such as furosemide, because they reduce lithium's renal clearance and add a high risk of lithium toxicity.
+  - source: openFDA drug label 01a5f094-b473-4e46-9e61-69d5ec6dd766 drug_interactions (furosemide); verification: needs_review
+  - quote: Lithium generally should not be given with diuretics because they reduce lithium's renal clearance and add a high risk of lithium toxicity.
+
+## c011 (8e77dd0b, expected tool ['OpenFDA'])
+
+Question: This patient is on Heparin. Given their recorded conditions, what does the FDA drug label say they should watch out for?
+
+Note: v1 statements were paediatric vial-confusion and neonatal benzyl alcohol text; replaced by the bleeding, contraindication and HIT statements. Concept 'bleeding' was inferred from a recorded anemia: confirm.
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Heparin is contraindicated in an uncontrolled active bleeding state (except when due to disseminated intravascular coagulation) and in severe thrombocytopenia.
+  - source: openFDA drug label 02fb700d-a28c-4d45-b78d-382dc0d5986c contraindications (heparin sodium injection); verification: fetched 2026-11-17
+  - quote: Severe thrombocytopenia ... An uncontrolled active bleeding state, except when this is due to disseminated intravascular coagulation
+- [ ] OK  [ ] edit  [ ] drop   **2.** Hemorrhage can occur at virtually any site in patients receiving heparin, and fatal hemorrhages have occurred; heparin should be avoided in major bleeding unless the benefits outweigh the risks.
+  - source: openFDA drug label 02fb700d-a28c-4d45-b78d-382dc0d5986c warnings_and_cautions (heparin sodium injection); verification: fetched 2026-11-17
+  - quote: Hemorrhage can occur at virtually any site ... Fatal hemorrhages have occurred. / Avoid using heparin in the presence of major bleeding, except when the benefits of heparin therapy outweigh the potential risks.
+- [ ] OK  [ ] edit  [ ] drop   **3.** Heparin should be used with caution in conditions that increase bleeding risk, such as hemophilia or thrombocytopenia.
+  - source: openFDA drug label 02fb700d-a28c-4d45-b78d-382dc0d5986c warnings_and_cautions (heparin sodium injection); verification: fetched 2026-11-17
+  - quote: Use heparin sodium with caution in disease states in which there is increased risk of hemorrhage ... Hematologic - Conditions associated with increased bleeding tendencies, such as hemophilia, thrombocytopenia ...
+- [ ] OK  [ ] edit  [ ] drop   **4.** Patients on heparin should be monitored for signs and symptoms of heparin-induced thrombocytopenia (HIT), and heparin discontinued if HIT is indicated.
+  - source: openFDA drug label 02fb700d-a28c-4d45-b78d-382dc0d5986c warnings_and_cautions (heparin sodium injection); verification: fetched 2026-11-17
+  - quote: HIT and HITTS: Monitor for signs and symptoms and discontinue if indicative of HIT and HITTS
+
+## c012 (8e77dd0b, expected tool ['OpenFDA'])
+
+Question: This patient is on Insulin. Given their recorded conditions (liver disease), what does the FDA drug label say they should watch out for?
+
+Note: v1 was a PubMed question whose statements came from a basic-science review (meta-sentences no answer could entail). Now an openFDA question on the human insulin label (Humulin R set id). Author: confirm the patient's insulin product is regular human insulin, else pick the matching label.
+
+- [ ] OK  [ ] edit  [ ] drop   **1.** Patients with hepatic impairment may be at higher risk of hypoglycemia on insulin.
+  - source: openFDA drug label 81199e55-ade9-46de-a5a3-c0415acee403 warnings_and_cautions (human insulin (Humulin R)); verification: fetched 2026-11-17
+  - quote: Patients with renal or hepatic impairment may be at higher risk of hypoglycemia
+- [ ] OK  [ ] edit  [ ] drop   **2.** Patients with hepatic impairment may need more frequent insulin dose adjustment and more frequent blood glucose monitoring.
+  - source: openFDA drug label 81199e55-ade9-46de-a5a3-c0415acee403 use_in_specific_populations (human insulin (Humulin R)); verification: fetched 2026-11-17
+  - quote: Patients with hepatic impairment are at increased risk of hypoglycemia and may require more frequent HUMULIN R dose adjustment and more frequent blood glucose monitoring

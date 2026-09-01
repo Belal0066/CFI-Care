@@ -5,6 +5,7 @@
 #   bash eval/docker/prep.sh weights   # MedGemma 27B text + 4B into the HF cache
 #   bash eval/docker/prep.sh images    # build runner/mcp, pull qdrant/phoenix/sglang
 #   bash eval/docker/prep.sh index     # embed + index all 100 patients, snapshot
+#   bash eval/docker/prep.sh gateset   # gate calibration set, enlarged Block A, Block D2 (before `study`)
 #   bash eval/docker/prep.sh study     # retrieval study (no LLM) + gate calibration
 set -euo pipefail
 
@@ -36,7 +37,9 @@ case "${1:-}" in
     du -sh "$HF_HOME"
     ;;
   images)
-    GIT_SHA=$(git rev-parse --short HEAD) "${COMPOSE[@]}" --profile eval --profile prep build
+    # A dirty tree gets a -dirty suffix, which `preflight.py --stage session` refuses.
+    SHA=$(git rev-parse --short HEAD); [ -z "$(git status --porcelain -- .)" ] || SHA="$SHA-dirty"
+    GIT_SHA=$SHA "${COMPOSE[@]}" --profile eval --profile prep build
     docker pull qdrant/qdrant:v1.7.4
     docker pull arizephoenix/phoenix:version-20.16.0
     docker pull "${SGLANG_IMAGE:-lmsysorg/sglang:v0.5.20-runtime}"
@@ -44,6 +47,11 @@ case "${1:-}" in
   index)
     "${COMPOSE[@]}" --profile prep up -d qdrant
     "${COMPOSE[@]}" --profile prep run --rm indexer
+    ;;
+  gateset)   # authored dev calibration set + enlarged Block A + Block D2 (all need the MIMIC data and the benchmark)
+    "${COMPOSE[@]}" --profile prep run --rm indexer eval/gate_calibration.py build --out /results/eval-v1/gate_calibration_set.jsonl
+    "${COMPOSE[@]}" --profile prep run --rm indexer eval/sample_block_a.py --n 200 --out /results/eval-v1/block-a-large.jsonl
+    "${COMPOSE[@]}" --profile prep run --rm indexer eval/build_block_d2.py --n 27 --out /results/eval-v1/block-d2.jsonl
     ;;
   study)
     "${COMPOSE[@]}" --profile prep up -d qdrant

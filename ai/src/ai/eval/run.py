@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from eval.common import (  # noqa: E402
     QUESTION_SET, RESULTS_DIR, append_jsonl, read_jsonl, resource_ids_from_groups, strip_confidence_block,
 )
+from eval.thresholds import CalibrationError, load_calibration, resolve_env  # noqa: E402
 
 _local = threading.local()
 _abort = threading.Event()
@@ -58,6 +59,9 @@ def install_llm_accounting(served_model: str) -> None:
     original = Completions.create
 
     def create(self, *args, **kwargs):
+        # get_llm_client passes no timeout (OpenAI's default is 10 minutes with retries); a hung
+        # 27B call would burn GPU time silently.
+        kwargs.setdefault("timeout", float(os.getenv("LLM_TIMEOUT_S", "120")))
         started = time.perf_counter()
         calls = getattr(_local, "calls", None)
         try:
@@ -167,6 +171,12 @@ def run_graph(item: dict, mode: str) -> dict:
         if getattr(msg, "type", "") == "ai":
             answer = msg.content
             break
+    if state.get("abstained"):
+        # The abstain node writes its message into messages[-1], which on the gate path is the
+        # human message; the last AI message may then be an answer that failed the audit. The
+        # row's answer is the abstention message the user would have seen.
+        from src.agent.graph.workflow import ABSTENTION_MESSAGES
+        answer = ABSTENTION_MESSAGES.get(state.get("abstain_reason") or "default", ABSTENTION_MESSAGES["default"])
     evidence = state.get("internet_evidence") or []
     sources = sorted({d.get("source", "") for e in evidence if isinstance(e, dict)
                       for d in (e.get("raw_data") or []) if isinstance(d, dict)} - {""})
@@ -220,8 +230,15 @@ def main() -> int:
     args = ap.parse_args()
 
     cfg = yaml.safe_load(open(args.config))
-    for key, value in (cfg.get("env") or {}).items():
-        os.environ[str(key)] = str(value)
+    try:
+        # `from_calibration` values come from retrieval_study/gate_calibration.json at run time.
+        needs_cal = "from_calibration" in {str(v) for v in (cfg.get("env") or {}).values()}
+        env = resolve_env(cfg.get("env") or {}, load_calibration() if needs_cal else None)
+    except CalibrationError as e:
+        print(f"Refusing to start: {e}")
+        return 2
+    for key, value in env.items():
+        os.environ[key] = value
 
     if _truthy(os.getenv("LANGSMITH_TRACING")) and os.getenv("EVAL_DATASET_LICENSE") != "open":
         print("Refusing to start: LangSmith is SaaS; enable it only for open data (EVAL_DATASET_LICENSE=open).")
@@ -259,7 +276,7 @@ def main() -> int:
         _local.calls = []
         started = time.perf_counter()
         row = {"id": item["id"], "block": item["block"], "config": cfg["name"], "tag": args.tag,
-               "experiment": args.experiment}
+               "experiment": args.experiment, "concurrency": args.concurrency}
         trace_id = span_id = None
         try:
             if tracer is not None:

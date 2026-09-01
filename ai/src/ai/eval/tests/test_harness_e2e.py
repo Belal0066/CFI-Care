@@ -68,6 +68,12 @@ def _questions(tmp_path: Path) -> Path:
 
 def _run(tmp_path: Path, return_model: str) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("EVAL_", "MCP_", "LLAMACPP", "LANGSMITH", "PHOENIX"))}
+    # full.yaml takes its gate thresholds from the calibration file at run time; write a synthetic one.
+    calib = tmp_path / "gate_calibration.json"
+    calib.write_text(json.dumps({"decision": {"RELEVANCE_GATE_THRESHOLD": 0.42,
+                                              "RELEVANCE_GATE_AMBIGUOUS_THRESHOLD": 0.31,
+                                              "INTENT_FILTER_ENABLED": False}}))
+    env["EVAL_CALIBRATION_FILE"] = str(calib)
     env.update({
         "EVAL_MODE": "1", "EVAL_EGRESS_ALLOWLIST": "127.0.0.1",
         "EVAL_EGRESS_LOG": str(tmp_path / "egress.jsonl"),

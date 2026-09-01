@@ -126,12 +126,19 @@ services:
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
       LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-clinical-eval-v1}
       EVAL_DATASET_LICENSE: open   # MIMIC-IV demo on FHIR is ODbL open data
-      EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-8}
+      EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-4}   # one value for every config; logged per row
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-120}
+      MCP_HTTP_CACHE_MODE: ${MCP_HTTP_CACHE_MODE:-replay}   # same variable as the mcp service (preflight checks it)
+      MCP_HTTP_CACHE_DIR: /cache/mcp_http
     volumes:
       - ${EVAL_HOME}/data:/data:ro
       - ${EVAL_HOME}/cache/fastembed:/cache/fastembed
       - ${EVAL_HOME}/results:/results
       - ../data:/app/eval/data:ro   # reviewed question set from the repo checkout
+      # Configs are mounted, not baked into the image: they are edited after the image is built
+      # (calibration), and a stale copy held the 0.60 / 0.50 placeholders (audit EV P0-3).
+      - ../configs:/app/eval/configs:ro
+      - ${EVAL_HOME}/cache/mcp_http:/cache/mcp_http:ro   # preflight reads the cache state
     depends_on:
       sglang:
         condition: service_healthy
