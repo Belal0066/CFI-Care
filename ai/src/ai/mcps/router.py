@@ -41,30 +41,43 @@ CATEGORIES = {
     "G": "Insufficient Evidence / Off-topic / Harmful"
 }
 
-# LLM setup
-llm_api_key = os.getenv("LLAMACPP_API_KEY", os.getenv("GROQ_API_KEY", "sk-no-token"))
+# LLM setup. Local endpoint by default (ADR-008: no patient-derived text leaves the
+# host). Groq is an explicit opt-in: MEDMCP_USE_GROQ=true AND GROQ_API_KEY set.
+LOCAL_DEFAULT_BASE = "http://localhost:8000/v1"  # same server as config.llamacpp_base_url
+
+
+def groq_opted_in() -> bool:
+    return os.getenv("MEDMCP_USE_GROQ", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+llm_api_key = os.getenv("LLAMACPP_API_KEY", "sk-no-token")
 llm_base_url = os.getenv("LLAMACPP_API_BASE")
-llm_model = os.getenv("MODEL_NAME", "llama-3.3-70b-versatile")
+llm_model = os.getenv("MODEL_NAME", "medgemma-1.5-4b-it-Q6_K.gguf")
 # Evaluation controls: same temperature/seed as the agent's LLM calls.
 llm_temperature = float(os.getenv("MCP_LLM_TEMPERATURE", "0.1"))
 llm_seed = os.getenv("MCP_LLM_SEED")
 
 if os.getenv("EVAL_MODE", "").strip().lower() in ("1", "true", "yes", "on") and not llm_base_url:
     # During an eval every LLM call must reach the one inference server under
-    # test; falling back to Groq would silently change the model.
+    # test; a hosted fallback would silently change the model.
     raise RuntimeError("EVAL_MODE requires LLAMACPP_API_BASE; the Groq fallback is disabled during evaluation")
 
-if llm_base_url:
-    llm = ChatOpenAI(
+
+def build_llm():
+    if not llm_base_url and groq_opted_in() and os.getenv("GROQ_API_KEY"):
+        logger.warning("MEDMCP_USE_GROQ is set: router prompts (query, drug and condition terms) go to Groq")
+        from langchain_groq import ChatGroq
+        return ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY"))
+    return ChatOpenAI(
         model=llm_model,
         openai_api_key=llm_api_key,
-        openai_api_base=llm_base_url,
+        openai_api_base=llm_base_url or LOCAL_DEFAULT_BASE,
         temperature=llm_temperature,
         **({"seed": int(llm_seed)} if llm_seed else {}),
     )
-else:
-    from langchain_groq import ChatGroq
-    llm = ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY", "dummy"))
+
+
+llm = build_llm()
 
 async def guardrail_node(state: GraphState):
     q = state["query"].lower()
@@ -200,11 +213,11 @@ async def retriever_node(state: GraphState):
         search_query = " AND ".join(entities) if entities else q
         results = await _search_pubmed_safe(search_query, 5)
 
-        found_pubmed = False
+        # Failures never reach here (the safe wrapper returns [] and the breaker
+        # counts them); an empty list means "no results" and adds no evidence.
+        found_pubmed = bool(results)
         for r in results:
             title = r.get("title", "")
-            if "No direct authoritative guidelines" in title: continue
-            found_pubmed = True
 
             abstract = r.get("abstract", "") if isinstance(r, dict) else ""
             content = f"{title}\n\nAbstract: {abstract}" if abstract else title
@@ -242,8 +255,6 @@ async def retriever_node(state: GraphState):
                 continue
             if isinstance(res, dict):
                 raw_data.append({"source": "OpenFDA", "content": json.dumps(res)})
-            elif isinstance(res, str) and "Error" in res:
-                raw_data.append({"source": "OpenFDA Error", "content": res})
 
         # 2. PubMed Fallback for Interactions
         if not any(d["source"] == "OpenFDA" for d in raw_data) or len(terms) >= 2:

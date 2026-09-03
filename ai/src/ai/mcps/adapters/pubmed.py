@@ -13,7 +13,10 @@ def _keyed(params: dict) -> dict:
     return {**params, "api_key": key} if key else params
 
 async def search_pubmed(query: str, max_results: int = 3) -> List[Dict[str, str]]:
-    """Searches PubMed and returns articles with titles, PMIDs, and URLs."""
+    """Searches PubMed and returns articles with titles, PMIDs, and URLs.
+
+    Returns [] when nothing matches. Raises on transport errors and non-2xx.
+    """
     async with httpx.AsyncClient(trust_env=True, follow_redirects=True) as client:
         try:
             # Relaxed query: Include guidelines, reviews, recent articles, and books/chapters
@@ -32,7 +35,7 @@ async def search_pubmed(query: str, max_results: int = 3) -> List[Dict[str, str]
             id_list = data.get("esearchresult", {}).get("idlist", [])
             
             if not id_list:
-                return [{"title": "No direct authoritative guidelines found on PubMed for this query.", "pmid": "", "url": ""}]
+                return []
 
             fetch_params = {"db": "pubmed", "id": ",".join(id_list), "retmode": "xml"}
             summary_resp = await client.get(f"{BASE_URL}/efetch.fcgi", params=_keyed(fetch_params), timeout=15.0)
@@ -71,9 +74,10 @@ async def search_pubmed(query: str, max_results: int = 3) -> List[Dict[str, str]
                         "abstract": abstract_text
                     })
             
-            return results[:max_results] if results else [{"title": "No results found", "pmid": "", "url": ""}]
-        except Exception as e:
-            return [{"title": f"PubMed Connection Error: {str(e)}", "pmid": "", "url": ""}]
+            return results[:max_results]
+        except Exception:
+            # Transport errors and non-2xx propagate so the caller's circuit breaker counts them.
+            raise
 
 async def search_pubmed_interactions(drug1: str, drug2: str) -> List[str]:
     """Interaction specific fallback."""
@@ -87,6 +91,7 @@ async def search_pubmed_interactions(drug1: str, drug2: str) -> List[str]:
             if not ids: return []
 
             fetch_resp = await client.get(f"{BASE_URL}/efetch.fcgi", params=_keyed({"db":"pubmed", "id":",".join(ids), "retmode":"xml"}), timeout=15.0)
+            fetch_resp.raise_for_status()
             root = ET.fromstring(fetch_resp.content)
             results = []
             for art in root.findall(".//Article"):
@@ -94,5 +99,5 @@ async def search_pubmed_interactions(drug1: str, drug2: str) -> List[str]:
                 a = art.find(".//AbstractText")
                 results.append(f"Title: {t.text if t is not None else 'N/A'}\nAbstract: {a.text if a is not None else 'No abstract'}")
             return results
-        except Exception as e:
-            return [f"PubMed Error: {str(e)}"]
+        except Exception:
+            raise

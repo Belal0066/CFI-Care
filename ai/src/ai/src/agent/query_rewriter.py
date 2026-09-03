@@ -1,27 +1,67 @@
 """
-Query Rewriter utilizing Groq (or configured LLM) to resolve conversational context.
+Query Rewriter: resolves conversational context (pronouns, "the patient") before retrieval.
+
+The rewrite prompt contains recent chat turns, which hold patient data, so it goes to
+the local inference endpoint by default (ADR-008). Groq is an explicit opt-in:
+QUERY_REWRITER_USE_GROQ=true AND GROQ_API_KEY set.
 """
 import os
 import logging
 from typing import List, Dict, Optional
-from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+
+def groq_opted_in() -> bool:
+    """True only when the operator explicitly allowed sending chat history to Groq.
+
+    Read at call time so tests and operators can toggle it without a restart.
+    """
+    return os.getenv("QUERY_REWRITER_USE_GROQ", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _local_endpoint() -> tuple:
+    """(base_url, api_key, model) of the local OpenAI-compatible server."""
+    base = os.getenv("LLAMACPP_API_BASE")
+    key = os.getenv("LLAMACPP_API_KEY", "sk-no-key")
+    model = os.getenv("MODEL_NAME")
+    if not base or not model:
+        try:
+            from src.shared.config import config
+            base = base or config.active_llm_base_url
+            model = model or config.active_llm_model
+        except Exception:
+            base = base or "http://localhost:8000"
+            model = model or "medgemma-1.5-4b-it-Q6_K.gguf"
+    base = base.rstrip("/")
+    if not base.endswith("/v1"):
+        base += "/v1"
+    return base, key, model
+
+
 class QueryRewriter:
     def __init__(self, api_key: Optional[str] = None):
-        self.api_key = api_key or os.getenv("GROQ_API_KEY")
-        self.base_url = "https://api.groq.com/openai/v1"
-        self.model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
-        
-        if not self.api_key:
-            logger.warning("GROQ_API_KEY not found. Query rewriting will be skipped.")
-            self.client = None
+        # api_key is only ever used for the opt-in Groq path.
+        self._groq_key = api_key
+        self.client = None
+        self.model = None
+
+    def _get_client(self):
+        """Build the client on first use so nothing is constructed (or sent) unless a rewrite runs."""
+        if self.client is not None:
+            return self.client
+        from openai import AsyncOpenAI
+        groq_key = self._groq_key or os.getenv("GROQ_API_KEY")
+        if groq_opted_in() and groq_key:
+            logger.warning("QUERY_REWRITER_USE_GROQ is set: chat history is sent to Groq for query rewriting")
+            self.model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+            self.client = AsyncOpenAI(base_url=GROQ_BASE_URL, api_key=groq_key)
         else:
-            self.client = AsyncOpenAI(
-                base_url=self.base_url,
-                api_key=self.api_key
-            )
+            base, key, self.model = _local_endpoint()
+            self.client = AsyncOpenAI(base_url=base, api_key=key)
+        return self.client
 
     async def rewrite(self, query: str, history: List[Dict[str, str]]) -> str:
         """
@@ -34,7 +74,7 @@ class QueryRewriter:
         Returns:
             Rewritten query or original query if rewrite fails/not needed.
         """
-        if not self.client or not history:
+        if not history:
             return query
             
         # Filter logic: trigger only if pronouns or coreference markers appear
@@ -71,7 +111,7 @@ class QueryRewriter:
         messages.append({"role": "user", "content": query})
         
         try:
-            response = await self.client.chat.completions.create(
+            response = await self._get_client().chat.completions.create(
                 model=self.model,
                 messages=messages,
                 temperature=0.1,

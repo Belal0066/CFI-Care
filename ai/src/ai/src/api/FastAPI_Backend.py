@@ -9,12 +9,12 @@ Implements 'Hub-and-Spoke' architecture:
 import os
 import json
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Literal, Optional
 from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Body
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 import redis
 import httpx
 from qdrant_client import QdrantClient
@@ -139,11 +139,19 @@ Instrumentator().instrument(app).expose(app)
 class ChatRequest(BaseModel):
     query: str
     history: Optional[List[Dict[str, str]]] = []
-    mode: str = "rag"  # "rag" for local Qdrant, "mcp" for internet MCP
-    patient_id: Optional[str] = None  # scopes retrieval to one patient's data
+    # "auto": full agentic pipeline (default). "mcp": internet evidence only.
+    # The legacy unfiltered "rag" mode was removed: it searched every patient's data.
+    mode: Literal["auto", "mcp"] = "auto"
+    patient_id: Optional[str] = None  # required for every patient-data path (auto, charts)
     score_threshold: float = 0.65 # Adaptive-K: Score-based filtering
     top_k: int = 10 # Safety cap
     temperature: float = 0.2
+
+    @model_validator(mode="after")
+    def _patient_id_required_for_patient_data(self):
+        if self.mode == "auto" and not (self.patient_id or "").strip():
+            raise ValueError("patient_id is required in mode 'auto'")
+        return self
 
 class IngestResponse(BaseModel):
     status: str
@@ -383,10 +391,10 @@ def get_patient(patient_id: str):
 @app.post("/chat")
 async def chat_endpoint(request: ChatRequest):
     """
-    RAG Chat with Mode Toggle:
-    - mode="rag":  Local Qdrant retrieval + MedGemma
-    - mode="mcp":  Internet-based MCP server (PubMed/OpenFDA)
-    - mode="auto": Full agentic pipeline,  intent classification routes to RAG, MCP, or visualization
+    Chat with Mode Toggle:
+    - mode="auto": Full agentic pipeline (default); requires patient_id (422 otherwise)
+    - mode="mcp":  Internet-based MCP server (PubMed/OpenFDA); no patient data is retrieved
+    Chart requests in any mode need patient_id too.
     """
     # 0. Context Resolution via Query Rewriting
     if request.history:
@@ -399,7 +407,9 @@ async def chat_endpoint(request: ChatRequest):
     intent, _ = IntentClassifier.classify(request.query)
     if intent.value == "visualization":
         logger.info(f"Auto-detected visualization intent for: {request.query} (mode={request.mode})")
-        viz_req = _VizChatRequest(query=request.query)
+        if not (request.patient_id or "").strip():
+            raise HTTPException(422, "patient_id is required for chart requests")
+        viz_req = _VizChatRequest(query=request.query, patient_id=request.patient_id)
         return await _call_viz_endpoint(viz_req)
 
     # Agent Graph Mode: full agentic pipeline with intent-based routing
@@ -527,120 +537,6 @@ async def chat_endpoint(request: ChatRequest):
                 yield f"data: {json.dumps({'type': 'error', 'content': str(e)})}\n\n"
         
         return StreamingResponse(mcp_medgemma_generator(), media_type="text/event-stream")
-    
-    # RAG Mode: Local retrieval
-    if not state.llm_client:
-        raise HTTPException(503, "LLM Client not initialized")
-
-    # 1. Embed Query (CPU via FastEmbed)
-    query_vector = IngestionService.get_embedding(request.query)
-    
-    # 2. Retrieve Context (Updated for Hybrid/Named Vectors)
-    q_cli = qdrant_client.connect()
-    
-    # We must search using the 'text-dense' named vector
-    from qdrant_client.models import NamedVector
-    
-    search_result = q_cli.search(
-        collection_name=qdrant_client.collection_name,
-        query_vector=("text-dense", query_vector),
-        score_threshold=request.score_threshold,
-        limit=request.top_k
-    )
-    
-    context_str = "\n\n".join([
-        f"- {hit.payload.get('toon_content', '')}" for hit in search_result
-    ])
-    
-    # 3. Construct Prompt
-    system_prompt = (
-        "You are MedGemma, an AI assistant for clinical reasoning.\n"
-        "Answer the query based ONLY on the provided context.\n"
-        "If the answer is not in the context, say so."
-    )
-    
-    user_prompt = f"Context:\n{context_str}\n\nQuery: {request.query}"
-    
-    async def event_generator():
-        # First, send the retrieved context for UI display
-        contexts = [
-            {
-                "content": h.payload.get("toon_content", ""),
-                "score": h.score,
-                "patient_id": h.payload.get("patient_id", "unknown"),
-                "resource_type": h.payload.get("resource_type", "unknown")
-            } 
-            for h in search_result
-        ]
-        yield f"data: {json.dumps({'type': 'context', 'content': contexts})}\n\n"
-
-        token_logprobs = []
-
-        try:
-            messages = [{"role": "system", "content": system_prompt}]
-            if request.history:
-                messages.extend(request.history[-6:])
-            messages.append({"role": "user", "content": user_prompt})
-
-            extra_kwargs = {}
-            if state.reset_context:
-                extra_kwargs["extra_body"] = {"cache_prompt": False}
-                state.reset_context = False
-                logger.info("Flushing LLM KV cache for context reset")
-
-            stream = await state.llm_client.chat.completions.create(
-                model=MODEL_NAME,
-                messages=messages,
-                temperature=request.temperature,
-                max_tokens=1000,
-                stream=True,
-                logprobs=True,
-                **extra_kwargs,
-            )
-            
-            async for chunk in stream:
-                if chunk.choices[0].delta.content:
-                    content = chunk.choices[0].delta.content
-                    yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
-                # Accumulate logprobs from each chunk
-                if hasattr(chunk.choices[0], "logprobs") and chunk.choices[0].logprobs:
-                    for item in (chunk.choices[0].logprobs.content or []):
-                        if item.logprob is not None:
-                            token_logprobs.append(item.logprob)
-
-            # ── Compute and yield confidence block ──
-            intent, intent_conf = IntentClassifier.classify(request.query)
-            qdrant_scores = [h.score for h in search_result]
-            retrieval_conf = max(qdrant_scores) if qdrant_scores else 0.0
-            gen_conf = compute_generation_confidence(
-                token_logprobs=token_logprobs if token_logprobs else None,
-            )
-            val_conf = compute_validation_confidence(
-                total_claims=len(search_result),
-                supported_claims=len(search_result),
-            )
-            overall = compute_overall_confidence(
-                routing=intent_conf,
-                retrieval=retrieval_conf,
-                generation=gen_conf,
-                validation=val_conf,
-            )
-            confidence_block = (
-                f"\n\n---\n*Confidence Assessment:*\n"
-                f"- Intent Routing: {intent.value} ({intent_conf:.2f} - {confidence_label(intent_conf)})\n"
-                f"- Evidence Quality: {retrieval_conf:.2f} ({confidence_label(retrieval_conf)})\n"
-                f"- Response Consistency: {gen_conf:.2f} ({confidence_label(gen_conf)})\n"
-                f"- Factual Verification: {val_conf:.2f} ({confidence_label(val_conf)})\n"
-                f"- **Overall: {overall:.2f} ({confidence_label(overall)})**"
-            )
-            yield f"data: {json.dumps({'type': 'token', 'content': confidence_block})}\n\n"
-            yield "data: [DONE]\n\n"
-
-        except Exception as e:
-            logger.error(f"Streaming failed: {e}")
-            yield f"data: {json.dumps({'type': 'error', 'content': str(e)})}\n\n"
-
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 # ============================================================================
@@ -660,13 +556,16 @@ async def _call_viz_endpoint(request: _VizChatRequest):
     patient_data = request.patient_data
 
     if not patient_data:
+        if not (request.patient_id or "").strip():
+            # Never search the collection without a patient filter.
+            raise HTTPException(422, "patient_id is required to fetch chart data")
         try:
             from qdrant_client.models import Filter, FieldCondition, MatchValue
             q_cli = qdrant_client.connect()
             query_vector = IngestionService.get_embedding(request.query)
             query_filter = Filter(
                 must=[FieldCondition(key="patient_id", match=MatchValue(value=request.patient_id))]
-            ) if request.patient_id else None
+            )
 
             results = q_cli.search(
                 collection_name=qdrant_client.collection_name,

@@ -5,6 +5,8 @@ BASE_URL = "https://rxnav.nlm.nih.gov/REST"
 
 async def normalize_drug_name(term: str) -> Optional[str]:
     """
+    Raises on transport errors and non-2xx; returns None when RxNav has no match.
+
     Normalizes a drug name to its canonical RxNorm name using the Approximate Match API.
     Example: "Coudamin" -> "Warfarin" (or "Coumadin" -> "Coumadin" depending on Concept)
     We will prioritize the 'rxcui' output and try to get the primary name.
@@ -18,6 +20,7 @@ async def normalize_drug_name(term: str) -> Optional[str]:
                 "maxEntries": 1
             }
             resp = await client.get(url, params=params, timeout=5.0)
+            resp.raise_for_status()
             data = resp.json()
             
             # Navigate nested JSON structure
@@ -39,11 +42,13 @@ async def normalize_drug_name(term: str) -> Optional[str]:
             # Creating a second call to get properties is safer for canonicalization.
             prop_url = f"{BASE_URL}/rxcui/{rxcui}/properties.json"
             prop_resp = await client.get(prop_url, timeout=5.0)
+            prop_resp.raise_for_status()
             prop_data = prop_resp.json()
             
             name = prop_data.get("properties", {}).get("name")
             return name if name else term.title()
             
         except Exception:
-            # Fallback to original term on any error
-            return None
+            # Transport errors and non-2xx propagate so the caller can count them.
+            # "No match" is the only quiet outcome and returns None above.
+            raise

@@ -86,7 +86,7 @@ async def get_medical_data(query: str) -> RetrievalDataSchema:
 async def render_clinical_viz(patient_data: list[dict], query: str) -> dict:
     """
     Generate a clinical visualization chart from patient observations.
-    Uses Groq for normalization, then renders with matplotlib/seaborn.
+    Normalizes the data with deterministic rules (an LLM normalizer is opt-in via VIZ_USE_GROQ_NORMALIZER), then renders with matplotlib/seaborn.
     Returns base64-encoded PNG image, text summary, and chart type.
     """
     return await render_chart(patient_data, query)
