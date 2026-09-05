@@ -29,10 +29,15 @@ def _compute_confidence(state: ClinicalAgentState) -> Dict[str, Any]:
     Layer 4 → Unified: Compute overall_confidence and append the confidence
     block to the generated response text.
     """
+    # No confidence block on abstentions or error strings: there is no
+    # generated answer to be confident about (fix 0.3).
+    if state.get("abstained") or state.get("generation_failed"):
+        return {"overall_confidence": 0.0}
+
     routing_conf = state.get("intent_confidence", 0.0)
     retrieval_conf = state.get("retrieval_confidence", 0.0)
     generation_conf = state.get("generation_confidence", 0.0)
-    validation_conf = state.get("validation_confidence", 1.0)
+    validation_conf = state.get("validation_confidence")
 
     overall = compute_overall_confidence(
         routing=routing_conf,
@@ -58,7 +63,7 @@ def _compute_confidence(state: ClinicalAgentState) -> Dict[str, Any]:
 
     logger.info(
         f"Confidence: routing={routing_conf:.2f} retrieval={retrieval_conf:.2f} "
-        f"generation={generation_conf:.2f} validation={validation_conf:.2f} "
+        f"generation={generation_conf:.2f} validation={validation_conf} "
         f"overall={overall:.2f}"
     )
 
@@ -121,56 +126,40 @@ workflow.add_node("compute_confidence", _compute_confidence)
 # Define Logic
 workflow.set_entry_point("classify")
 
-# Layer 1: Intent Routing Fallback Threshold
-CONFIDENCE_THRESHOLD = retriever_config.routing_fallback_threshold
-
-
 def route_intent(state):
     """
-    Route based on 'mode' flag (Manual Toggle) or Intent (Auto).
-    
+    Route based on 'mode' flag (Manual Toggle) or the question itself (Auto).
+
     Priorities:
     1. mode == 'chat'  -> Skip retrieval, go to Generate
     2. mode == 'local' -> Force Local RAG
     3. mode == 'mcp'   -> Force External MCP
-    4. mode == 'auto'  -> Use Intent Classification
+    4. mode == 'auto'  -> evidence_route set by classify_intent
 
-    If intent confidence < routing_fallback_threshold (0.70), route to
-    broad high-recall RAG instead of hyper-specific tool execution (Layer 1).
+    In auto mode two questions are asked separately (fix 1.2): does the
+    question need the patient record, and does it need external evidence
+    (drug label, interaction, literature, guideline wording)? A question that
+    needs only external evidence goes to MedMCP; one that needs both goes
+    through the record first and reaches MedMCP after reasoning
+    (route_after_reason); everything else is answered from the record. The
+    old gate on a pattern-fraction "confidence" (0.70, unreachable) is gone.
     """
     mode = state.get("mode", "auto")
-    
+
     if mode == "chat":
         return "generate"
     if mode == "local":
         return "rag_retrieve"
     if mode == "mcp":
         return "mcp_search"
-    
-    intent = state.get("intent", "unknown")
-    confidence = state.get("intent_confidence", 0.0)
-    is_mcp_query = state.get("is_mcp_query", False)
 
-    if intent == "visualization":
+    if state.get("intent") == "visualization" or state.get("evidence_route") == "visualization":
         return "visualize"
 
-    if is_mcp_query:
+    if state.get("is_mcp_query", False) or state.get("evidence_route") == "external":
         return "mcp_search"
 
-    rag_intents = [
-        "summary", "diagnosis", "differential", "medication",
-        "change_tracking", "trend_analysis", "timeline", "outcome", "rationale", "allergy"
-    ]
-
-    # Low confidence → broad RAG (safer than hallucinating from internet sources)
-    if confidence < CONFIDENCE_THRESHOLD:
-        logger.info(f"Low routing confidence ({confidence:.2f} < {CONFIDENCE_THRESHOLD}),  falling back to broad RAG retrieval")
-        return "rag_retrieve"
-
-    if intent in rag_intents:
-        return "rag_retrieve"
-
-    return "mcp_search"
+    return "rag_retrieve"
 
 workflow.add_conditional_edges(
     "classify",
@@ -237,9 +226,9 @@ def route_after_insufficient_evidence(state):
 
 
 def route_after_reason(state):
-    """After clinical reasoning, go to MCP for external drug-safety evidence if needed."""
-    if state.get("needs_drug_check", False):
-        logger.info("needs_drug_check=True,  routing reason → mcp_search for external evidence")
+    """After clinical reasoning, go to MCP for external evidence if the question needs it."""
+    if state.get("needs_drug_check", False) or state.get("needs_external_evidence", False):
+        logger.info("external evidence needed,  routing reason → mcp_search")
         return "mcp_search"
     return "generate"
 

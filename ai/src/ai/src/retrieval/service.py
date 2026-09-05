@@ -139,6 +139,15 @@ def _reciprocal_rank_fusion(
     return merged
 
 
+def _require_patient_id(patient_id: Optional[str]) -> None:
+    """
+    Patient isolation (fix 0.4): every patient-data search is scoped to one
+    patient. An empty id used to drop the filter and search all patients.
+    """
+    if not patient_id or not str(patient_id).strip():
+        raise ValueError("patient_id is required: refusing to search without a patient filter")
+
+
 class HybridRetriever:
     def __init__(self, config: Optional[Any] = None):
         self.config = config or retriever_config
@@ -158,6 +167,7 @@ class HybridRetriever:
         single-list modes exist for the retrieval study (R1); the agent
         always uses "hybrid".
         """
+        _require_patient_id(patient_id)
         logger.info(f"Hybrid Search for Patient {patient_id}: '{query}'")
 
         limit = limit or self.config.default_top_k
@@ -171,19 +181,17 @@ class HybridRetriever:
         q_client = qdrant_client.connect()
         collection = qdrant_client.collection_name
 
-        # Build filter: patient_id is mandatory when provided; intent flags are optional (OR)
-        # If patient_id is empty/None, search across all patients (single-patient collections)
-        must_conditions = []
-        if patient_id:
-            must_conditions.append(
-                FieldCondition(key="patient_id", match=MatchValue(value=patient_id))
-            )
+        # Build filter: the patient_id condition is always present (a missing
+        # id raised above); intent flags are optional (OR).
+        must_conditions = [
+            FieldCondition(key="patient_id", match=MatchValue(value=patient_id))
+        ]
         should_conditions = _build_intent_should(intent) if use_intent_filter else None
         if should_conditions:
             logger.info(f"Applied intent filter '{intent}': {should_conditions}")
-            query_filter = Filter(must=must_conditions or None, should=should_conditions) if must_conditions else Filter(should=should_conditions)
+            query_filter = Filter(must=must_conditions, should=should_conditions)
         else:
-            query_filter = Filter(must=must_conditions) if must_conditions else None
+            query_filter = Filter(must=must_conditions)
 
         # Dense vectors come back with every hit so the query/chunk cosine can
         # be computed uniformly, including for hits only the sparse list found.
@@ -258,6 +266,14 @@ class HybridRetriever:
                     father_id=hit.payload.get("father_id"),
                     date_issued=hit.payload.get("date_issued"),
                     dense_cosine=dense_cosine,
+                    resource_type=hit.payload.get("resource_type"),
+                    event_tag=hit.payload.get("event_tag"),
+                    date_unix=hit.payload.get("date_unix") or 0,
+                    is_diagnosis=bool(hit.payload.get("is_diagnosis")),
+                    is_medication=bool(hit.payload.get("is_medication")),
+                    is_allergy=bool(hit.payload.get("is_allergy")),
+                    is_symptom=bool(hit.payload.get("is_symptom")),
+                    is_outcome=bool(hit.payload.get("is_outcome")),
                 )
             )
             rrf_scores.append(score)
@@ -287,6 +303,7 @@ class HybridRetriever:
         """
         from src.shared.models import EncounterGroup
 
+        _require_patient_id(patient_id)
         k = k or self.config.retrieval_top_k
         # Over-fetch chunks so that k distinct resources survive de-duplication.
         raw_results = self.search(
@@ -345,6 +362,7 @@ class HybridRetriever:
         """
         from src.shared.models import EncounterGroup
         
+        _require_patient_id(patient_id)
         logger.info(f"Encounter-level search for Patient {patient_id}: '{query}' (threshold={threshold})")
 
         # Broad retrieval: use higher limit for encounter grouping

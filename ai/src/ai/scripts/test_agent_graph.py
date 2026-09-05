@@ -7,9 +7,9 @@ Six graph paths tested:
   1. Chat mode   ──► generate
   2. Local RAG   ──► rag_retrieve → reason → generate → audit_claims → END
   3. MCP mode    ──► mcp_search → generate → audit_claims → END
-  4. Auto + low conf  ──► rag_retrieve
-  5. Auto + MCP flag  ──► mcp_search
-  6. Auto + no docs   ──► mcp_search
+  4. Auto + record question    ──► rag_retrieve
+  5. Auto + MCP flag           ──► mcp_search
+  6. Auto + external evidence  ──► mcp_search
 """
 
 import sys
@@ -89,8 +89,10 @@ def test_routing() -> None:
     # MCP flag → mcp_search
     t(build_state(is_mcp_query=True), "mcp_search")
 
-    # No documents and no patient_id → mcp_search (no source for Qdrant-first retrieval)
-    t(build_state(documents=[], patient_id=None), "mcp_search")
+    # External-evidence question (set by classify_intent) → mcp_search
+    t(build_state(evidence_route="external"), "mcp_search")
+    # Needs the record and external evidence → record first (MCP follows reasoning)
+    t(build_state(evidence_route="both", needs_external_evidence=True), "rag_retrieve")
 
     # RAG intents with documents → rag_retrieve
     for intent in [
@@ -100,9 +102,9 @@ def test_routing() -> None:
     ]:
         t(build_state(intent=intent, documents=[{"node_id": "d"}]), "rag_retrieve")
 
-    # Unknown intent + high confidence (>0.70 routing_fallback_threshold) + no patient_id → mcp_search (intent not in RAG set)
-    t(build_state(intent="unknown", intent_confidence=0.75, documents=[{"node_id": "d"}], patient_id=None), "mcp_search")
-    # Unknown intent + low confidence (<0.70) + patient data → rag_retrieve (Layer 1 fallback to broad retrieval)
+    # No confidence gate any more: unknown intent always goes to the record unless
+    # classify_intent found an external-evidence question.
+    t(build_state(intent="unknown", intent_confidence=0.75, documents=[{"node_id": "d"}], patient_id=None), "rag_retrieve")
     t(build_state(intent="unknown", intent_confidence=0.50, documents=[{"node_id": "d"}], patient_id="pat-1"), "rag_retrieve")
 
 

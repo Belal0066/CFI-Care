@@ -1,0 +1,116 @@
+{"id": "d001", "split": "dev", "query": "List the medications this patient is currently taking.", "route": "record"}
+{"id": "d002", "split": "dev", "query": "Does the chart mention any penicillin allergy?", "route": "record"}
+{"id": "d003", "split": "dev", "query": "What were the patient's blood pressure readings during the admission?", "route": "record"}
+{"id": "d004", "split": "dev", "query": "Summarize this patient's hospital course.", "route": "record"}
+{"id": "d005", "split": "dev", "query": "When was the first creatinine measurement recorded?", "route": "record"}
+{"id": "d006", "split": "dev", "query": "Why was the metoprolol discontinued?", "route": "record"}
+{"id": "d007", "split": "dev", "query": "What diagnoses are on this patient's problem list?", "route": "record"}
+{"id": "d008", "split": "dev", "query": "Give me an overview of the patient's history.", "route": "record"}
+{"id": "d009", "split": "dev", "query": "Which antibiotics did he receive and for how long?", "route": "record"}
+{"id": "d010", "split": "dev", "query": "How did her oxygen saturation change after the second day?", "route": "record"}
+{"id": "d011", "split": "dev", "query": "What was the final diagnosis at discharge?", "route": "record"}
+{"id": "d012", "split": "dev", "query": "Were any imaging studies ordered for this patient?", "route": "record"}
+{"id": "d013", "split": "dev", "query": "What is the most recent hemoglobin value?", "route": "record"}
+{"id": "d014", "split": "dev", "query": "Is there a documented reaction to contrast dye?", "route": "record"}
+{"id": "d015", "split": "dev", "query": "What happened on the day of the transfer to the ICU?", "route": "record"}
+{"id": "d016", "split": "dev", "query": "Has the patient had any episodes of low potassium?", "route": "record"}
+{"id": "d017", "split": "dev", "query": "Tell me about the symptoms documented at presentation.", "route": "record"}
+{"id": "d018", "split": "dev", "query": "What is her latest weight?", "route": "record"}
+{"id": "d019", "split": "dev", "query": "How many encounters does this patient have on file?", "route": "record"}
+{"id": "d020", "split": "dev", "query": "What treatment was given for the infection?", "route": "record"}
+{"id": "d021", "split": "dev", "query": "What was the outcome of the surgery?", "route": "record"}
+{"id": "d022", "split": "dev", "query": "Describe the sequence of events around the readmission.", "route": "record"}
+{"id": "d023", "split": "dev", "query": "What is the mechanism of action of amiodarone?", "route": "external"}
+{"id": "d024", "split": "dev", "query": "What are the common adverse effects of sertraline?", "route": "external"}
+{"id": "d025", "split": "dev", "query": "Is tamoxifen contraindicated in pregnancy according to its label?", "route": "external"}
+{"id": "d026", "split": "dev", "query": "What does the literature say about SGLT2 inhibitors in heart failure with preserved ejection fraction?", "route": "external"}
+{"id": "d027", "split": "dev", "query": "What is the half-life of vancomycin?", "route": "external"}
+{"id": "d028", "split": "dev", "query": "Which drugs interact with lithium?", "route": "external"}
+{"id": "d029", "split": "dev", "query": "What do current guidelines recommend as first-line therapy for community-acquired pneumonia?", "route": "external"}
+{"id": "d030", "split": "dev", "query": "What is the boxed warning on methotrexate?", "route": "external"}
+{"id": "d031", "split": "dev", "query": "Are there randomized trials comparing apixaban and rivaroxaban?", "route": "external"}
+{"id": "d032", "split": "dev", "query": "What is the standard starting dose of levothyroxine in adults?", "route": "external"}
+{"id": "d033", "split": "dev", "query": "Does grapefruit juice interact with simvastatin?", "route": "external"}
+{"id": "d034", "split": "dev", "query": "What does the prescribing information say about renal dosing of gabapentin?", "route": "external"}
+{"id": "d035", "split": "dev", "query": "Summarize the evidence for corticosteroids in bacterial meningitis.", "route": "external"}
+{"id": "d036", "split": "dev", "query": "What are the contraindications of ACE inhibitors?", "route": "external"}
+{"id": "d037", "split": "dev", "query": "What is the recommended INR target for a mechanical mitral valve according to guidelines?", "route": "external"}
+{"id": "d038", "split": "dev", "query": "How does metformin lower blood glucose?", "route": "external"}
+{"id": "d039", "split": "dev", "query": "Given this patient's kidney function, what does the apixaban label say about dosing?", "route": "both"}
+{"id": "d040", "split": "dev", "query": "Does the amiodarone this patient takes interact with any of his other medications?", "route": "both"}
+{"id": "d041", "split": "dev", "query": "Can she safely take ibuprofen with her current lisinopril?", "route": "both"}
+{"id": "d042", "split": "dev", "query": "What do the guidelines recommend for blood pressure targets in someone with this patient's diagnoses?", "route": "both"}
+{"id": "d043", "split": "dev", "query": "Are there any published studies on using tamoxifen in a patient with a history like this?", "route": "both"}
+{"id": "d044", "split": "dev", "query": "Based on the record, should we worry about drug interactions among her prescriptions?", "route": "both"}
+{"id": "d045", "split": "dev", "query": "Check his current medications against the FDA warnings for QT prolongation.", "route": "both"}
+{"id": "d046", "split": "dev", "query": "What does the literature say about the antibiotic he was started on, given his renal impairment?", "route": "both"}
+{"id": "d047", "split": "dev", "query": "Which of the patient's drugs have a boxed warning?", "route": "both"}
+{"id": "d048", "split": "dev", "query": "Is the metformin dose in the chart appropriate according to current guidelines?", "route": "both"}
+{"id": "d049", "split": "dev", "query": "Review the patient's medications for adverse effects relevant to the documented conditions.", "route": "both"}
+{"id": "d050", "split": "dev", "query": "According to the prescribing information, is it safe to continue his sertraline with the tramadol he was given?", "route": "both"}
+{"id": "d051", "split": "dev", "query": "What does the evidence say about anticoagulation for the atrial fibrillation documented in her record?", "route": "both"}
+{"id": "d052", "split": "dev", "query": "Do any of her prescribed drugs need dose adjustment per the label given her eGFR?", "route": "both"}
+{"id": "d053", "split": "dev", "query": "Plot the creatinine values over time.", "route": "visualization"}
+{"id": "d054", "split": "dev", "query": "Show me a chart of the heart rate trend.", "route": "visualization"}
+{"id": "d055", "split": "dev", "query": "Generate a graph of the patient's lab results.", "route": "visualization"}
+{"id": "d056", "split": "dev", "query": "Visualize the timeline of this admission.", "route": "visualization"}
+{"id": "d057", "split": "dev", "query": "Create a chart of the BNP measurements.", "route": "visualization"}
+{"id": "d058", "split": "dev", "query": "Render a plot of renal function.", "route": "visualization"}
+{"id": "d059", "split": "dev", "query": "Show a timeline chart of the encounters.", "route": "visualization"}
+{"id": "d060", "split": "dev", "query": "Make a graph of the hemoglobin trend.", "route": "visualization"}
+{"id": "t001", "split": "test", "query": "What was the reason for the emergency department visit?", "route": "record"}
+{"id": "t002", "split": "test", "query": "Which medications were started during the stay?", "route": "record"}
+{"id": "t003", "split": "test", "query": "Did the patient report any chest pain?", "route": "record"}
+{"id": "t004", "split": "test", "query": "What is documented about his smoking status?", "route": "record"}
+{"id": "t005", "split": "test", "query": "Give a brief summary of the patient's condition.", "route": "record"}
+{"id": "t006", "split": "test", "query": "What lab abnormalities were flagged in the last encounter?", "route": "record"}
+{"id": "t007", "split": "test", "query": "What was prescribed at discharge?", "route": "record"}
+{"id": "t008", "split": "test", "query": "When did the fever resolve?", "route": "record"}
+{"id": "t009", "split": "test", "query": "How is the patient doing now?", "route": "record"}
+{"id": "t010", "split": "test", "query": "Was she ever diagnosed with anemia?", "route": "record"}
+{"id": "t011", "split": "test", "query": "Why was the patient admitted?", "route": "record"}
+{"id": "t012", "split": "test", "query": "What allergies are recorded?", "route": "record"}
+{"id": "t013", "split": "test", "query": "What is the maximum daily dose of acetaminophen?", "route": "external"}
+{"id": "t014", "split": "test", "query": "What does the FDA label for warfarin say about vitamin K intake?", "route": "external"}
+{"id": "t015", "split": "test", "query": "Is there evidence that statins reduce mortality after stroke?", "route": "external"}
+{"id": "t016", "split": "test", "query": "How is hyperkalemia managed according to current guidance?", "route": "external"}
+{"id": "t017", "split": "test", "query": "What are the pharmacokinetics of digoxin in elderly people?", "route": "external"}
+{"id": "t018", "split": "test", "query": "Which antibiotics are safe in the first trimester?", "route": "external"}
+{"id": "t019", "split": "test", "query": "What are the known interactions of clarithromycin with statins?", "route": "external"}
+{"id": "t020", "split": "test", "query": "What is the mechanism behind ACE inhibitor cough?", "route": "external"}
+{"id": "t021", "split": "test", "query": "Given the diagnoses in the chart, what do the guidelines advise about starting an SGLT2 inhibitor?", "route": "both"}
+{"id": "t022", "split": "test", "query": "Is the combination of drugs this patient is on flagged for interactions in the literature?", "route": "both"}
+{"id": "t023", "split": "test", "query": "What does the label say about using his levothyroxine alongside the calcium supplement he takes?", "route": "both"}
+{"id": "t024", "split": "test", "query": "Per the prescribing information, are there warnings relevant to her liver enzymes and current statin?", "route": "both"}
+{"id": "t025", "split": "test", "query": "Are there studies supporting the treatment chosen for his pneumonia?", "route": "both"}
+{"id": "t026", "split": "test", "query": "Compare the patient's anticoagulant dose with what the guidelines recommend.", "route": "both"}
+{"id": "t027", "split": "test", "query": "Could the rash be an adverse reaction to something on her medication list, per the drug labels?", "route": "both"}
+{"id": "t028", "split": "test", "query": "Do the published trials support the beta blocker prescribed for this patient?", "route": "both"}
+{"id": "t029", "split": "test", "query": "Draw a graph of potassium over the admission.", "route": "visualization"}
+{"id": "t030", "split": "test", "query": "Plot his weight over time.", "route": "visualization"}
+{"id": "t031", "split": "test", "query": "Show me a visual of the clinical timeline.", "route": "visualization"}
+{"id": "t032", "split": "test", "query": "Chart the eGFR values.", "route": "visualization"}
+{"id": "b001", "split": "blind", "query": "Which of the lab values were out of range at discharge?", "route": "record"}
+{"id": "b002", "split": "blind", "query": "Is a family history of heart disease documented?", "route": "record"}
+{"id": "b003", "split": "blind", "query": "What time was the first dose of antibiotics given?", "route": "record"}
+{"id": "b004", "split": "blind", "query": "Did the nurse note any falls?", "route": "record"}
+{"id": "b005", "split": "blind", "query": "Walk me through what was done in the first 24 hours.", "route": "record"}
+{"id": "b006", "split": "blind", "query": "What is the patient's code status?", "route": "record"}
+{"id": "b007", "split": "blind", "query": "How long was he on the ventilator?", "route": "record"}
+{"id": "b008", "split": "blind", "query": "What caused the readmission?", "route": "record"}
+{"id": "b009", "split": "blind", "query": "How long does amoxicillin stay in the body after the last dose?", "route": "external"}
+{"id": "b010", "split": "blind", "query": "Is there a link between PPIs and kidney disease in published research?", "route": "external"}
+{"id": "b011", "split": "blind", "query": "What are the recommended screening intervals for diabetic retinopathy?", "route": "external"}
+{"id": "b012", "split": "blind", "query": "What are typical adverse reactions to vancomycin infusion?", "route": "external"}
+{"id": "b013", "split": "blind", "query": "Can clopidogrel be combined with omeprazole?", "route": "external"}
+{"id": "b014", "split": "blind", "query": "What is the antidote for dabigatran?", "route": "external"}
+{"id": "b015", "split": "blind", "query": "What does the label for rivaroxaban say about missed doses?", "route": "external"}
+{"id": "b016", "split": "blind", "query": "How effective is colchicine for pericarditis according to trials?", "route": "external"}
+{"id": "b017", "split": "blind", "query": "Given her creatinine trend, does the label for her antibiotic require a dose change?", "route": "both"}
+{"id": "b018", "split": "blind", "query": "Are the drugs on his list known to interact with each other?", "route": "both"}
+{"id": "b019", "split": "blind", "query": "What do the guidelines say about the blood pressure level recorded at the last visit?", "route": "both"}
+{"id": "b020", "split": "blind", "query": "Is there evidence supporting the anticoagulant she was discharged on?", "route": "both"}
+{"id": "b021", "split": "blind", "query": "Does the FDA warn about combining the medications in his chart?", "route": "both"}
+{"id": "b022", "split": "blind", "query": "Based on current guidance, was the antibiotic course in the record long enough?", "route": "both"}
+{"id": "b023", "split": "blind", "query": "Graph her oxygen saturation during the stay.", "route": "visualization"}
+{"id": "b024", "split": "blind", "query": "Can you plot the sodium levels over time?", "route": "visualization"}

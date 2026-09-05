@@ -79,7 +79,9 @@ class IntentClassifier:
             r"summary",
             r"overview",
             r"brief",
-            r"case",
+            # "case" alone also matched "letter case" and "case sensitive".
+            r"\b(this|the|that|patient'?s?|clinical|index) case\b",
+            r"\bcase (summary|history|overview|presentation)\b",
             r"what happened",
             r"clinical history",
             r"patient history",
@@ -163,12 +165,15 @@ class IntentClassifier:
             r"(show|generate|plot|render)\s+(me\s+)?(a\s+)?(chart|plot|graph|visual)",
             r"(create|make|build)\s+(a\s+)?(chart|plot|graph|visual)",
             r"visualize\s",
-            r"why was.*(discontinued|stopped)",
             r"(renal|cardiac).*(chart|plot|graph)",
             r"(diagnostic|clinical|diagnosis).*(timeline|escalat|evolution|progress)",
             r"(timeline|evolution|escalation|evolv|progress)\s+(of|chart|graph)",
             r"(show|generate|plot).*(?:how|the).*(evolv|progress|timeline).*(?:over|time)",
             r"(evolv|progress).*(over\s+)?time",
+            r"^\s*(plot|chart|graph|draw|visuali[sz]e)\b",
+            r"\b(can|could|would|please)\s+(you\s+)?(plot|chart|graph|draw|visuali[sz]e)\b",
+            r"\b(plot|chart|graph)\s+(of|for)\b",
+            r"\b(create|make|build|generate|draw|show|render)\s+(me\s+)?(a|an|the)?\s*(\w+\s+)?(chart|plot|graph|visual)\b",
         ],
     }
     
@@ -219,12 +224,107 @@ class IntentClassifier:
                 best_intent = p
                 break
         
-        total_patterns = len(cls.INTENT_PATTERNS[best_intent])
-        
-        # Confidence: fraction of patterns matched
-        confidence = min(max_score / total_patterns, 1.0)
+        # Confidence: the winner's share of all pattern matches. It says how
+        # uncontested the label is (1.0 when no other intent matched). The old
+        # value, matches / patterns-for-that-intent, topped out at 0.33 and
+        # was compared with a 0.70 gate, so it could never open. Routing no
+        # longer uses it; it is kept for logging and the confidence block.
+        total_matches = sum(scores.values())
+        confidence = max_score / total_matches if total_matches else 0.0
         
         return best_intent, confidence
+
+
+_NOT_EVIDENCE_STUDIES = re.compile(
+    r"\b(imaging|diagnostic|laboratory|lab|sleep|urine|blood|screening|test)\s+stud(y|ies)\b"
+)
+
+
+class ExternalEvidenceDetector:
+    """
+    Decision (b) of the router: does the question need evidence from outside
+    the patient's record (drug label, interaction data, literature,
+    guideline wording, general pharmacology)? Explicit, ordered cue lists,
+    one named category each, so every decision can be explained and tested.
+    Decision (a), whether the record is needed, is references_patient_record.
+    """
+
+    CUES: Dict[str, List[str]] = {
+        "drug_label": [
+            r"\bfda\b", r"\blabel(s|ing)?\b", r"\bpackage insert\b", r"\bprescribing information\b",
+            r"\bboxed warning\b", r"\bblack box\b", r"\bsummary of product characteristics\b",
+            r"\bwarnings?\b", r"\bside effects?\b", r"\badverse effects?\b", r"\bcontraindicat\w*",
+        ],
+        "interaction": [
+            r"\binteract(s|ion|ions|ing)?\b", r"\bco-?administ\w*", r"\bdrug-drug\b",
+            r"\bsafe(ly)?\s+(to\s+)?(take|use|give|continue|combine|co-?administ\w*)\b",
+            r"\bis it safe\b",
+            r"\bcan\s+\w+\s+be\s+(combined|given|used|taken|co-?administered)\b",
+            r"\bcombin(ed|ing|e)\s+with\b",
+        ],
+        "literature": [
+            r"\bliterature\b", r"\bpubmed\b", r"\bpublished\b", r"\bstud(y|ies)\b", r"\btrials?\b",
+            r"\brandomi[sz]ed\b", r"\bmeta-?analys[ei]s\b", r"\bsystematic review\b", r"\bresearch\b",
+            r"\bevidence[- ](for|that|on|says?|shows?|suggests?|supports?|based)\b",
+            r"\b(is there|any|what|current|best|the) evidence\b",
+        ],
+        "guideline": [
+            r"\bguidelines?\b", r"\bguidance\b", r"\bconsensus\b", r"\bfirst-line\b",
+            r"\bstandard of care\b", r"\bcurrently recommended\b",
+            r"\bscreening (interval|schedule|recommendation)s?\b",
+            r"\brecommended\s+(\w+\s+)?(interval|schedule|target|threshold|screening)\w*",
+        ],
+        "pharmacology": [
+            r"\bmechanisms? (of action|behind)\b", r"\bpharmacokinetic\w*", r"\bpharmacodynamic\w*",
+            r"\bhalf-?life\b", r"\bhow does \w+ (work|lower|reduce|raise|affect|cause)\b",
+            r"\b(standard|usual|typical|maximum|max|recommended|starting|loading)\s+(\w+\s+)?(dose|dosing|dosage)\b",
+            r"\b(renal|hepatic) dos(ing|e adjustment)\b", r"\bdose adjustment\b",
+            r"\bqt prolongation\b", r"\bantidote\b", r"\breversal agent\b", r"\bonset of action\b",
+            r"\bstays? in (the|your) (body|system)\b", r"\bhow long does \w+ (last|stay|take to work)\b",
+            r"\b(typical|common|known|possible|serious|rare)\s+(adverse\s+)?(reactions?|events?|complications?)\b",
+            r"\b(pregnan\w*|trimester|lactation|breastfeed\w*)\b",
+        ],
+    }
+    _COMPILED = {k: [re.compile(p) for p in v] for k, v in CUES.items()}
+
+    @classmethod
+    def detect(cls, query: str) -> List[str]:
+        """Names of the cue categories that fire, in a stable order; empty means no external need."""
+        text = _NOT_EVIDENCE_STUDIES.sub(" ", query.lower())
+        return [cat for cat, pats in cls._COMPILED.items() if any(p.search(text) for p in pats)]
+
+
+_PATIENT_REFERENCE = re.compile(
+    r"\b(this|the|that|our|my|his|her)\s+patient\b"
+    r"|\bpatient(?:'s|\u2019s)\b"
+    r"|\b(he|she|his|her|hers|him)\b"
+    r"|\b(this|that) one\b"
+    r"|\b(chart|charts|record|records|admission|discharge|discharged|encounter|encounters|hospital course|on file)\b"
+    r"|\b(documented|recorded|prescribed|listed)\b"
+    r"|\b(current|her|his|their)\s+(medications?|drugs?|prescriptions?|diagnos\w+|conditions?|egfr)\b"
+)
+
+
+def references_patient_record(query: str) -> bool:
+    """Decision (a) of the router: the question points at this patient's own data."""
+    return bool(_PATIENT_REFERENCE.search(query.lower()))
+
+
+def decide_evidence_route(query: str, intent: "QueryIntent") -> Tuple[str, List[str]]:
+    """
+    Combine decisions (a) and (b). Returns (route, evidence_cues) with route one of
+    "visualization", "record", "external" (no patient data needed) or "both"
+    (record first, then external evidence). Anything that is not clearly an
+    external-evidence question defaults to the patient record.
+    """
+    if intent == QueryIntent.VISUALIZATION:
+        return "visualization", []
+    cues = ExternalEvidenceDetector.detect(query)
+    if not cues:
+        return "record", []
+    if references_patient_record(query):
+        return "both", cues
+    return "external", cues
 
 
 class QueryRewriter:

@@ -46,6 +46,17 @@ class RetrievedContext(BaseModel):
     # computed for every fused hit (dense-list or sparse-only alike) so
     # relevance gating never depends on which list a hit came from.
     dense_cosine: Optional[float] = Field(None, description="Query/chunk dense cosine similarity")
+    # Payload fields the deterministic reasoner needs (fix 1.1). They are
+    # read from the Qdrant payload written at ingestion; a chunk without
+    # them is "unknown type", not "not a medication".
+    resource_type: Optional[str] = Field(None, description="FHIR resource type of the source resource")
+    event_tag: Optional[str] = None
+    date_unix: int = 0
+    is_diagnosis: bool = False
+    is_medication: bool = False
+    is_allergy: bool = False
+    is_symptom: bool = False
+    is_outcome: bool = False
 
 
 class EncounterGroup(BaseModel):

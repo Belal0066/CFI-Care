@@ -144,6 +144,8 @@ class ClinicalReasoner:
         """
         self.context = retrieval_context
         self.documents = {d.node_id: d for d in retrieval_context.retrieved_documents}
+        # None when the caller has no compiled PatientState (the API and the
+        # evaluation pass {}); the summary then works from the retrieved resources.
         self.patient_state = retrieval_context.patient_state
         
         logger.info(f"ClinicalReasoner initialized with {len(self.documents)} documents")
@@ -210,6 +212,41 @@ class ClinicalReasoner:
         
         return relationships
     
+    def _reason_for_summary_from_documents(self) -> ClinicalResponse:
+        """Summary built only from the retrieved resources (no compiled PatientState)."""
+        docs = sorted(self.context.retrieved_documents, key=lambda d: d.date_unix)
+        diag = [d for d in docs if d.is_diagnosis]
+        meds = [d for d in docs if d.is_medication]
+        allergies = [d for d in docs if d.is_allergy]
+
+        explanation = "Clinical Summary from the retrieved records:\n"
+        for title, group in (("Diagnoses", diag), ("Medications", meds), ("Allergies", allergies)):
+            if group:
+                explanation += f"\n{title}:\n"
+                for d in group:
+                    explanation += f"  • {d.content_primary} ({(d.date_issued or '')[:10]})\n"
+        others = [d for d in docs if not (d.is_diagnosis or d.is_medication or d.is_allergy)]
+        if others:
+            explanation += "\nOther retrieved events:\n"
+            for d in others:
+                explanation += f"  • {d.content_primary} ({(d.date_issued or '')[:10]})\n"
+
+        claims = [
+            CitedClaim(claim=d.content_primary, source_node_ids=[d.node_id],
+                       temporal_context=(d.date_issued or "")[:10] or None)
+            for d in diag + meds + allergies
+        ]
+        return ClinicalResponse(
+            original_query=self.context.query_context.original_query,
+            intent="summary",
+            explanation=explanation,
+            claims=claims,
+            temporal_summary=self._extract_temporal_sequence(),
+            source_document_ids=[d.node_id for d in docs],
+            sources=[f"{d.event_tag} – {d.content_primary} ({(d.date_issued or '')[:10]})" for d in docs],
+            confidence="High"
+        )
+
     def reason_for_summary(self) -> ClinicalResponse:
         """
         Generate summary response with full timeline.
@@ -226,6 +263,9 @@ class ClinicalReasoner:
                 has_insufficient_data=True,
                 confidence="Low"
             )
+
+        if self.patient_state is None:
+            return self._reason_for_summary_from_documents()
         
         # Build explanation
         explanation = f"Clinical Summary for Episode of Care:\n\n"
@@ -240,7 +280,7 @@ class ClinicalReasoner:
         
         # Clinical course
         explanation += f"\nThe patient was evaluated over {self.patient_state.total_encounters} encounters "
-        explanation += f"from {self.patient_state.first_encounter_date[:10]} to {self.patient_state.last_encounter_date[:10]}. "
+        explanation += f"from {(self.patient_state.first_encounter_date or '')[:10]} to {(self.patient_state.last_encounter_date or '')[:10]}. "
         
         # Outcome
         explanation += f"Current clinical status: {self.patient_state.clinical_status}."
@@ -309,7 +349,8 @@ class ClinicalReasoner:
         
         for i, doc in enumerate(diag_docs, 1):
             explanation += f"{i}. {doc.content_primary} ({doc.date_issued[:10]})\n"
-            explanation += f"   Type: {doc.diagnosis_type}\n"
+            if doc.diagnosis_type:
+                explanation += f"   Type: {doc.diagnosis_type}\n"
             if doc.content_details:
                 explanation += f"   Reasoning: {doc.content_details}\n"
             explanation += "\n"
@@ -368,7 +409,8 @@ class ClinicalReasoner:
         # Present all considered diagnoses
         explanation += "Diagnoses Considered:\n"
         for doc in sorted(diag_docs, key=lambda d: d.date_unix):
-            explanation += f"  • {doc.content_primary} ({doc.diagnosis_type}) - {doc.date_issued[:10]}\n"
+            kind = f" ({doc.diagnosis_type})" if doc.diagnosis_type else ""
+            explanation += f"  • {doc.content_primary}{kind} - {doc.date_issued[:10]}\n"
         
         explanation += "\nSupporting Evidence:\n"
         for doc in sorted(evidence_docs, key=lambda d: d.date_unix):
@@ -377,7 +419,8 @@ class ClinicalReasoner:
         # Explain selection logic
         final_diag = sorted(diag_docs, key=lambda d: d.date_unix)[-1]
         explanation += f"\nFinal Selection: {final_diag.content_primary}\n"
-        explanation += f"Reasoning: {final_diag.content_details}"
+        if final_diag.content_details:
+            explanation += f"Reasoning: {final_diag.content_details}"
         
         # Build claims
         claims = [
@@ -491,10 +534,29 @@ class ClinicalReasoner:
                 for d in self.context.retrieved_documents
             ]
             
+            docs = sorted(self.context.retrieved_documents, key=lambda d: d.date_unix)
+            if not docs:
+                return ClinicalResponse(
+                    original_query=self.context.query_context.original_query,
+                    intent=intent,
+                    explanation="",
+                    has_insufficient_data=True,
+                    confidence="Low"
+                )
+            # An index of the retrieved resources, oldest first, each with its id.
+            explanation = "Retrieved clinical events (oldest first):\n" + "\n".join(
+                f"  • {d.content_primary} ({(d.date_issued or '')[:10]})" for d in docs
+            )
+            claims = [
+                CitedClaim(claim=d.content_primary, source_node_ids=[d.node_id],
+                           temporal_context=(d.date_issued or "")[:10] or None)
+                for d in docs
+            ]
             return ClinicalResponse(
                 original_query=self.context.query_context.original_query,
                 intent=intent,
-                explanation=f"Retrieved {len(self.context.retrieved_documents)} relevant clinical events.",
+                explanation=explanation,
+                claims=claims,
                 temporal_summary=self._extract_temporal_sequence(),
                 source_document_ids=[d.node_id for d in self.context.retrieved_documents],
                 sources=sources,

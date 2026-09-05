@@ -2,6 +2,7 @@ from typing import Dict, Any, List, Optional
 import asyncio
 import logging
 import json
+import re
 import os
 import time
 import httpx
@@ -9,7 +10,7 @@ from openai import OpenAI
 from langchain_core.messages import HumanMessage, AIMessage
 
 from src.agent.graph.state import ClinicalAgentState
-from src.retrieval.query_understanding import IntentClassifier, QueryContext, QueryIntent
+from src.retrieval.query_understanding import IntentClassifier, QueryContext, QueryIntent, decide_evidence_route
 from src.retrieval.context_retrieval import RetrievalContext
 from src.retrieval.service import HybridRetriever
 from src.retrieval.config import retriever_config
@@ -502,7 +503,7 @@ def audit_claims(state: ClinicalAgentState) -> Dict[str, Any]:
         return {
             "audit_passed": True,
             "audit_failures": [],
-            "validation_confidence": 1.0,
+            "validation_confidence": None,
             "claim_verifications": [],
         }
 
@@ -519,7 +520,7 @@ def audit_claims(state: ClinicalAgentState) -> Dict[str, Any]:
         return {
             "audit_passed": True,
             "audit_failures": [],
-            "validation_confidence": 1.0,
+            "validation_confidence": None,
             "claim_verifications": [],
         }
 
@@ -565,9 +566,16 @@ def audit_claims(state: ClinicalAgentState) -> Dict[str, Any]:
     else:
         logger.warning(f"Audit failed: {len(failures)} citation/support error(s) found")
 
-    total_claims = len(claims)
-    supported_claims = total_claims - len(set(f["claim_index"] for f in failures))
-    validation_confidence = compute_validation_confidence(total_claims, supported_claims)
+    # A validation score exists only when a real semantic check ran: the NLI
+    # verifier, comparing each claim with its cited evidence. Tier 1 only
+    # proves a cited id exists among the retrieved resources, which is true by
+    # construction for the reasoner's claims, so it is not a verification
+    # score. None means "not verified" and is shown as such (fix 0.3).
+    validation_confidence = None
+    checked = [v for v in claim_verifications if v.get("semantically_supported") is not None]
+    if checked:
+        supported = sum(1 for v in checked if v["semantically_supported"])
+        validation_confidence = compute_validation_confidence(len(checked), supported)
 
     return {
         "audit_passed": passed,
@@ -603,7 +611,15 @@ def classify_intent(state: ClinicalAgentState) -> Dict[str, Any]:
     if intent.value == "medication" and any(kw in prompt_lower for kw in ["risk", "adverse", "review", "potential", "concern"]):
         needs_drug_check = True
 
-    logger.info(f"Classified intent: {intent} with confidence {confidence}, threshold={retrieval_threshold}, needs_drug_check={needs_drug_check}")
+    # Two separate decisions (fix 1.2): does the question need the patient
+    # record, and does it need evidence from outside it. The intent label
+    # above only tunes retrieval; it no longer decides where to go.
+    evidence_route, evidence_cues = decide_evidence_route(prompt, intent)
+
+    logger.info(
+        f"Classified intent: {intent} (share={confidence:.2f}), threshold={retrieval_threshold}, "
+        f"needs_drug_check={needs_drug_check}, evidence_route={evidence_route} cues={evidence_cues}"
+    )
 
     return {
         "intent": intent.value,
@@ -612,6 +628,11 @@ def classify_intent(state: ClinicalAgentState) -> Dict[str, Any]:
         "rewritten_query": prompt,
         "retrieval_threshold": retrieval_threshold,
         "needs_drug_check": needs_drug_check,
+        "evidence_route": evidence_route,
+        "evidence_cues": evidence_cues,
+        "needs_patient_record": evidence_route in ("record", "both"),
+        "needs_external_evidence": evidence_route in ("external", "both"),
+        "is_mcp_query": evidence_route == "external",
     }
 
 def route_retrieval(state: ClinicalAgentState) -> Dict[str, Any]:
@@ -704,7 +725,12 @@ def retrieve_patient_context(state: ClinicalAgentState) -> Dict[str, Any]:
     patient_state_data = state["patient_state"]
     
 
-    patient_id = state.get("patient_id") or (patient_state_data.get("eoc_id", "") if patient_state_data else "") or ""
+    # Patient isolation (fix 0.4): there is no "" fallback. A request that
+    # reaches patient retrieval without a patient id fails loudly instead of
+    # searching every patient.
+    patient_id = state.get("patient_id") or (patient_state_data.get("eoc_id") if patient_state_data else None)
+    if not patient_id:
+        raise ValueError("patient_id is required for patient-record retrieval")
     
     # Get configurable threshold from state (set by classify_intent)
     threshold = state.get("retrieval_threshold", retriever_config.retrieval_gatekeeper_threshold)
@@ -918,71 +944,129 @@ def handle_insufficient_evidence(state: ClinicalAgentState) -> Dict[str, Any]:
     return {"abstain_reason": "no_matching_patient_data"}
 
 
-def run_deterministic_reasoning(state: ClinicalAgentState) -> Dict[str, Any]:
+_DISPLAY_RE = re.compile(r"\{[^}]*display\}:\s*[^,]*,[^,]*,(.+)$")
+_TEXT_RE = re.compile(r"^\s*text:\s*(.+)$")
+
+
+def _toon_label(toon: str, fallback: str) -> str:
+    """Short human label of a TOON-encoded FHIR resource: its first coding display, else a text field."""
+    for line in toon.splitlines():
+        m = _DISPLAY_RE.search(line)
+        if m:
+            return m.group(1).strip().strip('"')
+    for line in toon.splitlines():
+        m = _TEXT_RE.match(line)
+        if m:
+            return m.group(1).strip().strip('"')
+    return fallback
+
+
+def _groups_to_clinical_documents(encounter_groups, patient_id: str):
     """
-    Runs the ClinicalReasoner on the retrieved encounter groups.
+    One ClinicalDocument per retrieved resource, carrying the resource type,
+    the is_* flags and the date from the Qdrant payload (fix 1.1). The old
+    adapter hard-coded is_diagnosis=False, category="" and date_unix=0 and
+    never set is_medication or is_allergy, so the reasoner saw nothing.
+    The resource id is part of content_primary so the generator can cite it.
     """
     from src.retrieval.indexing import ClinicalDocument
-    
-    encounter_groups = state.get("encounter_groups", [])
+
+    docs = []
+    for eg in encounter_groups:
+        chunks = list(eg.chunks)
+        if not chunks:
+            continue
+        head = chunks[0]
+        rtype = next((c.resource_type for c in chunks if c.resource_type), "") or ""
+        content = "\n".join(c.anchor_content for c in chunks)
+        label = _toon_label(content, rtype or "resource")
+        try:
+            docs.append(ClinicalDocument(
+                doc_id=eg.encounter_id,
+                node_id=eg.encounter_id,
+                eoc_id=patient_id or "",
+                content=content,
+                content_primary=f"{label} [{eg.encounter_id}]",
+                content_details="",
+                date_issued=eg.date_issued or head.date_issued or "",
+                date_unix=head.date_unix or 0,
+                category=rtype,
+                event_tag=head.event_tag or rtype,
+                is_diagnosis=any(c.is_diagnosis for c in chunks),
+                is_medication=any(c.is_medication for c in chunks),
+                is_allergy=any(c.is_allergy for c in chunks),
+                is_symptom=any(c.is_symptom for c in chunks),
+                is_outcome=any(c.is_outcome for c in chunks),
+                normality="Normal",
+                priority="Medium",
+                father_id=eg.father_id or head.father_id,
+            ))
+        except Exception as e:
+            logger.warning(f"Skipping resource {eg.encounter_id} in reasoner input: {e}")
+    return docs
+
+
+def _degraded_reasoning(query: str, intent: str, why: str) -> Dict[str, Any]:
+    """Reasoner output that says "nothing to add": generation then uses the record context alone."""
+    from src.agent.clinical_reasoning import ClinicalResponse
+
+    return ClinicalResponse(
+        original_query=query,
+        intent=intent,
+        explanation="",
+        has_insufficient_data=True,
+        confidence="Low",
+    ).model_dump()
+
+
+def run_deterministic_reasoning(state: ClinicalAgentState) -> Dict[str, Any]:
+    """
+    Runs the ClinicalReasoner on the retrieved resources. On FHIR data it is
+    a deterministic, cited fact list (resource id, type, label, date) that the
+    generator is told to use. A reasoner failure must not fail the request: it
+    degrades to context-only generation (fix 0.7).
+    """
     intent = state["intent"]
     prompt = _user_query(state)
-    patient_state_data = state["patient_state"]
+    try:
+        encounter_groups = state.get("encounter_groups", [])
+        patient_state_data = state.get("patient_state")
 
-    patient_state_obj = patient_state_data
-    if isinstance(patient_state_data, dict):
-        try:
-            patient_state_obj = PatientState(**patient_state_data)
-        except Exception:
+        # PatientState needs an eoc_id; the API and the evaluation pass {}.
+        # Without a valid state the reasoner works from the retrieved resources alone.
+        patient_state_obj = None
+        if isinstance(patient_state_data, PatientState):
             patient_state_obj = patient_state_data
-    
-    # Flatten encounter groups into ClinicalDocuments for the reasoner
-    retrieved_docs = []
-    for eg in encounter_groups:
-        for chunk in eg.chunks:
-            # Convert RetrievedContext-like chunk to ClinicalDocument
-            doc_data = {
-                "doc_id": chunk.anchor_id,
-                "node_id": chunk.anchor_id,
-                "eoc_id": state.get("patient_id", ""),
-                "content": chunk.anchor_content,
-                "content_primary": chunk.anchor_content,
-                "content_details": "",
-                "date_issued": chunk.date_issued or "",
-                "date_unix": 0,
-                "category": "",
-                "event_tag": "",
-                "is_diagnosis": False,
-                "normality": "Normal",
-                "priority": "Medium",
-                "father_id": chunk.father_id,
-            }
+        elif isinstance(patient_state_data, dict) and patient_state_data:
             try:
-                retrieved_docs.append(ClinicalDocument(**doc_data))
+                patient_state_obj = PatientState(**patient_state_data)
             except Exception:
-                pass
-    
-    query_context = QueryContext(
-        original_query=prompt,
-        intent=QueryIntent(intent),
-        rewritten_query=prompt,
-        confidence=state.get("intent_confidence", 0.0),
-        patient_state_summary="",
-        requires_diagnosis_filter=intent in ("diagnosis", "differential"),
-        requires_temporal_ordering=intent in ("change_tracking", "timeline", "trend_analysis"),
-        requires_graph_expansion=intent in ("differential", "rationale"),
-    )
-    
-    retrieval_context = RetrievalContext(
-        query_context=query_context,
-        retrieved_documents=retrieved_docs,
-        patient_state=patient_state_obj
-    )
-    
-    reasoner = ClinicalReasoner(retrieval_context)
-    response = reasoner.reason()
-    
-    return {"clinical_response": response.dict()}
+                patient_state_obj = None
+
+        retrieved_docs = _groups_to_clinical_documents(encounter_groups, state.get("patient_id") or "")
+
+        query_context = QueryContext(
+            original_query=prompt,
+            intent=QueryIntent(intent),
+            rewritten_query=prompt,
+            confidence=state.get("intent_confidence", 0.0),
+            patient_state_summary="",
+            requires_diagnosis_filter=intent in ("diagnosis", "differential"),
+            requires_temporal_ordering=intent in ("change_tracking", "timeline", "trend_analysis"),
+            requires_graph_expansion=intent in ("differential", "rationale"),
+        )
+
+        retrieval_context = RetrievalContext(
+            query_context=query_context,
+            retrieved_documents=retrieved_docs,
+            patient_state=patient_state_obj
+        )
+
+        response = ClinicalReasoner(retrieval_context).reason()
+        return {"clinical_response": response.model_dump()}
+    except Exception as e:
+        logger.error(f"Clinical reasoner failed, generating from the record context only: {e}")
+        return {"clinical_response": _degraded_reasoning(prompt, intent, str(e))}
 
 def _extract_drugs_from_state(state: Dict) -> List[str]:
     """
@@ -1433,6 +1517,9 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     
     final_output = ""
     citations_text = ""
+    # True when final_output is an error string rather than a generated answer;
+    # such outputs get no confidence block (fix 0.3).
+    generation_failed = False
     
     # =========================================================================
     # MODE 1: CHAT (MedGemma Only)
@@ -1488,6 +1575,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             final_output = response.choices[0].message.content
         except Exception as e:
             logger.error(f"Chat generation failed: {e}")
+            generation_failed = True
             final_output = f"I apologize, but I'm having trouble connecting to the chat model. Error: {str(e)}"
 
     # =========================================================================
@@ -1498,7 +1586,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     # =========================================================================
     elif (
         mode == "auto"
-        and state.get("needs_drug_check", False)
+        and (state.get("needs_drug_check", False) or state.get("needs_external_evidence", False))
         and state.get("clinical_response")
         and state.get("internet_evidence")
     ):
@@ -1555,7 +1643,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             "- Output ONLY the formatted drug review. No preamble, no thinking steps.\n"
             "- Include BOTH current medications AND any drug discontinued due to documented adverse effects.\n"
             "- For each drug: list risks, mechanism, and how this patient's specific comorbidities "
-            "(CKD, heart failure, electrolyte abnormalities found in the Patient Notes) amplify those risks.\n"
+            "documented in the Patient Notes amplify those risks. Answer the user's question first.\n"
             "- Cite literature evidence with [PMID ...] or [source] tags when available.\n"
             "- Be concise and clinical. Use bullet points."
         )
@@ -1593,6 +1681,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             )
         except Exception as e:
             logger.error(f"Hybrid drug-safety generation failed: {e}")
+            generation_failed = True
             final_output = f"Error generating drug safety review: {e}"
 
     # =========================================================================
@@ -1615,14 +1704,32 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             # Build encounter-aware context
             encounter_context = format_encounter_context(encounter_groups)
 
-            system_prompt = (
-                "You are an advanced Clinical AI Assistant. "
-                "Synthesize the provided Clinical Reasoning into a professional, concise response. "
-                "Do NOT add new facts. Stick strictly to the reasoning provided. "
-                "Maintain a neutral, objective tone."
+            # The reasoner's output is a cited fact index of the retrieved
+            # resources. It is given to the generator only when it found
+            # something; an empty or "no X found" result is dropped, so the
+            # model is never told to stick to a statement that the record is
+            # empty while the context holds the answer (fix 1.1).
+            reasoner_has_facts = bool(
+                explanation and clinical_resp.get('claims') and not clinical_resp.get('has_insufficient_data')
             )
-            
-            user_prompt = f"Query: {query}\n\nClinical Reasoning:\n{explanation}"
+            if reasoner_has_facts:
+                system_prompt = (
+                    "You are an advanced Clinical AI Assistant. "
+                    "Answer the question from the Clinical Facts and the Encounter Context, "
+                    "both taken from this patient's record. Use every relevant fact, "
+                    "refer to a record by the id in square brackets, and do not add "
+                    "facts that are not in them. Maintain a neutral, objective tone."
+                )
+                user_prompt = f"Query: {query}\n\nClinical Facts (index of retrieved records):\n{explanation}"
+            else:
+                system_prompt = (
+                    "You are an advanced Clinical AI Assistant. "
+                    "Answer the question using only the Encounter Context, which is "
+                    "taken from this patient's record. If it does not contain the "
+                    "answer, say so plainly. Do not add facts that are not in it. "
+                    "Maintain a neutral, objective tone."
+                )
+                user_prompt = f"Query: {query}"
             if encounter_context:
                 user_prompt += f"\n\nEncounter Context:\n{encounter_context}"
             if audit_feedback:
@@ -1655,7 +1762,8 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                 )
             except Exception as e:
                 logger.error(f"Local RAG Synthesis failed: {e}")
-                final_output = explanation
+                generation_failed = True
+                final_output = explanation or f"Error generating the answer: {e}"
         else:
              final_output = "I checked the patient record but found no relevant information regarding your query."
 
@@ -1740,8 +1848,10 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                 )
                 
             except Exception as e:
+                generation_failed = True
                 final_output = f"Error interpreting external evidence: {e}"
         else:
+            generation_failed = True
             final_output = "I attempted to search external sources but the service returned no data."
 
     # =========================================================================
@@ -1756,6 +1866,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     # Fallback / Error
     # =========================================================================
     else:
+        generation_failed = True
         final_output = "System Error: Invalid mode or missing data context."
         
     # Ensure generation_confidence is defined (safe default for chat mode)
@@ -1772,6 +1883,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
         "messages": turn_messages,
         "audit_retry_count": audit_retry_count if 'audit_retry_count' in dir() else state.get("audit_retry_count", 0),
         "generation_confidence": generation_confidence,
+        "generation_failed": generation_failed,
     }
 
 
@@ -1920,10 +2032,14 @@ def _extract_patient_data_for_viz(
     """
     from qdrant_client.models import Filter, FieldCondition, MatchValue
 
+    # Patient isolation (fix 0.4): the patient filter is required, never optional.
+    if not patient_id:
+        raise ValueError("patient_id is required to extract chart data")
+
     observations: List[Dict[str, Any]] = []
     encounters: List[Dict[str, Any]] = []
 
-    # --- Path A: Qdrant scroll (preferred; does not require patient_id) ---------
+    # --- Path A: Qdrant scroll (preferred; always filtered to one patient) ------
     try:
         from src.shared.db_clients import qdrant_client
         q_cli = qdrant_client.connect()
@@ -1935,9 +2051,10 @@ def _extract_patient_data_for_viz(
         # patient record: a single 200-point page of every type (the old
         # behaviour) usually held no labs for a patient with thousands of
         # ICU chart events.
-        must = [FieldCondition(key="resource_type", match=MatchAny(any=["Observation", "Encounter"]))]
-        if patient_id:
-            must.append(FieldCondition(key="patient_id", match=MatchValue(value=patient_id)))
+        must = [
+            FieldCondition(key="resource_type", match=MatchAny(any=["Observation", "Encounter"])),
+            FieldCondition(key="patient_id", match=MatchValue(value=patient_id)),
+        ]
         scroll_filter = Filter(must=must)
 
         all_points: List[Any] = []

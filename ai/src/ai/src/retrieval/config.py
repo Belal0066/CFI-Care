@@ -44,8 +44,9 @@ class RetrieverConfig(BaseSettings):
     retry_top_k_multiplier: int = 2
     # Payload-flag filters per intent (src/retrieval/service.py). On FHIR
     # data these flags can exclude whole resource types; decided by the
-    # retrieval study (fix F7).
-    intent_filter_enabled: bool = True
+    # retrieval study (fix F7): off by default, as in eval/configs/full.yaml
+    # (the evaluated system); tests/test_config_defaults.py keeps them equal.
+    intent_filter_enabled: bool = False
 
     # ---- Temporal ----
     temporal_window_days: int = 7
@@ -64,7 +65,6 @@ class RetrieverConfig(BaseSettings):
     llm_seed: Optional[int] = None
 
     # ---- Confidence Thresholds (Multi-Layer) ----
-    routing_fallback_threshold: float = 0.70
     retrieval_gatekeeper_threshold: float = 0.15
     generation_entropy_warning_threshold: float = 0.30
 
@@ -78,10 +78,9 @@ class RetrieverConfig(BaseSettings):
     retrieval_retry_threshold_factor: float = 0.5
 
     # ---- Graded retrieval evaluator (Corrective RAG-style grading) ----
-    # Off by default, same rollout posture as the NLI verifier below: a real,
-    # working mechanism that isn't live until explicitly enabled and
-    # evaluated. When off, route_after_retrieval behaves exactly as the
-    # single-threshold retry above. When on, retrieval_avg_top3 is graded
+    # On by default, as in eval/configs/full.yaml (the evaluated system); it
+    # is what lets the relevance gate route to abstention. When off,
+    # route_after_retrieval behaves exactly as the single-threshold retry above. When on, retrieval_avg_top3 is graded
     # into three bands instead of a binary check:
     #   >= retrieval_gatekeeper_threshold        -> sufficient
     #   >= retrieval_insufficient_threshold       -> ambiguous (model-
@@ -95,7 +94,7 @@ class RetrieverConfig(BaseSettings):
     # retrieval_insufficient_threshold defaults to the same number the
     # existing retry already relaxes to (gatekeeper * retry_threshold_factor)
     # so grading and the pre-existing retry math stay consistent.
-    graded_retrieval_evaluator_enabled: bool = False
+    graded_retrieval_evaluator_enabled: bool = True
     retrieval_insufficient_threshold: float = 0.075
 
     # ---- Bounded ReAct loop (MedMCP evidence-gathering only) ----

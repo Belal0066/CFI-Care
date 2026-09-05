@@ -91,12 +91,16 @@ def compute_overall_confidence(
     routing: float = 0.0,
     retrieval: float = 0.0,
     generation: float = 0.0,
-    validation: float = 0.0,
+    validation: Optional[float] = 0.0,
     weights: Optional[dict] = None,
 ) -> float:
     """
     Unified confidence index: C_total = w1*C_routing + w2*C_retrieval
                                             + w3*C_generation + w4*C_validation
+
+    When validation is None (no real verification ran) the index is computed
+    over the other three layers with their weights renormalised, instead of
+    counting a verification that did not happen.
     """
     w = weights or {
         "routing": retriever_config.confidence_weight_routing,
@@ -104,6 +108,13 @@ def compute_overall_confidence(
         "generation": retriever_config.confidence_weight_generation,
         "validation": retriever_config.confidence_weight_validation,
     }
+
+    if validation is None:
+        rest = w["routing"] + w["retrieval"] + w["generation"]
+        total = (
+            w["routing"] * routing + w["retrieval"] * retrieval + w["generation"] * generation
+        ) / rest if rest else 0.0
+        return round(total, 4)
 
     total = (
         w["routing"] * routing
@@ -128,17 +139,21 @@ def build_confidence_block(
     routing: float,
     retrieval: float,
     generation: float,
-    validation: float,
+    validation: Optional[float],
     overall: float,
 ) -> str:
     """Build the confidence block appended to the response text."""
+    if validation is None:
+        verification_line = "- Factual Verification: not verified (no claim-level check ran)"
+    else:
+        verification_line = f"- Factual Verification: {validation:.2f} ({confidence_label(validation)})"
     lines = [
         "\n\n---",
         "*Confidence Assessment:*",
         f"- Intent Routing: {routing:.2f} ({confidence_label(routing)})",
         f"- Evidence Quality: {retrieval:.2f} ({confidence_label(retrieval)})",
         f"- Response Consistency: {generation:.2f} ({confidence_label(generation)})",
-        f"- Factual Verification: {validation:.2f} ({confidence_label(validation)})",
+        verification_line,
         f"- **Overall: {overall:.2f} ({confidence_label(overall)})**",
     ]
     return "\n".join(lines)

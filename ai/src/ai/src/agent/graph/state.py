@@ -62,10 +62,22 @@ class ClinicalAgentState(TypedDict):
 
     # Generation & validation confidence
     generation_confidence: float
-    validation_confidence: float
+    # None means no claim-level verification ran (shown as "not verified").
+    validation_confidence: Optional[float]
     overall_confidence: float
 
     needs_drug_check: bool
+
+    # Router decisions (fix 1.2): does the question need the patient record,
+    # and does it need evidence from outside it. evidence_route is one of
+    # "record", "external", "both", "visualization".
+    evidence_route: str
+    evidence_cues: List[str]
+    needs_patient_record: bool
+    needs_external_evidence: bool
+
+    # True when the final message is an error string, not a generated answer.
+    generation_failed: bool
 
     mode: str
     needs_guidelines: bool
