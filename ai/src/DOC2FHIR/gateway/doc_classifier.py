@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 import httpx
@@ -104,13 +105,42 @@ def _heuristic_classification(clean_text: str) -> DocumentClassification:
     return DocumentClassification(doc_type=doc_type, confidence=0.25, rationale=rationale)
 
 
+CLASSIFIER_SAMPLE_HEAD = 2400
+CLASSIFIER_SAMPLE_TAIL = 800
+
+
 class DocumentTypeClassifier:
-    def __init__(self, base_url: str, model_name: str = "default", timeout_sec: int = 120):
+    def __init__(
+        self,
+        base_url: str,
+        model_name: str = "default",
+        timeout_sec: int = 120,
+        transport: httpx.BaseTransport | None = None,
+    ):
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout_sec = timeout_sec
+        self.transport = transport
+        self.deadline: float | None = None
+        # Set on every classify() so the pipeline can gate on them.
+        self.last_fallback = False
+        self.last_notes: list[str] = []
+
+    def _sample(self, clean_text: str) -> str:
+        """Head and tail of long text. Classifying a document needs its type markers,
+        not every line, but the sampling is reported rather than silent."""
+        limit = CLASSIFIER_SAMPLE_HEAD + CLASSIFIER_SAMPLE_TAIL
+        if len(clean_text) <= limit:
+            return clean_text
+        self.last_notes.append(
+            f"classifier saw the first {CLASSIFIER_SAMPLE_HEAD} and last {CLASSIFIER_SAMPLE_TAIL} "
+            f"of {len(clean_text)} characters"
+        )
+        return clean_text[:CLASSIFIER_SAMPLE_HEAD] + "\n[...]\n" + clean_text[-CLASSIFIER_SAMPLE_TAIL:]
 
     def classify(self, clean_text: str) -> DocumentClassification:
+        self.last_fallback = False
+        self.last_notes = []
         url = f"{self.base_url}/v1/chat/completions"
         system = (
             "You are a document classification assistant. "
@@ -122,14 +152,20 @@ class DocumentTypeClassifier:
             "model": self.model_name,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": clean_text[:4000]},
+                {"role": "user", "content": self._sample(clean_text)},
             ],
             "temperature": 0.0,
             "max_tokens": 300,
         }
 
         try:
-            with httpx.Client(timeout=self.timeout_sec) as client:
+            timeout = float(self.timeout_sec)
+            if self.deadline is not None:
+                remaining = self.deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("classification exceeded its stage deadline")
+                timeout = min(timeout, remaining)
+            with httpx.Client(timeout=timeout, transport=self.transport) as client:
                 response = client.post(url, json=payload)
                 response.raise_for_status()
 
@@ -145,5 +181,8 @@ class DocumentTypeClassifier:
             confidence = float(data.get("confidence", 0.0))
             rationale = data.get("rationale")
             return DocumentClassification(doc_type=doc_type, confidence=confidence, rationale=rationale)
+        except TimeoutError:
+            raise
         except Exception:
+            self.last_fallback = True
             return _heuristic_classification(clean_text)

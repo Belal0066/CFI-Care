@@ -39,20 +39,27 @@ class MapperOutput:
         raw_response: str,
         processing_time_sec: float,
         model_name: str | None = None,
+        review_reasons: list[str] | None = None,
     ):
         self.fhir_bundle = fhir_bundle
+        # Reasons the bundle must be reviewed by a person (for example truncated input).
+        self.review_reasons = list(review_reasons or [])
         self.raw_response = raw_response
         self.processing_time_sec = processing_time_sec
         self.model_name = model_name or "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
-        return {
+        out = {
             "fhir_bundle": self.fhir_bundle,
             "raw_response": self.raw_response,
             "processing_time_sec": self.processing_time_sec,
             "model_name": self.model_name,
         }
+        if self.review_reasons:
+            out["needs_review"] = True
+            out["review_reasons"] = list(self.review_reasons)
+        return out
 
 
 class MapperAdapter:
@@ -64,6 +71,9 @@ class MapperAdapter:
         model_name: str = "default",
         timeout_sec: int = 600,
         max_retries: int = 2,
+        overall_timeout_sec: float | None = None,
+        transport: httpx.BaseTransport | None = None,
+        context_tokens: int = 2048,
     ):
         """Initialize Mapper adapter.
 
@@ -72,11 +82,44 @@ class MapperAdapter:
             model_name: Model identifier for logging
             timeout_sec: Request timeout in seconds
             max_retries: Maximum retries for transient failures
+            overall_timeout_sec: Budget for the whole call including retries (the
+                mapper stage timeout); the worker thread cannot be cancelled by asyncio.
+            transport: Optional httpx transport (tests)
+            context_tokens: Context available to one request (llama.cpp --ctx-size
+                divided by --parallel). Prompt plus completion must fit in it.
         """
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout_sec = timeout_sec
         self.max_retries = max_retries
+        self.overall_timeout_sec = overall_timeout_sec
+        self.transport = transport
+        self.context_tokens = context_tokens
+        self._deadline: float | None = None
+
+    def _remaining(self) -> float | None:
+        return None if self._deadline is None else self._deadline - time.monotonic()
+
+    def _sleep_before_retry(self, delay: float, error: Exception) -> None:
+        remaining = self._remaining()
+        if remaining is not None and remaining <= delay:
+            raise MapperError(
+                f"Mapper overall time budget of {self.overall_timeout_sec}s exhausted after: {error}",
+                retry_allowed=False,
+                original_error=error,
+            ) from error
+        time.sleep(delay)
+
+    # Rough token estimate, deliberately conservative (3 characters per token).
+    _CHARS_PER_TOKEN = 3
+    _SYSTEM_PROMPT_TOKENS = 800
+    _OUTPUT_RESERVE_TOKENS = 1000
+    _MIN_OUTPUT_TOKENS = 256
+
+    def _input_char_limit(self) -> int:
+        """Largest OCR text that leaves room for the system prompt and an answer."""
+        tokens = self.context_tokens - self._SYSTEM_PROMPT_TOKENS - self._OUTPUT_RESERVE_TOKENS
+        return max(1000, tokens * self._CHARS_PER_TOKEN)
 
     def map_to_fhir(self, ocr_text: str, metadata: dict[str, Any] | None = None) -> MapperOutput:
         """Map OCR output to FHIR bundle.
@@ -100,6 +143,9 @@ class MapperAdapter:
 
         attempt = 0
         last_error = None
+        self._deadline = (
+            time.monotonic() + self.overall_timeout_sec if self.overall_timeout_sec else None
+        )
 
         while attempt <= self.max_retries:
             try:
@@ -108,7 +154,7 @@ class MapperAdapter:
                 last_error = exc
                 if not exc.retry_allowed or attempt >= self.max_retries:
                     raise
-                time.sleep(1.0 * (2 ** attempt))
+                self._sleep_before_retry(1.0 * (2 ** attempt), exc)
                 attempt += 1
             except Exception as exc:
                 mapper_error = MapperError(
@@ -119,7 +165,7 @@ class MapperAdapter:
                 last_error = mapper_error
                 if not mapper_error.retry_allowed:
                     raise mapper_error
-                time.sleep(1.0 * (2 ** attempt))
+                self._sleep_before_retry(1.0 * (2 ** attempt), mapper_error)
                 attempt += 1
 
         if last_error:
@@ -142,6 +188,14 @@ class MapperAdapter:
         start_time = time.time()
         url = f"{self.base_url}/v1/chat/completions"
 
+        review_reasons: list[str] = []
+        limit = self._input_char_limit()
+        if len(ocr_text) > limit:
+            review_reasons.append(
+                f"input truncated: only the first {limit} of {len(ocr_text)} characters were mapped "
+                "(the structured pipeline chunks long documents)"
+            )
+
         # Build the prompt for FHIR mapping
         prompt = self._build_fhir_prompt(ocr_text, metadata)
 
@@ -159,10 +213,17 @@ class MapperAdapter:
                     },
                 ],
                 "temperature": 0.1,  # Low temperature for deterministic output
-                "max_tokens": 8000,
+                # Prompt plus completion must fit the per-request context; asking for
+                # 8000 tokens from a 2048 or 4096 slot made the server cut the answer.
+                "max_tokens": max(
+                    self._MIN_OUTPUT_TOKENS,
+                    min(8000, self.context_tokens - -(-(len(prompt) + 2500) // self._CHARS_PER_TOKEN) - 32),
+                ),
             }
 
-            with httpx.Client(timeout=self.timeout_sec) as client:
+            remaining = self._remaining()
+            timeout = self.timeout_sec if remaining is None else max(0.1, min(self.timeout_sec, remaining))
+            with httpx.Client(timeout=timeout, **({"transport": self.transport} if self.transport else {})) as client:
                 response = client.post(url, json=payload)
                 response.raise_for_status()
 
@@ -177,6 +238,12 @@ class MapperAdapter:
                 )
 
             # Gemma might put the answer in reasoning_content if it was cut off or confused.
+            if result["choices"][0].get("finish_reason") == "length":
+                raise MapperError(
+                    f"Mapper output was cut at max_tokens={payload['max_tokens']}; "
+                    "the document does not fit the model context. Use the structured pipeline, which chunks.",
+                    retry_allowed=False,
+                )
             msg = result["choices"][0].get("message", {})
             raw_content = msg.get("content", "")
             reasoning_content = msg.get("reasoning_content", "")
@@ -197,6 +264,7 @@ class MapperAdapter:
                 raw_response=raw_response,
                 processing_time_sec=processing_time,
                 model_name=result.get("model", self.model_name),
+                review_reasons=review_reasons,
             )
 
         except httpx.TimeoutException as exc:
@@ -245,7 +313,7 @@ class MapperAdapter:
             "",
             "Medical Document Text:",
             "---",
-            ocr_text[:5000],  # Limit context to prevent huge prompts
+            ocr_text[: self._input_char_limit()],  # the caller flags any truncation
             "---",
         ]
 
@@ -422,11 +490,15 @@ class MapperAdapter:
         - Ensure text.div narratives for DomainResource
         - effectiveDateTime without timezone
         - DocumentReference without content
-        - Orphan properties on resource root (reference, display, system, code, period)
+        - Orphan properties on resource root (reference, display, system, and code/period
+          only on resource types that do not define them)
         """
         def ensure_codeable_concept(resource: dict[str, Any], default_text: str) -> None:
             code = resource.get("code")
-            if not isinstance(code, dict):
+            if isinstance(code, str) and code.strip():
+                code = {"text": code.strip()}
+                resource["code"] = code
+            elif not isinstance(code, dict):
                 code = {"text": default_text}
                 resource["code"] = code
 
@@ -574,7 +646,28 @@ class MapperAdapter:
             elif "T" in value and "+" not in value and "Z" not in value:
                 resource[field] = value + "+00:00"
 
+        # Keys that are only valid when nested in a datatype. `code` and `period`
+        # are legitimate root elements on some resource types, so they are only
+        # treated as orphans on the types that do not define them (DF P0-1).
         orphan_keys = {"reference", "display", "system", "code", "period"}
+        types_with_root_code = {
+            "Observation", "Condition", "DiagnosticReport", "Procedure",
+            "AllergyIntolerance", "Medication", "ServiceRequest", "DeviceRequest",
+            "Task", "Flag", "Basic", "Substance", "Group", "List", "ChargeItem",
+            "Specimen", "DeviceMetric", "Goal", "NutritionOrder", "Contract",
+        }
+        types_with_root_period = {
+            "Encounter", "Coverage", "CarePlan", "CareTeam", "EpisodeOfCare",
+            "Flag", "PractitionerRole", "RelatedPerson", "Consent", "Contract",
+            "Endpoint",
+        }
+
+        def is_orphan(res_type: str, key: str) -> bool:
+            if key == "code":
+                return res_type not in types_with_root_code
+            if key == "period":
+                return res_type not in types_with_root_period
+            return True
         cleaned = []
 
         patient_ref: str | None = None
@@ -603,7 +696,7 @@ class MapperAdapter:
 
             # Remove orphan properties from resource root
             for key in orphan_keys:
-                if key in res:
+                if key in res and is_orphan(res_type, key):
                     del res[key]
 
             if res_type == "Patient":

@@ -53,7 +53,10 @@ UPLOAD_DIR = ROOT_DIR / "uploads" / "option3_ui"
 OUTPUT_DIR = ROOT_DIR / "outputs" / "option3_ui"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-DEFAULT_MAX_NEW_TOKENS = 128
+# Per-recognition-call cap on generated tokens. 128 can cut a long table block; whether it
+# does on real scans is unconfirmed (needs a GPU run, see README). Override with
+# OPTION3_MAX_NEW_TOKENS; the default is unchanged so nothing moves without a measurement.
+DEFAULT_MAX_NEW_TOKENS = int(os.getenv("OPTION3_MAX_NEW_TOKENS", "128"))
 DEFAULT_MAX_CONCURRENCY = 1
 DEFAULT_PDF_DPI = int(os.getenv("OPTION3_PDF_DPI", "110"))
 

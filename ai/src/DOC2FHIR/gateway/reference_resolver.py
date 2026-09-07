@@ -41,9 +41,8 @@ class ReferenceResolver:
                 if rtype == "AllergyIntolerance":
                     res["patient"] = {"reference": f"Patient/{self.external_patient_id}"}
                 elif rtype == "Composition":
-                    ref = {"reference": f"Patient/{self.external_patient_id}"}
-                    res["subject"] = [ref]
-                    res["author"] = [ref]
+                    # The author stays the generating pipeline; only the subject is the patient.
+                    res["subject"] = [{"reference": f"Patient/{self.external_patient_id}"}]
                 else:
                     res["subject"] = {"reference": f"Patient/{self.external_patient_id}"}
             else:

@@ -36,7 +36,13 @@ class GatewaySettings:
     downstream_type: str = "nodejs"
     hapi_fhir_base_url: str = "http://127.0.0.1:8080/fhir"
     fhir_version: str = "5.0"
-    structured_pipeline_enabled: bool = False
+    # The structured path (extract to an intermediate schema, map deterministically,
+    # validate, gate) is the default. Set DOC2FHIR_STRUCTURED_PIPELINE_ENABLED=false
+    # to use the legacy path in which the LLM writes the whole bundle.
+    structured_pipeline_enabled: bool = True
+    # Context available to ONE LLM request: llama.cpp --ctx-size divided by --parallel
+    # (the committed example config is 4096 / 2). Prompt plus completion must fit in it.
+    llm_context_tokens: int = 2048
     structured_output_mode: str = "auto"
     structured_model_name: str = "default"
     classifier_model_name: str = "default"
@@ -84,7 +90,8 @@ class GatewaySettings:
             downstream_type=os.getenv("DOC2FHIR_DOWNSTREAM_TYPE", cls.downstream_type),
             hapi_fhir_base_url=os.getenv("DOC2FHIR_HAPI_FHIR_BASE_URL", cls.hapi_fhir_base_url),
             fhir_version=os.getenv("DOC2FHIR_FHIR_VERSION", cls.fhir_version),
-            structured_pipeline_enabled=os.getenv("DOC2FHIR_STRUCTURED_PIPELINE_ENABLED", "false").lower() == "true",
+            structured_pipeline_enabled=os.getenv("DOC2FHIR_STRUCTURED_PIPELINE_ENABLED", "true").lower() == "true",
+            llm_context_tokens=int(os.getenv("DOC2FHIR_LLM_CONTEXT_TOKENS", str(cls.llm_context_tokens))),
             structured_output_mode=os.getenv("DOC2FHIR_STRUCTURED_OUTPUT_MODE", cls.structured_output_mode),
             structured_model_name=os.getenv("DOC2FHIR_STRUCTURED_MODEL_NAME", cls.structured_model_name),
             classifier_model_name=os.getenv("DOC2FHIR_CLASSIFIER_MODEL_NAME", cls.classifier_model_name),
@@ -134,6 +141,7 @@ class GatewaySettings:
             "hapi_fhir_base_url": self.hapi_fhir_base_url,
             "fhir_version": self.fhir_version,
             "structured_pipeline_enabled": self.structured_pipeline_enabled,
+            "llm_context_tokens": self.llm_context_tokens,
             "structured_output_mode": self.structured_output_mode,
             "structured_model_name": self.structured_model_name,
             "classifier_model_name": self.classifier_model_name,

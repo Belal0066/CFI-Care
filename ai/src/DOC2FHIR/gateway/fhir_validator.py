@@ -22,22 +22,52 @@ class FhirValidator:
         self.enable_jar = enable_jar
 
     def validate_bundle(self, bundle: dict[str, Any]) -> ValidationResult:
+        """Validate against the bundled FHIR R5 JSON schema.
+
+        Fails closed: if `jsonschema` or the schema file is unavailable the result is
+        NOT ok, so an unvalidated bundle is never reported as valid. Each entry is
+        checked against its own resource definition so messages name the field.
+        """
         errors: list[str] = []
         warnings: list[str] = []
 
         try:
             import jsonschema
-
-            schema = json.loads(self.schema_path.read_text())
-            jsonschema.validate(instance=bundle, schema=schema)
         except ImportError:
-            warnings.append("jsonschema not installed; schema validation skipped")
-        except Exception as exc:
-            errors.append(f"Schema validation failed: {exc}")
+            errors.append("jsonschema is not installed: FHIR validation could not run, bundle is unvalidated")
+            return ValidationResult(ok=False, errors=errors, warnings=warnings)
 
-        if self.enable_jar and self.validator_jar and self.validator_jar.exists():
-            jar_errors = self._run_hl7_validator(bundle)
-            errors.extend(jar_errors)
+        try:
+            if getattr(self, "_schema", None) is None:
+                self._schema = json.loads(self.schema_path.read_text())
+            schema = self._schema
+            definitions = schema["definitions"]
+            validator_cls = jsonschema.validators.validator_for(schema)
+            for idx, entry in enumerate(bundle.get("entry", []) or []):
+                resource = entry.get("resource") if isinstance(entry, dict) else None
+                if not isinstance(resource, dict):
+                    errors.append(f"entry[{idx}]: no resource")
+                    continue
+                rtype = resource.get("resourceType")
+                if rtype not in definitions:
+                    errors.append(f"entry[{idx}]: unknown resourceType {rtype!r}")
+                    continue
+                sub = validator_cls({"$ref": f"#/definitions/{rtype}", "definitions": definitions})
+                for err in sorted(sub.iter_errors(resource), key=lambda e: list(e.absolute_path)):
+                    path = ".".join(str(p) for p in err.absolute_path) or "(root)"
+                    errors.append(f"{rtype} {resource.get('id', idx)} {path}: {err.message[:200]}")
+            if not errors:
+                top = validator_cls(schema)
+                for err in list(top.iter_errors(bundle))[:3]:
+                    errors.append(f"Bundle {'.'.join(str(p) for p in err.absolute_path) or '(root)'}: {err.message[:200]}")
+        except Exception as exc:
+            errors.append(f"Schema validation failed: {str(exc)[:300]}")
+
+        if self.enable_jar:
+            if self.validator_jar and self.validator_jar.exists():
+                errors.extend(self._run_hl7_validator(bundle))
+            else:
+                errors.append("HL7 validator is enabled but the jar was not found: bundle is not fully validated")
 
         return ValidationResult(ok=not errors, errors=errors, warnings=warnings)
 

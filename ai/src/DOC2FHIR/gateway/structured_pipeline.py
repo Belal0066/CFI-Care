@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,8 @@ class StructuredPipelineOutput:
     warnings: list[str]
     validation_ok: bool
     validation_errors: list[str]
+    # Every reason the job must go to human review. Non-empty means NEEDS_REVIEW.
+    review_reasons: list[str] = field(default_factory=list)
 
 
 class StructuredPipelineError(RuntimeError):
@@ -79,30 +82,47 @@ def _ground_extraction_evidence(
     extraction: IntermediateDocument,
     layout_blocks: list[dict[str, Any]],
     clean_text: str,
-) -> None:
+) -> tuple[list[str], list[str]]:
     """
     Overwrites each entity's evidence.start/end/page/bbox with values
-    deterministically grounded against the real OCR layout blocks, in
-    place of whatever the LLM extractor reported for those fields (it can
-    report which text supports a claim; it cannot know real offsets or
-    page coordinates). evidence.text,  the LLM's own account of which
-    span it used,  is left untouched; only the geometry is replaced.
+    deterministically grounded in the OCR text and layout blocks, in place of
+    whatever the LLM reported (it cannot know real offsets). evidence.text,
+    the LLM's own quote, is left untouched.
+
+    Returns (ungrounded, ambiguous): labels of entities whose evidence is missing
+    or cannot be found in the OCR text (these must be reviewed), and entities
+    whose evidence text occurs several times and was placed by document order.
+    Entities of one type are listed in document order, so each starts searching
+    after the previous one and never reuses an occurrence another entity claimed.
     """
-    if not layout_blocks:
-        return
-    for item in _iter_entities_with_evidence(extraction):
-        evidence = getattr(item, "evidence", None)
-        if evidence is None or not evidence.text:
-            continue
-        grounded = ground_evidence_span(evidence.text, layout_blocks, clean_text)
-        if grounded is None:
-            continue
-        evidence.start = grounded["start"]
-        evidence.end = grounded["end"]
-        if grounded["page"] is not None:
-            evidence.page = grounded["page"]
-        if grounded["bbox"] is not None:
-            evidence.bbox = grounded["bbox"]
+    ungrounded: list[str] = []
+    ambiguous: list[str] = []
+    for field_name in ("conditions", "medications", "observations", "allergies", "procedures"):
+        claimed: set[int] = set()
+        cursor = 0
+        for item in getattr(extraction, field_name, None) or []:
+            label = f"{field_name[:-1]} {getattr(item, 'name', None) or getattr(item, 'text', None)!r}"
+            evidence = getattr(item, "evidence", None)
+            if evidence is None or not (evidence.text or "").strip():
+                ungrounded.append(f"{label}: no evidence quoted")
+                continue
+            grounded = ground_evidence_span(
+                evidence.text, layout_blocks, clean_text,
+                start_hint=evidence.start, min_start=cursor, claimed=claimed,
+            )
+            if grounded is None:
+                ungrounded.append(f"{label}: evidence {evidence.text[:40]!r} not found in the OCR text")
+                continue
+            evidence.start = grounded["start"]
+            evidence.end = grounded["end"]
+            cursor = grounded["start"]
+            if grounded["page"] is not None:
+                evidence.page = grounded["page"]
+            if grounded["bbox"] is not None:
+                evidence.bbox = grounded["bbox"]
+            if grounded["ambiguous"]:
+                ambiguous.append(f"{label}: evidence text occurs {grounded['occurrences']} times")
+    return ungrounded, ambiguous
 
 
 def _extract_ids(resources: list[dict[str, Any]]) -> tuple[str | None, str | None]:
@@ -163,7 +183,9 @@ class StructuredPipeline:
         validator: FhirValidator,
         terminology: TerminologyClient,
         safety_logger: SafetyLogger,
+        stage_timeout_sec: float | None = None,
     ):
+        self.stage_timeout_sec = stage_timeout_sec
         self.classifier = classifier
         self.extractor = extractor
         self.validator = validator
@@ -180,11 +202,23 @@ class StructuredPipeline:
         model_version: str,
         patient_id: str | None = None,
     ) -> StructuredPipelineOutput:
+        deadline = time.monotonic() + self.stage_timeout_sec if self.stage_timeout_sec else None
+        for stage in (self.classifier, self.extractor):
+            if hasattr(stage, "deadline"):
+                stage.deadline = deadline
+        review_reasons: list[str] = []
         normalized = normalize_ocr_output(ocr_text, layouts)
+        if not normalized.clean_text.strip():
+            review_reasons.append("OCR produced no text")
         try:
             classification = self.classifier.classify(normalized.clean_text)
         except Exception as exc:
             raise StructuredPipelineError(f"classification failed: {type(exc).__name__}: {exc}") from exc
+
+        if getattr(self.classifier, "last_fallback", False):
+            review_reasons.append("document classification failed, keyword fallback used")
+        elif classification.confidence < 0.5:
+            review_reasons.append(f"low classification confidence ({classification.confidence:.2f})")
 
         try:
             extraction = self.extractor.extract(normalized.clean_text, classification.doc_type)
@@ -198,9 +232,20 @@ class StructuredPipeline:
         except Exception as exc:
             logger.warning("pipeline: summarize raised unexpectedly: %s: %s", type(exc).__name__, exc)
 
-        _ground_extraction_evidence(extraction, normalized.layout_blocks, normalized.clean_text)
+        review_reasons.extend(getattr(self.extractor, "last_review_reasons", []) or [])
+        notes = list(getattr(self.classifier, "last_notes", []) or []) + list(getattr(self.extractor, "last_notes", []) or [])
+
+        ungrounded, ambiguous = _ground_extraction_evidence(extraction, normalized.layout_blocks, normalized.clean_text)
+        if ungrounded:
+            review_reasons.append(
+                f"{len(ungrounded)} extracted item(s) are not grounded in the OCR text: " + "; ".join(ungrounded[:3])
+            )
+        notes.extend(ambiguous)
 
         review_required, warnings = _confidence_policy(extraction)
+        if review_required:
+            review_reasons.append("low-confidence extraction")
+        warnings = warnings + notes
         for warn in warnings:
             self.safety_logger.log_confidence("warning", warn, 0.0)
 
@@ -215,6 +260,10 @@ class StructuredPipeline:
         )
 
         resources = map_to_fhir(extraction, ctx)
+        review_reasons.extend(dict.fromkeys(ctx.review_flags))
+        warnings = warnings + list(dict.fromkeys(ctx.warnings))
+        if not any(r.get("resourceType") not in {"Patient", "Composition"} for r in resources):
+            review_reasons.append("empty extraction: no clinical entity was extracted from the document")
         if patient_id:
             resolver = ReferenceResolver(patient_id, None, external_patient_id=patient_id)
         else:
@@ -247,6 +296,9 @@ class StructuredPipeline:
         if not validation.ok:
             self.safety_logger.log_validation_errors(validation.errors)
             logger.warning("FHIR validation failed: %s", "; ".join(validation.errors[:3]))
+            review_reasons.append(f"FHIR validation failed ({len(validation.errors)} error(s)): " + "; ".join(validation.errors[:2]))
+        warnings = warnings + list(validation.warnings)
+        review_reasons = list(dict.fromkeys(review_reasons))
 
         return StructuredPipelineOutput(
             bundle=bundle,
@@ -257,8 +309,9 @@ class StructuredPipeline:
             },
             classification=classification.model_dump(),
             extraction=extraction.model_dump(),
-            review_required=review_required,
+            review_required=bool(review_reasons),
             warnings=warnings,
             validation_ok=validation.ok,
             validation_errors=validation.errors,
+            review_reasons=review_reasons,
         )

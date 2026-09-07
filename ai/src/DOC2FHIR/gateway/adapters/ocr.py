@@ -76,6 +76,8 @@ class OCRAdapter:
         timeout_sec: int = 300,
         max_retries: int = 3,
         retry_delay_sec: float = 2.0,
+        overall_timeout_sec: float | None = None,
+        transport: httpx.BaseTransport | None = None,
     ):
         """Initialize OCR adapter.
 
@@ -84,11 +86,32 @@ class OCRAdapter:
             timeout_sec: Request timeout in seconds
             max_retries: Maximum number of retries for transient failures
             retry_delay_sec: Initial delay between retries (exponential backoff)
+            overall_timeout_sec: Budget for the whole call including retries (the
+                orchestrator passes the OCR stage timeout). The adapter runs in a worker
+                thread that asyncio.wait_for cannot cancel, so it must stop on its own.
+            transport: Optional httpx transport (tests)
         """
         self.base_url = base_url.rstrip("/")
         self.timeout_sec = timeout_sec
         self.max_retries = max_retries
         self.retry_delay_sec = retry_delay_sec
+        self.overall_timeout_sec = overall_timeout_sec
+        self.transport = transport
+        self._deadline: float | None = None
+
+    def _remaining(self) -> float | None:
+        return None if self._deadline is None else self._deadline - time.monotonic()
+
+    def _sleep_before_retry(self, delay: float, error: "OCRError") -> None:
+        remaining = self._remaining()
+        if remaining is not None and remaining <= delay:
+            raise OCRError(
+                OCRErrorType.TIMEOUT,
+                f"OCR overall time budget of {self.overall_timeout_sec}s exhausted after: {error.message}",
+                retry_allowed=False,
+                original_error=error.original_error,
+            ) from error
+        time.sleep(delay)
 
     def _classify_error(self, error: Exception, attempt: int) -> OCRErrorType:
         """Classify error to determine if retry is allowed."""
@@ -124,6 +147,9 @@ class OCRAdapter:
 
         attempt = 0
         last_error = None
+        self._deadline = (
+            time.monotonic() + self.overall_timeout_sec if self.overall_timeout_sec else None
+        )
 
         while attempt <= self.max_retries:
             try:
@@ -133,7 +159,7 @@ class OCRAdapter:
                 if not exc.retry_allowed or attempt >= self.max_retries:
                     raise
                 delay = self.retry_delay_sec * (2 ** attempt)
-                time.sleep(delay)
+                self._sleep_before_retry(delay, exc)
                 attempt += 1
             except Exception as exc:
                 error_type = self._classify_error(exc, attempt)
@@ -152,7 +178,7 @@ class OCRAdapter:
                 if not retry_allowed or attempt >= self.max_retries:
                     raise ocr_error
                 delay = self.retry_delay_sec * (2 ** attempt)
-                time.sleep(delay)
+                self._sleep_before_retry(delay, ocr_error)
                 attempt += 1
 
         # Should not reach here; ensure we raise the last error
@@ -178,7 +204,9 @@ class OCRAdapter:
         try:
             with open(file_path, "rb") as f:
                 files = {"file": (file_path.name, f, "application/octet-stream")}
-                with httpx.Client(timeout=self.timeout_sec) as client:
+                remaining = self._remaining()
+                timeout = self.timeout_sec if remaining is None else max(0.1, min(self.timeout_sec, remaining))
+                with httpx.Client(timeout=timeout, **({"transport": self.transport} if self.transport else {})) as client:
                     response = client.post(url, files=files)
                     response.raise_for_status()
 

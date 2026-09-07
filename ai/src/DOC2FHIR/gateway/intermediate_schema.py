@@ -57,6 +57,14 @@ class ConditionItem(BaseModel):
     text: Optional[str] = None
     onset: Optional[str] = None
     status: Optional[str] = None
+    assertion: Optional[str] = Field(
+        default=None,
+        description=(
+            "Whether the document asserts this finding for THIS patient: 'present', 'absent' "
+            "(negated, e.g. 'no evidence of', 'denies'), 'possible', 'family' (a relative's condition) "
+            "or 'historical'. Use null only if the text does not say."
+        ),
+    )
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     evidence: Optional[EvidenceSpan] = None
 
@@ -64,9 +72,13 @@ class MedicationItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Optional[str] = None
-    dose: Optional[str] = None
+    dose: Optional[str] = Field(default=None, description="Dose as printed, e.g. '500 mg'")
     route: Optional[str] = None
     frequency: Optional[str] = None
+    status: Optional[str] = Field(
+        default=None,
+        description="'active', 'stopped' (discontinued), 'completed', 'on-hold' or 'cancelled', only if the document says so; else null.",
+    )
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     evidence: Optional[EvidenceSpan] = None
 

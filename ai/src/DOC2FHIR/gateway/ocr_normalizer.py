@@ -72,25 +72,32 @@ def _normalize_bbox(bbox: Any) -> dict[str, float] | None:
     return None
 
 
+def _find_all(hay: str, needle: str, start: int = 0) -> list[tuple[int, int]]:
+    """Every (start, end) of `needle` in `hay`, tolerant of whitespace differences.
+
+    Offsets are always positions in `hay` itself (an earlier version searched a
+    whitespace-condensed copy and returned offsets into that copy).
+    """
+    tokens = needle.split()
+    if not tokens:
+        return []
+    pattern = re.compile(r"\s+".join(re.escape(t) for t in tokens))
+    return [(m.start(), m.end()) for m in pattern.finditer(hay, start)]
+
+
 def _find_next_substring(hay: str, needle: str, start: int = 0) -> int:
-    # naive, robust substring finder that tolerates minor whitespace differences
-    if not needle:
-        return -1
-    idx = hay.find(needle, start)
-    if idx != -1:
-        return idx
-    # try condensed whitespace match
-    condensed_hay = re.sub(r"\s+", " ", hay)
-    condensed_needle = re.sub(r"\s+", " ", needle)
-    return condensed_hay.find(condensed_needle)
+    found = _find_all(hay, needle, start)
+    return found[0][0] if found else -1
 
 
 def _enrich_layout_blocks(blocks: list[dict[str, Any]], clean_text: str) -> list[dict[str, Any]]:
     enriched: list[dict[str, Any]] = []
     cursor = 0
     for blk in blocks:
-        text = (blk.get("text") or blk.get("content") or "")
-        text = str(text).strip()
+        original = str(blk.get("text") or blk.get("content") or "").strip()
+        # The LLM and the evidence spans see clean_text, so blocks are matched in
+        # their normalised form too (otherwise a block containing "MG" never matches).
+        text = normalize_ocr_text(original)
         page = int(blk.get("page", blk.get("page_num", 1) or 1))
         bbox = _normalize_bbox(blk.get("bbox") or blk.get("box") or blk.get("bounds"))
 
@@ -99,9 +106,13 @@ def _enrich_layout_blocks(blocks: list[dict[str, Any]], clean_text: str) -> list
             # fallback: try searching from beginning
             start = _find_next_substring(clean_text, text, 0)
         end = start + len(text) if start >= 0 else -1
+        if start >= 0:
+            found = _find_all(clean_text, text, start)
+            if found and found[0][0] == start:
+                end = found[0][1]
 
         enriched.append({
-            "text": text,
+            "text": original,
             "page": page,
             "bbox": bbox,
             "start": start,
@@ -118,31 +129,44 @@ def ground_evidence_span(
     evidence_text: str,
     layout_blocks: list[dict[str, Any]],
     clean_text: str,
+    start_hint: int | None = None,
+    min_start: int = 0,
+    claimed: set[int] | None = None,
 ) -> dict[str, Any] | None:
     """
-    Deterministically locates an extracted evidence text within the real,
-    OCR-derived layout blocks (already positioned against clean_text by
-    _enrich_layout_blocks above), and returns the grounded
-    {start, end, page, bbox},  or None if the text can't be matched to
-    anything.
+    Deterministically locates an extracted evidence text in the OCR text and
+    returns the grounded {start, end, page, bbox, ambiguous}, or None when the
+    text cannot be found at all (the caller must flag that).
 
-    Why this exists, not just an LLM-reported offset: the structured
-    extractor's LLM is asked to report which text span supports each
-    claim, which it can do reasonably well, but it has no way to know real
-    character offsets or page coordinates,  those require actually
-    searching the OCR output, which only this deterministic step can do.
-    This is intentionally the same substring-matching approach
-    _enrich_layout_blocks already uses, applied to one entity's text
-    instead of one block's text, so both stay consistent with each other.
+    A string that occurs several times is NOT resolved to its first occurrence.
+    Choice order: the occurrence the LLM pointed at (`start_hint`), else the first
+    occurrence not already `claimed` by an earlier entity at or after `min_start`
+    (entities are listed in document order), else the first unclaimed one. When
+    more than one occurrence existed and no hint settled it, `ambiguous` is True
+    so the caller can warn.
     """
     text = (evidence_text or "").strip()
     if not text:
         return None
 
-    start = _find_next_substring(clean_text, text)
-    if start == -1:
+    occurrences = _find_all(clean_text, text)
+    if not occurrences:
         return None
-    end = start + len(text)
+    claimed = claimed if claimed is not None else set()
+
+    chosen = None
+    settled_by_hint = False
+    if start_hint is not None:
+        for occ in occurrences:
+            if occ[0] == start_hint and occ[0] not in claimed:
+                chosen, settled_by_hint = occ, True
+                break
+    if chosen is None:
+        free = [o for o in occurrences if o[0] not in claimed]
+        after = [o for o in free if o[0] >= min_start]
+        chosen = (after or free or occurrences)[0]
+    claimed.add(chosen[0])
+    start, end = chosen
 
     # The block whose own span contains where this evidence text starts.
     match = next(
@@ -160,4 +184,6 @@ def ground_evidence_span(
         "end": end,
         "page": match["page"] if match else None,
         "bbox": bbox_list,
+        "ambiguous": len(occurrences) > 1 and not settled_by_hint,
+        "occurrences": len(occurrences),
     }

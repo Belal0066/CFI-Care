@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any
 
 import httpx
@@ -63,47 +64,187 @@ def _build_extraction_prompt(doc_type: DocumentType) -> str:
     return (
         "Extract into the intermediate schema only. Do not produce FHIR. "
         "Use null for missing data. Always include evidence span offsets when text is present. "
+        "Copy values exactly as printed; never convert or guess a date, number or unit. "
         "For each observation row: "
         "  - `value` = the numeric result ONLY as a string, e.g. '1.1'. Never include units or flags in `value`. "
         "  - `unit` = the unit string only, e.g. 'mg/dL'. "
         "  - `interpretation` = the abnormality flag only: 'H', 'L', or 'N'. "
         "  - `reference_range_low` and `reference_range_high` = lower and upper bounds as numeric strings. "
-        "  - `confidence` = your confidence in the extraction, 0.0–1.0. "
-        "Example: result '1.1 mg/dL (H)' → value='1.1', unit='mg/dL', interpretation='H'. "
+        "  - `confidence` = your confidence in the extraction, 0.0-1.0. "
+        "Example: result '1.1 mg/dL (H)' -> value='1.1', unit='mg/dL', interpretation='H'. "
+        "For each condition set `assertion`: 'absent' for negated findings ('no evidence of', 'denies'), "
+        "'family' for a relative's condition, 'possible' for suspected ones, else 'present'. "
+        "For each medication set `status` only if the document states it (active, stopped, completed). "
+        "For each allergy fill `reaction` and `severity` if printed. "
         f"Profile: {profile}."
     )
 
 
+# Rough, deliberately conservative estimate: clinical text with numbers and units
+# tokenises worse than prose, so 3 characters per token rather than 4.
+CHARS_PER_TOKEN = 3
+PROMPT_OVERHEAD_TOKENS = 450  # system message + instructions + chat template
+OUTPUT_RESERVE_TOKENS = 1000
+MIN_OUTPUT_TOKENS = 256
+
+
+def estimate_tokens(text: str) -> int:
+    return -(-len(text) // CHARS_PER_TOKEN)
+
+
+def _chunk_text(text: str, max_chars: int) -> list[str]:
+    """Split on line boundaries into pieces of at most `max_chars` (hard split for longer lines)."""
+    chunks: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.splitlines(keepends=True):
+        while len(line) > max_chars:
+            if current:
+                chunks.append("".join(current))
+                current, size = [], 0
+            chunks.append(line[:max_chars])
+            line = line[max_chars:]
+        if size + len(line) > max_chars and current:
+            chunks.append("".join(current))
+            current, size = [], 0
+        current.append(line)
+        size += len(line)
+    if current:
+        chunks.append("".join(current))
+    return [c for c in chunks if c.strip()]
+
+
+class _OutputTruncated(ValueError):
+    """The model hit max_tokens (finish_reason == "length")."""
+
+
+def merge_extractions(parts: list[IntermediateExtraction], doc_type: DocumentType) -> IntermediateExtraction:
+    merged = IntermediateExtraction(document_type=doc_type)
+    for part in parts:
+        for name in ("name", "dob", "gender", "patient_id"):
+            if not getattr(merged.patient, name) and getattr(part.patient, name):
+                setattr(merged.patient, name, getattr(part.patient, name))
+        for name in ("date", "facility"):
+            if not getattr(merged.encounter, name) and getattr(part.encounter, name):
+                setattr(merged.encounter, name, getattr(part.encounter, name))
+        merged.conditions.extend(part.conditions)
+        merged.medications.extend(part.medications)
+        merged.observations.extend(part.observations)
+        merged.allergies.extend(part.allergies)
+        merged.procedures.extend(part.procedures)
+        merged.unmapped_sections.extend(part.unmapped_sections)
+    return merged
+
+
 class StructuredExtractor:
-    def __init__(self, base_url: str, model_name: str = "default", timeout_sec: int = 120, output_mode: str = "auto"):
+    def __init__(
+        self,
+        base_url: str,
+        model_name: str = "default",
+        timeout_sec: int = 120,
+        output_mode: str = "auto",
+        context_tokens: int = 2048,
+        max_chunks: int = 12,
+        transport: httpx.BaseTransport | None = None,
+    ):
+        """
+        `context_tokens` is the context available to ONE request: the llama.cpp
+        `--ctx-size` divided by `--parallel` (the committed example config is
+        4096 / 2 = 2048). Prompt plus completion must fit in it.
+        `deadline` (a time.monotonic() value) is set by the pipeline so client
+        timeouts never outlive the stage timeout.
+        """
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout_sec = timeout_sec
         self.output_mode = output_mode
+        self.context_tokens = context_tokens
+        self.max_chunks = max_chunks
+        self.transport = transport
+        self.deadline: float | None = None
+        self.last_review_reasons: list[str] = []
+        self.last_notes: list[str] = []
 
-    def extract(self, clean_text: str, doc_type: DocumentType, retry: bool = False) -> IntermediateExtraction:
+    @property
+    def chunk_chars(self) -> int:
+        tokens = self.context_tokens - PROMPT_OVERHEAD_TOKENS - OUTPUT_RESERVE_TOKENS
+        return max(600, tokens * CHARS_PER_TOKEN)
+
+    def _client(self) -> httpx.Client:
+        timeout = float(self.timeout_sec)
+        if self.deadline is not None:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("structured extraction exceeded its stage deadline")
+            timeout = min(timeout, remaining)
+        return httpx.Client(timeout=timeout, transport=self.transport)
+
+    def _max_tokens(self, prompt_text: str, wanted: int) -> int:
+        available = self.context_tokens - estimate_tokens(prompt_text) - PROMPT_OVERHEAD_TOKENS // 3
+        return max(MIN_OUTPUT_TOKENS, min(wanted, available))
+
+    def extract(self, clean_text: str, doc_type: DocumentType) -> IntermediateExtraction:
+        """Extract the whole document, chunking it so no text is silently dropped."""
+        self.last_review_reasons = []
+        self.last_notes = []
+        chunks = _chunk_text(clean_text, self.chunk_chars)
+        if len(chunks) > self.max_chunks:
+            kept = chunks[: self.max_chunks]
+            done = sum(len(c) for c in kept)
+            self.last_review_reasons.append(
+                f"input truncated: {done} of {len(clean_text)} characters were extracted "
+                f"({len(chunks)} chunks needed, limit {self.max_chunks})"
+            )
+            chunks = kept
+        if len(chunks) > 1:
+            self.last_notes.append(f"document extracted in {len(chunks)} chunks")
+        parts = [self._extract_chunk(chunk, doc_type) for chunk in chunks] or [
+            self._extract_chunk(clean_text, doc_type)
+        ]
+        return merge_extractions(parts, doc_type)
+
+    def _extract_chunk(self, chunk: str, doc_type: DocumentType, depth: int = 0) -> IntermediateExtraction:
+        try:
+            return self._call_extract(chunk, doc_type)
+        except _OutputTruncated:
+            if depth >= 2 or len(chunk) < 400:
+                raise ValueError(
+                    "LLM output truncated at max_tokens even for a small chunk. "
+                    "Increase the server context or reduce the input."
+                )
+            pieces = _chunk_text(chunk, max(200, len(chunk) // 2 + 1))
+            self.last_notes.append(f"chunk of {len(chunk)} characters split after a truncated output")
+            return merge_extractions([self._extract_chunk(piece, doc_type, depth + 1) for piece in pieces], doc_type)
+
+    def _call_extract(self, chunk: str, doc_type: DocumentType, retry: bool = False) -> IntermediateExtraction:
         schema = intermediate_schema_json()
         prompt = _build_extraction_prompt(doc_type)
         url = f"{self.base_url}/v1/chat/completions"
+        user_content = prompt + "\n\n" + chunk
 
         payload = {
             "model": self.model_name,
             "messages": [
                 {"role": "system", "content": "You output ONLY JSON for the intermediate schema. Do not output FHIR."},
-                {"role": "user", "content": prompt + "\n\n" + clean_text[:6000]},
+                {"role": "user", "content": user_content},
             ],
             "temperature": 0.0,
-            "max_tokens": 2400,
+            "max_tokens": self._max_tokens(user_content, 2400),
         }
 
-        response = None
         if self.output_mode in {"json_schema", "auto"}:
             payload["response_format"] = {"type": "json_schema", "json_schema": {"name": "intermediate", "schema": schema}}
 
-        with httpx.Client(timeout=self.timeout_sec) as client:
+        with self._client() as client:
             response = client.post(url, json=payload)
-            if response.status_code >= 400 and self.output_mode == "auto":
+            if response.status_code >= 400 and self.output_mode == "auto" and "response_format" in payload:
                 payload.pop("response_format", None)
+                reason = (
+                    f"structured-output constraint was dropped after HTTP {response.status_code}; "
+                    "the extraction is unconstrained"
+                )
+                if reason not in self.last_review_reasons:
+                    self.last_review_reasons.append(reason)
                 response = client.post(url, json=payload)
             response.raise_for_status()
 
@@ -114,25 +255,19 @@ class StructuredExtractor:
         content = message.get("content", "") or message.get("reasoning_content", "") or choice.get("text", "") or ""
 
         if finish_reason == "length":
-            max_tok = payload.get("max_tokens", "?")
-            raise ValueError(
-                f"LLM output truncated at {max_tok} max_tokens. "
-                "Increase max_tokens or reduce input size."
-            )
+            raise _OutputTruncated(f"LLM output truncated at {payload.get('max_tokens', '?')} max_tokens")
 
         raw_json = _extract_json_block(content)
         if not raw_json:
             raise ValueError(f"Structured extractor returned empty content: {result!r}")
         data = _parse_json_document(raw_json)
 
-        if retry:
-            return IntermediateExtraction.model_validate(data)
         try:
             return IntermediateExtraction.model_validate(data)
-        except Exception as exc:
+        except Exception:
             if retry:
                 raise
-            return self.extract(clean_text, doc_type, retry=True)
+            return self._call_extract(chunk, doc_type, retry=True)
 
     def summarize(self, extraction: IntermediateExtraction) -> str | None:
         extraction_json = extraction.model_dump_json(indent=2)
@@ -159,7 +294,7 @@ class StructuredExtractor:
             "max_tokens": 500,
         }
         try:
-            with httpx.Client(timeout=self.timeout_sec) as client:
+            with self._client() as client:
                 resp = client.post(url, json=payload)
                 resp.raise_for_status()
             result = resp.json()

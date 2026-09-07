@@ -175,13 +175,19 @@ class JobOrchestrator:
         """
         self.repository = repository
         self.settings = settings
+        # The adapters are synchronous and run in worker threads, which asyncio cannot
+        # cancel on timeout. Their per-request and overall timeouts are therefore
+        # aligned with the stage timeouts so an abandoned thread ends on its own.
         self.ocr_adapter = ocr_adapter or OCRAdapter(
             base_url=settings.ocr_base_url,
-            timeout_sec=settings.request_timeout_sec,
+            timeout_sec=min(settings.request_timeout_sec, settings.ocr_stage_timeout_sec),
+            overall_timeout_sec=settings.ocr_stage_timeout_sec,
         )
         self.mapper_adapter = mapper_adapter or MapperAdapter(
             base_url=settings.mapper_base_url,
-            timeout_sec=settings.request_timeout_sec,
+            timeout_sec=min(settings.request_timeout_sec, settings.mapper_stage_timeout_sec),
+            overall_timeout_sec=settings.mapper_stage_timeout_sec,
+            context_tokens=settings.llm_context_tokens,
         )
         dead_letter_dir = settings.runtime_dir / "dead_letters"
         self.downstream_adapter = downstream_adapter or self._build_downstream_adapter(
@@ -529,7 +535,7 @@ class JobOrchestrator:
         try:
             file_path = Path(upload_path)
             log.info("Starting OCR processing", file_path=str(file_path))
-            ocr_result = self.ocr_adapter.process_document(file_path)
+            ocr_result = await asyncio.to_thread(self.ocr_adapter.process_document, file_path)
 
             # Persist OCR output
             ocr_dir = self.settings.runtime_dir / "ocr_outputs"
@@ -593,7 +599,7 @@ class JobOrchestrator:
 
         try:
             log.info("Starting mapper stage")
-            mapper_result = self.mapper_adapter.map_to_fhir(ocr_text, metadata)
+            mapper_result = await asyncio.to_thread(self.mapper_adapter.map_to_fhir, ocr_text, metadata)
 
             # Persist FHIR output
             fhir_dir = self.settings.runtime_dir / "fhir_outputs"
@@ -651,16 +657,18 @@ class JobOrchestrator:
                 validator_jar=Path(self.settings.fhir_validator_jar) if self.settings.fhir_validator_jar else None,
                 enable_jar=self.settings.fhir_validator_enabled,
             )
+            call_timeout = min(self.settings.request_timeout_sec, self.settings.mapper_stage_timeout_sec)
             classifier = DocumentTypeClassifier(
                 base_url=self.settings.mapper_base_url,
                 model_name=self.settings.classifier_model_name,
-                timeout_sec=self.settings.request_timeout_sec,
+                timeout_sec=call_timeout,
             )
             extractor = StructuredExtractor(
                 base_url=self.settings.mapper_base_url,
                 model_name=self.settings.structured_model_name,
-                timeout_sec=self.settings.request_timeout_sec,
+                timeout_sec=call_timeout,
                 output_mode=self.settings.structured_output_mode,
+                context_tokens=self.settings.llm_context_tokens,
             )
             terminology = TerminologyClient(
                 base_url=self.settings.terminology_base_url,
@@ -673,9 +681,11 @@ class JobOrchestrator:
                 validator=validator,
                 terminology=terminology,
                 safety_logger=safety_logger,
+                stage_timeout_sec=self.settings.mapper_stage_timeout_sec,
             )
 
-            output = pipeline.run(
+            output = await asyncio.to_thread(
+                pipeline.run,
                 ocr_text=ocr_output.get("extracted_text", ""),
                 layouts=ocr_output.get("layouts", []),
                 upload_path=Path(upload_path),
@@ -694,7 +704,7 @@ class JobOrchestrator:
             classification_path = self.repository.save_classification_output(job_id, classification_dir, output.classification)
             extraction_path = self.repository.save_intermediate_output(job_id, extraction_dir, output.extraction)
 
-            needs_review = output.review_required or not output.validation_ok
+            needs_review = bool(output.review_reasons) or output.review_required or not output.validation_ok
 
             self.repository.update_job_stage(
                 job_id,
@@ -717,10 +727,7 @@ class JobOrchestrator:
                 "fhir_bundle": output.bundle,
                 "raw_response": output.extraction,
                 "needs_review": needs_review,
-                "review_reasons": (
-                    (["low-confidence extraction"] if output.review_required else [])
-                    + (output.validation_errors if not output.validation_ok else [])
-                ),
+                "review_reasons": list(output.review_reasons),
             }
 
         except StructuredPipelineError as exc:
@@ -766,7 +773,8 @@ class JobOrchestrator:
                     metadata,
                 )
             else:
-                downstream_result = self.downstream_adapter.deliver_fhir_bundle(
+                downstream_result = await asyncio.to_thread(
+                    self.downstream_adapter.deliver_fhir_bundle,
                     job_id,
                     fhir_bundle,
                     metadata,
@@ -922,7 +930,10 @@ class JobOrchestrator:
             file_size = len(raw_bytes)
 
             # ── Binary resource ──────────────────────────────────────────────
-            binary_uuid = str(uuid.uuid4())
+            # Derived from the document hash so re-processing the same file produces the
+            # same ids (idempotent PUTs) instead of a new Binary and DocumentReference.
+            id_ns = uuid.UUID("2c4a93f2-8b62-4f61-9b1a-3f76df6522a2")
+            binary_uuid = str(uuid.uuid5(id_ns, f"Binary:{doc_hash}")) if doc_hash else str(uuid.uuid4())
             binary_resource: dict[str, Any] = {
                 "resourceType": "Binary",
                 "id": binary_uuid,
@@ -946,7 +957,7 @@ class JobOrchestrator:
             loinc_display = JobOrchestrator._LOINC_DISPLAY.get(loinc_code or "", "Clinical document") if loinc_code else None
 
             # ── DocumentReference resource ───────────────────────────────────
-            doc_ref_uuid = str(uuid.uuid4())
+            doc_ref_uuid = str(uuid.uuid5(id_ns, f"DocumentReference:{doc_hash}")) if doc_hash else str(uuid.uuid4())
             # Use pdf_id as the FHIR resource id (and in request.url so HAPI stores
             # it under that id). The fullUrl stays urn:uuid: so it remains a valid
             # absolute URL and bundle-internal cross-references resolve correctly.

@@ -111,7 +111,8 @@ def test_D3_internal_callback_success_and_failure(client, repo):
 
 def test_D4_orchestrator_mapper_stage_persists_fhir_and_metadata(tmp_path: Path):
     runtime = tmp_path / "runtime"
-    settings = GatewaySettings(runtime_dir=runtime, db_path=runtime / "gateway.db", upload_dir=runtime / "uploads")
+    settings = GatewaySettings(runtime_dir=runtime, db_path=runtime / "gateway.db", upload_dir=runtime / "uploads",
+                               structured_pipeline_enabled=False)  # these tests drive the legacy mapper adapter
     settings.ensure_directories()
     repo = JobRepository(settings.db_path)
     repo.bootstrap()

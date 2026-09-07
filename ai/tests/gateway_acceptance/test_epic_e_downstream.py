@@ -121,7 +121,8 @@ def test_E3_downstream_retries_and_writes_dead_letter(monkeypatch: pytest.Monkey
 
 def test_E4_orchestrator_terminal_state_rules(tmp_path: Path):
     runtime = tmp_path / "runtime"
-    settings = GatewaySettings(runtime_dir=runtime, db_path=runtime / "gateway.db", upload_dir=runtime / "uploads")
+    settings = GatewaySettings(runtime_dir=runtime, db_path=runtime / "gateway.db", upload_dir=runtime / "uploads",
+                               structured_pipeline_enabled=False)  # these tests drive the legacy mapper adapter
     settings.ensure_directories()
 
     repo = JobRepository(settings.db_path)
