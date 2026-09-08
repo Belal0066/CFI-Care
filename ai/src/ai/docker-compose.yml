@@ -10,7 +10,7 @@ services:
     environment:
       - spring.datasource.url=jdbc:postgresql://fhir-db:5432/hapi
       - spring.datasource.username=hapi
-      - spring.datasource.password=hapi
+      - spring.datasource.password=${FHIR_DB_PASSWORD:-}
       - spring.datasource.driver-class-name=org.postgresql.Driver
       - spring.jpa.hibernate.ddl-auto=update
       - spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
@@ -26,7 +26,7 @@ services:
     environment:
       - POSTGRES_DB=hapi
       - POSTGRES_USER=hapi
-      - POSTGRES_PASSWORD=hapi
+      - POSTGRES_PASSWORD=${FHIR_DB_PASSWORD:-}
     volumes:
       - fhir_data:/var/lib/postgresql/data
     networks:

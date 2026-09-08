@@ -116,7 +116,7 @@ docker-compose up -d
 pip install -r requirements.txt
 
 # 3. Configure environment
-cp .env.example .env   # defaults work with docker-compose
+cp .env.example .env   # set FHIR_DB_PASSWORD before starting HAPI FHIR
 
 # 4. Verify infrastructure
 python scripts/verify_infra.py
