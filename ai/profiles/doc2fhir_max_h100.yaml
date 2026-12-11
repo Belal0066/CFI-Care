@@ -22,7 +22,7 @@ engines:
     gpu_memory_utilization: 0.08
     port: 8118
     health_path: /health
-    flags: [--max-num-seqs, "16", --max-num-batched-tokens, "16384", --no-enable-prefix-caching,
+    flags: [--trust-remote-code, --max-num-seqs, "16", --max-num-batched-tokens, "16384", --no-enable-prefix-caching,
             --mm-processor-cache-gb, "0", --seed, "0"]
   extractor:
     engine: vllm

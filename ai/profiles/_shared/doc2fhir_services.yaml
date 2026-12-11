@@ -37,3 +37,5 @@ app_env:
   DOC2FHIR_GATEWAY_GPU_MAX_CONCURRENCY: "1"
   DOC2FHIR_DOWNSTREAM_TYPE: nodejs
   DOC2FHIR_DOWNSTREAM_DOCFHIR_URL: ${services.downstream_stub.url}/v1/docfhir/
+  # Job-status callbacks go to the same receiver (the default is a hard-wired :3000 URL).
+  DOC2FHIR_NODEJS_CALLBACK_URL: ${services.downstream_stub.url}/v1/internal/jobs/callback

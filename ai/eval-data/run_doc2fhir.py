@@ -30,6 +30,10 @@ def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
+def fhir_id(item_id: str) -> str:
+    return "".join(c if c.isalnum() or c in "-." else "-" for c in item_id)[:64]
+
+
 def upload_payload(item: dict, files_root: Path) -> tuple[str, bytes, str, str]:
     """(filename, bytes, content type, kind)."""
     if item["condition"] == "pdf":
@@ -57,7 +61,8 @@ def run_item(client: httpx.Client, item: dict, files_root: Path, timeout_s: floa
         row["upload"] = kind
         while True:
             r = client.post("/v1/documents/upload", files={"file": (name, data, ctype)},
-                            data={"pdf_id": item["id"], "correlation_id": item["id"]})
+                            # pdf_id becomes a FHIR resource id: [A-Za-z0-9-.] only
+                            data={"pdf_id": fhir_id(item["id"]), "correlation_id": fhir_id(item["id"])})
             if r.status_code not in (429, 503):
                 break
             if time.monotonic() - t0 > timeout_s:

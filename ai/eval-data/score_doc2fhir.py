@@ -160,13 +160,15 @@ class _R5:
         return True
 
 
-def score_set(set_name: str, preds: list[dict], data_dir: Path = HERE) -> dict:
+def score_set(set_name: str, preds: list[dict], data_dir: Path = HERE, only_predicted: bool = False) -> dict:
     d = data_dir / "doc2fhir" / set_name
     manifest = read_jsonl(d / "manifest.jsonl")
     gold_fields = {g["report_id"]: g for g in read_jsonl(d / "gold_fields.jsonl")}
     gold_text = {g["report_id"]: norm_text("\n".join(p["text"] for p in g["pages"])) for g in read_jsonl(d / "gold_text.jsonl")}
     by_id = {p["id"]: p for p in preds}
     unknown = sorted(set(by_id) - {m["id"] for m in manifest})
+    if only_predicted:  # smoke runs: score the items that were run, not the whole set
+        manifest = [m for m in manifest if m["id"] in by_id]
     r5 = _R5()
 
     slices: dict[str, dict] = defaultdict(lambda: defaultdict(float))
@@ -231,8 +233,9 @@ def main(argv=None) -> int:
     ap.add_argument("--set", required=True, choices=["dev", "test_primary", "test_generalisation"])
     ap.add_argument("--pred", type=Path, required=True)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--only-predicted", action="store_true", help="score only items present in --pred (smoke)")
     args = ap.parse_args(argv)
-    result = score_set(args.set, read_jsonl(args.pred))
+    result = score_set(args.set, read_jsonl(args.pred), only_predicted=args.only_predicted)
     text = json.dumps(result, indent=2, sort_keys=True)
     if args.out:
         args.out.write_text(text + "\n")

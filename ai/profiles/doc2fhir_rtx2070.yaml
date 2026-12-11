@@ -25,7 +25,7 @@ engines:
     gpu_memory_gib: 2.8
     port: 8118
     health_path: /health
-    flags: [--max-num-batched-tokens, "1024", --max-num-seqs, "1", --enforce-eager, --api-server-count, "1"]
+    flags: [--trust-remote-code, --max-num-batched-tokens, "1024", --max-num-seqs, "1", --enforce-eager, --api-server-count, "1"]
     env:
       PYTORCH_CUDA_ALLOC_CONF: max_split_size_mb:64,garbage_collection_threshold:0.8
   extractor:

@@ -42,7 +42,7 @@ def gateway(final_state="COMPLETED", busy_first=False):
                 return httpx.Response(503)
             body = req.content
             seen["uploads"].append(body)
-            rid = next(m["report_id"] for m in MANIFEST if m["id"].encode() in body)
+            rid = next(m["report_id"] for m in MANIFEST if rd.fhir_id(m["id"]).encode() in body)
             return httpx.Response(200, json={"job_id": f"job-{rid}", "state": "PENDING"})
         job = req.url.path.split("/")[3]
         rid = job.removeprefix("job-")
@@ -88,3 +88,8 @@ def test_missing_file_is_an_error_row_not_a_crash(tmp_path):
     client, _ = gateway()
     row = rd.run_item(client, MANIFEST[0], tmp_path, timeout_s=5, poll_s=0)
     assert row["error"] and row["bundle"] is None and "wall_sec" in row
+
+
+def test_ids_sent_to_the_gateway_are_valid_fhir_ids():
+    import re
+    assert all(re.fullmatch(r"[A-Za-z0-9\-.]{1,64}", rd.fhir_id(m["id"])) for m in MANIFEST)

@@ -67,7 +67,8 @@ def vllm_spec(engine: Engine, total_gib: Optional[float] = None, resolve=resolve
     m = engine.model
     argv = [
         os.getenv("CFI_VLLM_BIN", "vllm"), "serve", m.repo,
-        "--revision", m.revision,
+        # All three pinned: offline, an unpinned tokenizer/code lookup would ask for "main".
+        "--revision", m.revision, "--tokenizer-revision", m.revision, "--code-revision", m.revision,
         "--served-model-name", m.served_name,
         "--host", engine.host,
         "--port", str(engine.port),
