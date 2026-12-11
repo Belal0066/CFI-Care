@@ -34,6 +34,8 @@ class StructuredPipelineOutput:
     validation_errors: list[str]
     # Every reason the job must go to human review. Non-empty means NEEDS_REVIEW.
     review_reasons: list[str] = field(default_factory=list)
+    # Seconds per step (normalize, classify, extract, summarize, assemble, validate).
+    stage_timings: dict[str, float] = field(default_factory=dict)
 
 
 class StructuredPipelineError(RuntimeError):
@@ -207,13 +209,24 @@ class StructuredPipeline:
             if hasattr(stage, "deadline"):
                 stage.deadline = deadline
         review_reasons: list[str] = []
+        timings: dict[str, float] = {}
+        mark = time.perf_counter()
+
+        def lap(name: str) -> None:
+            nonlocal mark
+            now = time.perf_counter()
+            timings[f"{name}_sec"] = round(now - mark, 4)
+            mark = now
+
         normalized = normalize_ocr_output(ocr_text, layouts)
+        lap("normalize")
         if not normalized.clean_text.strip():
             review_reasons.append("OCR produced no text")
         try:
             classification = self.classifier.classify(normalized.clean_text)
         except Exception as exc:
             raise StructuredPipelineError(f"classification failed: {type(exc).__name__}: {exc}") from exc
+        lap("classify")
 
         if getattr(self.classifier, "last_fallback", False):
             review_reasons.append("document classification failed, keyword fallback used")
@@ -224,6 +237,7 @@ class StructuredPipeline:
             extraction = self.extractor.extract(normalized.clean_text, classification.doc_type)
         except Exception as exc:
             raise StructuredPipelineError(f"extraction failed: {type(exc).__name__}: {exc}") from exc
+        lap("extract")
 
         try:
             summary = self.extractor.summarize(extraction)
@@ -231,6 +245,7 @@ class StructuredPipeline:
                 extraction.document_summary = summary
         except Exception as exc:
             logger.warning("pipeline: summarize raised unexpectedly: %s: %s", type(exc).__name__, exc)
+        lap("summarize")
 
         review_reasons.extend(getattr(self.extractor, "last_review_reasons", []) or [])
         notes = list(getattr(self.classifier, "last_notes", []) or []) + list(getattr(self.extractor, "last_notes", []) or [])
@@ -292,7 +307,9 @@ class StructuredPipeline:
                 }
             )
 
+        lap("assemble")
         validation = self.validator.validate_bundle(bundle)
+        lap("validate")
         if not validation.ok:
             self.safety_logger.log_validation_errors(validation.errors)
             logger.warning("FHIR validation failed: %s", "; ".join(validation.errors[:3]))
@@ -314,4 +331,5 @@ class StructuredPipeline:
             validation_ok=validation.ok,
             validation_errors=validation.errors,
             review_reasons=review_reasons,
+            stage_timings=timings,
         )

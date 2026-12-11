@@ -219,6 +219,9 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
             for key in ("ocr_time_sec", "mapper_time_sec", "delivery_time_sec"):
                 if key in payload:
                     metrics[key] = payload[key]
+            # Full per-stage timings (queue wait, lock waits, stage walls,
+            # structured pipeline steps), written on the terminal event.
+            metrics.update(payload.get("stage_timings") or {})
         return metrics
 
     async def _probe_dependency(base_url: str, paths: tuple[str, ...]) -> dict:

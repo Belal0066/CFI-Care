@@ -244,9 +244,20 @@ class JobOrchestrator:
         """
         log = StructuredLogger(logger, correlation_id=job_id)
         start_time = time.time()
+        # Per-job stage timings (seconds), stored on every terminal event so a
+        # run driver can read them from /v1/documents/{job_id}/result.
+        timings: dict[str, Any] = {}
 
         try:
             job = self.repository.get_job_by_id(job_id)
+            try:
+                created = job.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                timings["queue_wait_sec"] = round(
+                    max(0.0, (datetime.now(timezone.utc) - created).total_seconds()), 4)
+            except (AttributeError, TypeError):
+                pass  # timing is diagnostic only; never fail a job over it
             log.info("Starting job processing", filename=job.filename, metadata=job.metadata)
 
             # Transition to OCR processing
@@ -266,6 +277,7 @@ class JobOrchestrator:
                 stage_timeout_sec=self.settings.ocr_stage_timeout_sec,
                 operation=lambda: self._run_ocr_stage(job_id, job.upload_path, log),
                 log=log,
+                timings=timings,
             )
             progress = 40.0
 
@@ -295,7 +307,9 @@ class JobOrchestrator:
                         patient_id=patient_id,
                     ),
                     log=log,
+                    timings=timings,
                 )
+                timings.update(fhir_output.get("pipeline_timings") or {})
             else:
                 fhir_output = await self._run_gpu_bound_stage(
                     job_id,
@@ -303,6 +317,7 @@ class JobOrchestrator:
                     stage_timeout_sec=self.settings.mapper_stage_timeout_sec,
                     operation=lambda: self._run_mapper_stage(job_id, ocr_output["extracted_text"], job.metadata, log),
                     log=log,
+                    timings=timings,
                 )
             progress = 70.0
 
@@ -362,7 +377,7 @@ class JobOrchestrator:
                     fhir_output_path=str(fhir_path),
                     progress=progress,
                     finished_at=datetime.now(timezone.utc).isoformat(),
-                    extra_payload={"review_reasons": reasons},
+                    extra_payload={"review_reasons": reasons, "stage_timings": timings},
                 )
                 self._publish(job_id, "NEEDS_REVIEW", progress, detail[:500])
                 log.warning("Job held for review, not delivered", reasons=reasons)
@@ -379,10 +394,12 @@ class JobOrchestrator:
             self._publish(job_id, "MAPPING", progress, "FHIR bundle saved, starting delivery")
 
             # Deliver to downstream and capture result for Neon DB verification
+            downstream_start = time.perf_counter()
             downstream_result = await asyncio.wait_for(
                 self._run_downstream_stage(job_id, fhir_output, job.metadata, progress, log),
                 timeout=self.settings.downstream_stage_timeout_sec,
             )
+            timings["downstream_wall_sec"] = round(time.perf_counter() - downstream_start, 4)
 
             # Verify data was persisted in HAPI FHIR (Neon DB) by querying created resources back
             verification = None
@@ -406,6 +423,8 @@ class JobOrchestrator:
                 extra["verification"] = verification
             if downstream_result.created_resources:
                 extra["created_resources"] = downstream_result.created_resources
+            timings["end_to_end_sec"] = round(time.time() - start_time, 4)
+            extra["stage_timings"] = timings
 
             self.repository.update_job_stage(
                 job_id,
@@ -436,6 +455,7 @@ class JobOrchestrator:
                 detail=str(exc),
                 error_code="server_busy",
                 error_message=str(exc),
+                extra_payload={"stage_timings": timings},
             )
             self._publish(job_id, "SERVER_BUSY", 0.0, str(exc))
         except StageTimeoutError as exc:
@@ -448,6 +468,7 @@ class JobOrchestrator:
                 error_code="stage_timeout",
                 error_message=str(exc),
                 finished_at=datetime.now(timezone.utc).isoformat(),
+                extra_payload={"stage_timings": timings},
             )
             self._publish(job_id, "FAILED", 0.0, f"Stage timeout: {exc.stage}")
             asyncio.create_task(self._fire_callback(
@@ -502,20 +523,27 @@ class JobOrchestrator:
         stage_timeout_sec: int,
         operation,
         log: StructuredLogger,
+        timings: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run an OCR/Mapper stage under shared GPU contention controls."""
+        timings = timings if timings is not None else {}
+        wait_start = time.perf_counter()
         try:
             await asyncio.wait_for(self._gpu_semaphore.acquire(), timeout=self.settings.gpu_lock_timeout_sec)
         except asyncio.TimeoutError as exc:
+            timings[f"{stage_name}_lock_wait_sec"] = round(time.perf_counter() - wait_start, 4)
             raise ServerBusyError(
                 f"Server busy: GPU lock contention while waiting for {stage_name} stage"
             ) from exc
+        run_start = time.perf_counter()
+        timings[f"{stage_name}_lock_wait_sec"] = round(run_start - wait_start, 4)
 
         try:
             return await asyncio.wait_for(operation(), timeout=stage_timeout_sec)
         except asyncio.TimeoutError as exc:
             raise StageTimeoutError(stage_name, stage_timeout_sec) from exc
         finally:
+            timings[f"{stage_name}_wall_sec"] = round(time.perf_counter() - run_start, 4)
             self._gpu_semaphore.release()
 
     async def _run_ocr_stage(self, job_id: str, upload_path: str, log: StructuredLogger) -> dict[str, Any]:
@@ -728,6 +756,7 @@ class JobOrchestrator:
                 "raw_response": output.extraction,
                 "needs_review": needs_review,
                 "review_reasons": list(output.review_reasons),
+                "pipeline_timings": {f"pipeline_{k}": v for k, v in output.stage_timings.items()},
             }
 
         except StructuredPipelineError as exc:
