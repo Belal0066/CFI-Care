@@ -107,6 +107,15 @@ from pydantic import BaseModel
 class QueryRequest(BaseModel):
     query: str
 
+@app.get("/health")
+async def health():
+    """Liveness for launch.sh and run_session (it only says the server is up)."""
+    return {
+        "status": "ok",
+        "http_cache_mode": os.getenv("MCP_HTTP_CACHE_MODE", "") if os.getenv("MCP_HTTP_CACHE_DIR") else "off",
+    }
+
+
 @app.post("/mcp/query", response_model=RetrievalDataSchema)
 async def query_medical_mcp(request: QueryRequest):
     """Retrieve raw medical data from internet sources (no synthesis)"""
