@@ -5,9 +5,10 @@ set -euo pipefail
 # Runs FastAPI app at http://127.0.0.1:7862
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PYTHON_BIN="$ROOT_DIR/venv/bin/python3"
+PYTHON_BIN="${OCR_PYTHON_BIN:-$ROOT_DIR/venv/bin/python3}"
 
-SERVER_URL="${SERVER_URL:-http://127.0.0.1:8118/v1}"
+SERVER_URL="${OCR_VLLM_URL:-${SERVER_URL:-http://127.0.0.1:8118/v1}}"
+export OCR_VLLM_URL="$SERVER_URL"
 
 if ! curl -fsS -m 3 "${SERVER_URL}/models" >/dev/null 2>&1; then
   echo "Backend is not reachable at ${SERVER_URL}"

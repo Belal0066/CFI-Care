@@ -35,7 +35,11 @@ except ImportError:
 
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-SERVER_URL = "http://127.0.0.1:8118/v1"
+# vLLM server for the VL recognition model. OCR_VLLM_URL comes from the
+# run profile; SERVER_URL is what run_option3_ui.sh already used.
+SERVER_URL = (
+    os.getenv("OCR_VLLM_URL") or os.getenv("SERVER_URL") or "http://127.0.0.1:8118/v1"
+).rstrip("/")
 
 # Suppress noise from MuPDF/Paddle/vLLM logs
 os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
@@ -48,7 +52,7 @@ try:
 except AttributeError:
     pass
 
-VLLM_LOG_PATH = ROOT_DIR / "vLLM_8118_lowvram.log"
+VLLM_LOG_PATH = Path(os.getenv("OCR_VLLM_LOG_PATH", str(ROOT_DIR / "vLLM_8118_lowvram.log")))
 UPLOAD_DIR = ROOT_DIR / "uploads" / "option3_ui"
 OUTPUT_DIR = ROOT_DIR / "outputs" / "option3_ui"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -1759,4 +1763,9 @@ async def parse_api(file: UploadFile = File(...)) -> JSONResponse:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("option3_ui:app", host="0.0.0.0", port=7862, reload=False)
+    uvicorn.run(
+        "option3_ui:app",
+        host=os.getenv("OCR_APP_HOST", "0.0.0.0"),
+        port=int(os.getenv("OCR_APP_PORT", "7862")),
+        reload=False,
+    )
