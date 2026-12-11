@@ -77,6 +77,29 @@ class InfraConfig(BaseSettings):
             return self.lightning_model_name
         return self.llamacpp_model
 
+    # ---- Outbound call timeouts (LR-B08) ----
+    # Every LLM and MCP call on the graph path uses these. Env-overridable,
+    # e.g. LLM_TIMEOUT_S=300. LLM_TIMEOUT_S is the read timeout (the name
+    # the eval runner already used).
+    llm_timeout_s: float = Field(default=120.0, description="LLM read timeout (s)")
+    llm_connect_timeout_s: float = Field(default=10.0, description="LLM connect timeout (s)")
+    llm_max_retries: int = Field(default=1, description="OpenAI SDK retries per LLM call")
+    # One MedMCP tool call. The server runs its own LLM and HTTP calls inside
+    # it (each bounded by MCP_LLM_TIMEOUT_S / MCP_HTTP_TIMEOUT_S there), so
+    # this is a total bound, longer than any single upstream call.
+    mcp_tool_timeout_s: float = Field(default=120.0, description="Total timeout of one MCP tool call (s)")
+    mcp_connect_timeout_s: float = Field(default=10.0, description="MCP connect timeout (s)")
+
+    def llm_httpx_timeout(self):
+        """httpx.Timeout for LLM calls: read from llm_timeout_s, connect from llm_connect_timeout_s."""
+        import httpx
+        return httpx.Timeout(self.llm_timeout_s, connect=self.llm_connect_timeout_s)
+
+    def mcp_httpx_timeout(self):
+        """httpx.Timeout for direct (REST) MCP calls."""
+        import httpx
+        return httpx.Timeout(self.mcp_tool_timeout_s, connect=self.mcp_connect_timeout_s)
+
     # Logging
     log_level: str = Field(default="INFO", description="Logging level")
     

@@ -59,9 +59,11 @@ def install_llm_accounting(served_model: str) -> None:
     original = Completions.create
 
     def create(self, *args, **kwargs):
-        # get_llm_client passes no timeout (OpenAI's default is 10 minutes with retries); a hung
-        # 27B call would burn GPU time silently.
-        kwargs.setdefault("timeout", float(os.getenv("LLM_TIMEOUT_S", "120")))
+        # Backstop for any client built without a timeout (OpenAI's default is 10 minutes with
+        # retries); the graph's own client already uses the same config values (LR-B08).
+        if "timeout" not in kwargs:
+            from src.shared.config import config as infra_config
+            kwargs["timeout"] = infra_config.llm_httpx_timeout()
         started = time.perf_counter()
         calls = getattr(_local, "calls", None)
         try:
@@ -149,6 +151,9 @@ def initial_state(item: dict, mode: str) -> dict:
         "is_mcp_query": False,
         "viz_result": None,
         "mcp_react_steps": [],
+        "errors": [],
+        "fallbacks": [],
+        "retrieval_path": None,
     }
 
 
@@ -172,12 +177,12 @@ def run_graph(item: dict, mode: str) -> dict:
             answer = msg.content
             break
     if state.get("abstained"):
-        # The abstain node writes its message into messages[-1], which on the gate path is the
-        # human message; the last AI message may then be an answer that failed the audit. The
-        # row's answer is the abstention message the user would have seen.
+        # The abstain node appends the abstention as the last AI message; read it from the
+        # same table so the row's answer is exactly what the user would have seen.
         from src.agent.graph.workflow import ABSTENTION_MESSAGES
         answer = ABSTENTION_MESSAGES.get(state.get("abstain_reason") or "default", ABSTENTION_MESSAGES["default"])
     evidence = state.get("internet_evidence") or []
+    errors = state.get("errors") or []
     sources = sorted({d.get("source", "") for e in evidence if isinstance(e, dict)
                       for d in (e.get("raw_data") or []) if isinstance(d, dict)} - {""})
     return {
@@ -201,6 +206,13 @@ def run_graph(item: dict, mode: str) -> dict:
         "audit_passed": state.get("audit_passed"),
         "audit_retry_count": state.get("audit_retry_count"),
         "overall_confidence": state.get("overall_confidence"),
+        "errors": errors,
+        "fallbacks": state.get("fallbacks") or [],
+        "retrieval_path": state.get("retrieval_path"),
+        # A failure recorded in graph state counts as an item error (the row is retried on
+        # resume and counted in the run's error total), the same as a raised exception.
+        **({"error": "; ".join(f"{e.get('node')}: {e.get('type')}: {e.get('message')}" for e in errors)[:2000]}
+           if errors else {}),
     }
 
 

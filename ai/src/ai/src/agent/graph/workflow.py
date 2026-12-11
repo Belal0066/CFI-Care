@@ -1,7 +1,7 @@
 import logging
 from typing import Dict, Any
 from langgraph.graph import StateGraph, END
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from src.agent.graph.state import ClinicalAgentState
 from src.agent.graph.nodes import (
     classify_intent,
@@ -290,12 +290,13 @@ def _abstain_on_failed_audit(state: ClinicalAgentState) -> Dict[str, Any]:
     """
     reason = state.get("abstain_reason") or "default"
     abstention = ABSTENTION_MESSAGES.get(reason, ABSTENTION_MESSAGES["default"])
-    messages = state.get("messages", [])
-    if messages:
-        last_msg = messages[-1]
-        if hasattr(last_msg, "content"):
-            last_msg.content = abstention
-    return {"abstained": True}
+    # Never overwrite the user's question (on the retrieval-gate path it is
+    # messages[-1]; LR-B08). Keep history up to this turn's question, drop an
+    # unverified answer from a failed audit, and append the abstention.
+    history = list(state.get("messages") or [])
+    last_human = max((i for i, m in enumerate(history) if isinstance(m, HumanMessage)), default=-1)
+    messages = history[: last_human + 1] + [AIMessage(content=abstention)]
+    return {"abstained": True, "messages": messages}
 
 
 workflow.add_node("abstain", _abstain_on_failed_audit)

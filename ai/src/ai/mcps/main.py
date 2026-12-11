@@ -43,7 +43,12 @@ async def medical_retrieval_logic(query: str) -> RetrievalDataSchema:
     entities = result.get("entities", [])
     raw_data = result.get("raw_data", [])
     error = result.get("error")
-    
+    errors = list(result.get("errors") or [])
+    fallbacks = list(result.get("fallbacks") or [])
+    if not raw_data and classification != "G" and fallbacks:
+        # Every source that was tried failed: that is an error, not "no results".
+        errors.append("no evidence: every source tried failed (" + "; ".join(fallbacks) + ")")
+
     # Extract unique sources
     sources = list(set(item.get("source", "Unknown") for item in raw_data))
     
@@ -53,7 +58,9 @@ async def medical_retrieval_logic(query: str) -> RetrievalDataSchema:
             classification="G",
             entities=[],
             raw_data=[{"source": "Guardrail", "content": error or "Query blocked by safety guardrail"}],
-            sources=["Guardrail"]
+            sources=["Guardrail"],
+            errors=errors,
+            fallbacks=fallbacks,
         )
     
     if not raw_data:
@@ -62,7 +69,9 @@ async def medical_retrieval_logic(query: str) -> RetrievalDataSchema:
             classification=classification,
             entities=entities,
             raw_data=[{"source": "Error", "content": error or "No data retrieved"}],
-            sources=["Error"]
+            sources=["Error"],
+            errors=errors,
+            fallbacks=fallbacks,
         )
     
     return RetrievalDataSchema(
@@ -70,7 +79,9 @@ async def medical_retrieval_logic(query: str) -> RetrievalDataSchema:
         classification=classification,
         entities=entities,
         raw_data=raw_data,
-        sources=sources
+        sources=sources,
+        errors=errors,
+        fallbacks=fallbacks,
     )
 
 @mcp.tool()

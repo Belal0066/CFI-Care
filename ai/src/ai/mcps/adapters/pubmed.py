@@ -1,5 +1,6 @@
 import os
 import httpx
+from adapters.timeouts import http_timeout_s
 import xml.etree.ElementTree as ET
 from typing import List, Dict
 
@@ -29,7 +30,7 @@ async def search_pubmed(query: str, max_results: int = 3) -> List[Dict[str, str]
                 "retmax": max_results,
                 "sort": "relevance"  # Use relevance instead of date
             }
-            resp = await client.get(f"{BASE_URL}/esearch.fcgi", params=_keyed(params), timeout=15.0)
+            resp = await client.get(f"{BASE_URL}/esearch.fcgi", params=_keyed(params), timeout=http_timeout_s())
             resp.raise_for_status()
             data = resp.json()
             id_list = data.get("esearchresult", {}).get("idlist", [])
@@ -38,7 +39,7 @@ async def search_pubmed(query: str, max_results: int = 3) -> List[Dict[str, str]
                 return []
 
             fetch_params = {"db": "pubmed", "id": ",".join(id_list), "retmode": "xml"}
-            summary_resp = await client.get(f"{BASE_URL}/efetch.fcgi", params=_keyed(fetch_params), timeout=15.0)
+            summary_resp = await client.get(f"{BASE_URL}/efetch.fcgi", params=_keyed(fetch_params), timeout=http_timeout_s())
             summary_resp.raise_for_status()
             
             root = ET.fromstring(summary_resp.content)
@@ -85,12 +86,12 @@ async def search_pubmed_interactions(drug1: str, drug2: str) -> List[str]:
     async with httpx.AsyncClient(trust_env=True) as client:
         try:
             params = {"db": "pubmed", "term": query, "retmode": "json", "retmax": 3}
-            resp = await client.get(f"{BASE_URL}/esearch.fcgi", params=_keyed(params), timeout=15.0)
+            resp = await client.get(f"{BASE_URL}/esearch.fcgi", params=_keyed(params), timeout=http_timeout_s())
             resp.raise_for_status()
             ids = resp.json().get("esearchresult", {}).get("idlist", [])
             if not ids: return []
 
-            fetch_resp = await client.get(f"{BASE_URL}/efetch.fcgi", params=_keyed({"db":"pubmed", "id":",".join(ids), "retmode":"xml"}), timeout=15.0)
+            fetch_resp = await client.get(f"{BASE_URL}/efetch.fcgi", params=_keyed({"db":"pubmed", "id":",".join(ids), "retmode":"xml"}), timeout=http_timeout_s())
             fetch_resp.raise_for_status()
             root = ET.fromstring(fetch_resp.content)
             results = []

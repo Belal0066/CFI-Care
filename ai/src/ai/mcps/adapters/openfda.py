@@ -1,6 +1,7 @@
 import logging
 import os
 import httpx
+from adapters.timeouts import http_timeout_s
 from typing import Dict, Optional
 from adapters.rxnav import normalize_drug_name
 
@@ -61,7 +62,7 @@ async def get_drug_interactions(drug_name: str) -> Optional[Dict]:
         params["api_key"] = os.getenv("OPENFDA_API_KEY")
 
     async with httpx.AsyncClient(trust_env=True, follow_redirects=True) as client:
-        resp = await client.get(BASE_URL, params=params, timeout=15.0)
+        resp = await client.get(BASE_URL, params=params, timeout=http_timeout_s())
 
     if resp.status_code == 404 and _is_no_match(resp):
         return None

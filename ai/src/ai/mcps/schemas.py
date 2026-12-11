@@ -8,6 +8,10 @@ class RetrievalDataSchema(BaseModel):
     entities: List[str] = Field(default_factory=list, description="Extracted entities")
     raw_data: List[Dict[str, Any]] = Field(..., description="Raw retrieval results")
     sources: List[str] = Field(default_factory=list, description="Source names")
+    # LR-B08: failures (the result must not be used as evidence) and
+    # deliberate fallbacks (a source skipped, a summary not made).
+    errors: List[str] = Field(default_factory=list, description="Failures on this request")
+    fallbacks: List[str] = Field(default_factory=list, description="Fallbacks taken on this request")
 
 class MedicalResponseSchema(BaseModel):
     query_id: str = Field(..., description="Unique identifier for the query")

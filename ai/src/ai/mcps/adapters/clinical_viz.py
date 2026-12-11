@@ -113,7 +113,9 @@ async def _groq_normalize(
     )
 
     try:
-        llm = ChatGroq(model=GROQ_MODEL, api_key=GROQ_API_KEY, temperature=0.1)
+        from .timeouts import llm_timeout_s, llm_max_retries
+        llm = ChatGroq(model=GROQ_MODEL, api_key=GROQ_API_KEY, temperature=0.1,
+                       timeout=llm_timeout_s(), max_retries=llm_max_retries())
         res = llm.invoke([
             SystemMessage(content="You are a clinical data normalizer. Output ONLY JSON."),
             HumanMessage(content=prompt),
@@ -122,7 +124,7 @@ async def _groq_normalize(
         if match:
             return json.loads(match.group(0))
     except Exception as e:
-        logger.warning(f"Groq normalization failed ({e}), using rule-based fallback")
+        logger.warning(f"Groq normalization failed ({type(e).__name__}: {e}), using rule-based fallback")
 
     return _rule_based_fallback(patient_data, query)
 

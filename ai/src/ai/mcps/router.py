@@ -13,6 +13,7 @@ from adapters.pubmed import search_pubmed, search_pubmed_interactions
 from adapters.openfda import get_drug_interactions
 from adapters.medlineplus import search_medlineplus
 from adapters.circuit_breaker import CircuitBreaker, CircuitOpenError
+from adapters.timeouts import llm_timeout_s, llm_max_retries
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,10 @@ class GraphState(TypedDict):
     structured_response: Optional[Dict]
     conflicts: List[str]
     error: Optional[str]
+    # Failures and fallbacks on this request (LR-B08), returned to the agent
+    # in RetrievalDataSchema so it can record them.
+    errors: List[str]
+    fallbacks: List[str]
 
 CATEGORIES = {
     "A": "General Medical Query",
@@ -67,12 +72,16 @@ def build_llm():
     if not llm_base_url and groq_opted_in() and os.getenv("GROQ_API_KEY"):
         logger.warning("MEDMCP_USE_GROQ is set: router prompts (query, drug and condition terms) go to Groq")
         from langchain_groq import ChatGroq
-        return ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY"))
+        return ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY"),
+                        timeout=llm_timeout_s(), max_retries=llm_max_retries())
+    # Explicit timeout and retry cap (the SDK default is 600 s with retries).
     return ChatOpenAI(
         model=llm_model,
         openai_api_key=llm_api_key,
         openai_api_base=llm_base_url or LOCAL_DEFAULT_BASE,
         temperature=llm_temperature,
+        timeout=llm_timeout_s(),
+        max_retries=llm_max_retries(),
         **({"seed": int(llm_seed)} if llm_seed else {}),
     )
 
@@ -128,7 +137,11 @@ async def classification_node(state: GraphState):
             "query": data.get("optimized_query", state["query"]) # Updated query for downstream use
         }
     except Exception as e:
-        return {"classification": "G", "error": f"Classification Error: {str(e)}"}
+        # Still stops the flow (classification "G"), but as a recorded error,
+        # not as a guardrail block the agent would answer from.
+        msg = f"Classification Error: {type(e).__name__}: {e}"
+        logger.error(msg)
+        return {"classification": "G", "error": msg, "errors": list(state.get("errors") or []) + [msg]}
 
 async def summarizer_node(state: GraphState):
     """
@@ -142,7 +155,8 @@ async def summarizer_node(state: GraphState):
     # Process only items that have substantial content (skip simple link placeholders if they have no abstract)
     # We'll enable parallel summarization if needed, but for now sequential is safer for rate limits
     processed_data = []
-    
+    fallbacks = list(state.get("fallbacks") or [])
+
     for item in raw_data:
         content = item.get("content", "")
         # Skip if content is very short or just a title
@@ -165,36 +179,46 @@ async def summarizer_node(state: GraphState):
             # For the UI, we might want to show the summary. 
             # Let's append the summary to the content for visibility.
             item["content"] = f"**Summary:** {summary}\n\n**Source Detail:**\n{content}"
-        except Exception:
-            # If summarization fails, keep original
-            pass
-            
-        processed_data.append(item)
-    
-    return {"raw_data": processed_data}
+        except Exception as e:
+            # If summarization fails, keep original, and say so.
+            msg = f"summary failed ({type(e).__name__}: {e}), kept the original content"
+            logger.warning(msg)
+            fallbacks.append(msg)
 
-async def _search_pubmed_safe(query: str, max_results: int) -> list:
+        processed_data.append(item)
+
+    return {"raw_data": processed_data, "fallbacks": fallbacks}
+
+async def _search_pubmed_safe(query: str, max_results: int, notes: Optional[list] = None) -> list:
     """Breaker-guarded PubMed call. Returns [] on failure or an open
     circuit,  degrades this source gracefully instead of raising and
-    aborting the whole retrieval."""
+    aborting the whole retrieval. A skipped source is added to notes."""
     try:
         return await _pubmed_breaker.call(search_pubmed, query, max_results=max_results)
     except CircuitOpenError:
         logger.warning("PubMed circuit open,  skipping this source for now")
+        if notes is not None:
+            notes.append("PubMed skipped: circuit open")
         return []
     except Exception as e:
-        logger.error(f"PubMed search failed: {e}")
+        logger.error(f"PubMed search failed: {type(e).__name__}: {e}")
+        if notes is not None:
+            notes.append(f"PubMed skipped: {type(e).__name__}: {e}")
         return []
 
 
-async def _search_medlineplus_safe(query: str) -> list:
+async def _search_medlineplus_safe(query: str, notes: Optional[list] = None) -> list:
     try:
         return await _medlineplus_breaker.call(search_medlineplus, query)
     except CircuitOpenError:
         logger.warning("MedlinePlus circuit open,  skipping this source for now")
+        if notes is not None:
+            notes.append("MedlinePlus skipped: circuit open")
         return []
     except Exception as e:
-        logger.error(f"MedlinePlus search failed: {e}")
+        logger.error(f"MedlinePlus search failed: {type(e).__name__}: {e}")
+        if notes is not None:
+            notes.append(f"MedlinePlus skipped: {type(e).__name__}: {e}")
         return []
 
 
@@ -204,6 +228,7 @@ async def retriever_node(state: GraphState):
     entities = state.get("entities", [])
     if c == "G": return {}
     raw_data = []
+    notes: List[str] = []
 
     # Each source below is individually guarded,  an outage or open circuit
     # on one source degrades that source only, rather than the previous
@@ -211,7 +236,7 @@ async def retriever_node(state: GraphState):
     if c in ["A", "D", "E", "F"]:
         # 1. PubMed Search
         search_query = " AND ".join(entities) if entities else q
-        results = await _search_pubmed_safe(search_query, 5)
+        results = await _search_pubmed_safe(search_query, 5, notes)
 
         # Failures never reach here (the safe wrapper returns [] and the breaker
         # counts them); an empty list means "no results" and adds no evidence.
@@ -233,12 +258,12 @@ async def retriever_node(state: GraphState):
         # 2. MedlinePlus Search (Parallel Resource)
         # Add if explicitly educational (F) or general (A), or as fallback
         if c in ["A", "F"] or not found_pubmed or len(raw_data) < 3:
-            mpl_results = await _search_medlineplus_safe(q)
+            mpl_results = await _search_medlineplus_safe(q, notes)
             raw_data.extend([{"source": "NIH/MedlinePlus", **res} for res in mpl_results])
 
     elif c == "B":
         # Reference Ranges -> MedlinePlus is primary
-        mpl_results = await _search_medlineplus_safe(q)
+        mpl_results = await _search_medlineplus_safe(q, notes)
         raw_data.extend([{"source": "NIH/MedlinePlus", **res} for res in mpl_results])
 
     elif c == "C":
@@ -249,9 +274,11 @@ async def retriever_node(state: GraphState):
                 res = await _openfda_breaker.call(get_drug_interactions, term)
             except CircuitOpenError:
                 logger.warning("OpenFDA circuit open,  skipping this source for now")
+                notes.append("OpenFDA skipped: circuit open")
                 continue
             except Exception as e:
-                logger.error(f"OpenFDA lookup failed for '{term}': {e}")
+                logger.error(f"OpenFDA lookup failed for '{term}': {type(e).__name__}: {e}")
+                notes.append(f"OpenFDA skipped for '{term}': {type(e).__name__}: {e}")
                 continue
             if isinstance(res, dict):
                 raw_data.append({"source": "OpenFDA", "content": json.dumps(res)})
@@ -259,11 +286,11 @@ async def retriever_node(state: GraphState):
         # 2. PubMed Fallback for Interactions
         if not any(d["source"] == "OpenFDA" for d in raw_data) or len(terms) >= 2:
             pm_query = f"{terms[0]} AND {terms[1]} AND Drug Interactions" if len(terms) >= 2 else f"{terms[0]} interactions"
-            pm_results = await _search_pubmed_safe(pm_query, 3)
+            pm_results = await _search_pubmed_safe(pm_query, 3, notes)
             for r in pm_results:
                  raw_data.append({"source": "PubMed Interaction", "content": str(r)})
 
-    return {"raw_data": raw_data}
+    return {"raw_data": raw_data, "fallbacks": list(state.get("fallbacks") or []) + notes}
 
 async def synthesizer_node(state: GraphState):
     if not state["raw_data"] or state["classification"] == "G": return {}
@@ -304,4 +331,5 @@ def get_medical_graph():
 medical_app = get_medical_graph()
 
 async def run_medical_flow(query: str) -> Dict:
-    return await medical_app.ainvoke({"query": query, "classification": "", "raw_data": [], "structured_response": None, "conflicts": [], "error": None})
+    return await medical_app.ainvoke({"query": query, "classification": "", "raw_data": [], "structured_response": None,
+                                      "conflicts": [], "error": None, "errors": [], "fallbacks": []})

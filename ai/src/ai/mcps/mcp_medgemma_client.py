@@ -12,19 +12,28 @@ load_dotenv()
 MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://localhost:8000/mcp/query")
 LLAMACPP_API_BASE = os.getenv("LLAMACPP_API_BASE", "http://localhost:5000/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "MedGemma")
+# Explicit timeouts (LR-B08); the OpenAI SDK default is 600 s.
+MCP_TIMEOUT_S = float(os.getenv("MCP_TOOL_TIMEOUT_S", "120"))
+LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "120"))
+LLM_CONNECT_TIMEOUT_S = float(os.getenv("LLM_CONNECT_TIMEOUT_S", "10"))
 
 async def call_mcp_tool(query: str):
     """Calls the local Medical MCP server."""
     async with httpx.AsyncClient() as client:
         try:
-            response = await client.post(MCP_SERVER_URL, json={"query": query}, timeout=60.0)
+            response = await client.post(MCP_SERVER_URL, json={"query": query}, timeout=MCP_TIMEOUT_S)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": f"{type(e).__name__}: {e}"}
 
 async def main():
-    client = AsyncOpenAI(base_url=LLAMACPP_API_BASE, api_key=os.getenv("LLAMACPP_API_KEY", "sk-no-token"))
+    client = AsyncOpenAI(
+        base_url=LLAMACPP_API_BASE,
+        api_key=os.getenv("LLAMACPP_API_KEY", "sk-no-token"),
+        timeout=httpx.Timeout(LLM_TIMEOUT_S, connect=LLM_CONNECT_TIMEOUT_S),
+        max_retries=1,
+    )
     
     print("️ MedMCP + Llama.cpp Bridge Started")
     print(f" MCP Endpoint: {MCP_SERVER_URL}")

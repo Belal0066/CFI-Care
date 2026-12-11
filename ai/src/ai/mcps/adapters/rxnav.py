@@ -1,4 +1,5 @@
 import httpx
+from adapters.timeouts import rxnav_timeout_s
 from typing import Optional
 
 BASE_URL = "https://rxnav.nlm.nih.gov/REST"
@@ -19,7 +20,7 @@ async def normalize_drug_name(term: str) -> Optional[str]:
                 "term": term,
                 "maxEntries": 1
             }
-            resp = await client.get(url, params=params, timeout=5.0)
+            resp = await client.get(url, params=params, timeout=rxnav_timeout_s())
             resp.raise_for_status()
             data = resp.json()
             
@@ -41,7 +42,7 @@ async def normalize_drug_name(term: str) -> Optional[str]:
             # Optional: Get property to confirm name, or just use the approximate term returned?
             # Creating a second call to get properties is safer for canonicalization.
             prop_url = f"{BASE_URL}/rxcui/{rxcui}/properties.json"
-            prop_resp = await client.get(prop_url, timeout=5.0)
+            prop_resp = await client.get(prop_url, timeout=rxnav_timeout_s())
             prop_resp.raise_for_status()
             prop_data = prop_resp.json()
             

@@ -144,9 +144,13 @@ def classify_mcp_question_type(query: str) -> str:
 
 def get_llm_client():
     """Get a fresh LLM client connection."""
+    # Explicit timeout and retry cap: the SDK default is 600 s with 2 retries,
+    # which lets one hung call stall an evaluation for half an hour.
     client = OpenAI(
         base_url=LLAMA_API_BASE,
         api_key=config.active_llm_api_key or "sk-no-key",
+        timeout=config.llm_httpx_timeout(),
+        max_retries=config.llm_max_retries,
     )
     # The graph calls the raw OpenAI client, which LangGraph callbacks don't
     # see; wrap it so LangSmith traces the LLM calls too. (Phoenix captures
@@ -158,6 +162,33 @@ def get_llm_client():
         except ImportError:
             pass
     return client
+
+
+# ---- Error and fallback recording (LR-B08) ----
+# State has no reducers, so each helper returns the full new list for the
+# node to put in its update.
+
+def _issue(node: str, err: Any, what: str = "") -> Dict[str, Any]:
+    etype = type(err).__name__ if isinstance(err, BaseException) else "Error"
+    message = f"{what}: {err}" if what else str(err)
+    return {"node": node, "type": etype, "message": message[:500]}
+
+
+def _add_error(state: Dict[str, Any], node: str, err: Any, what: str = "") -> List[Dict[str, Any]]:
+    entry = _issue(node, err, what)
+    logger.error(f"[{node}] error {entry['type']}: {entry['message']}")
+    return list(state.get("errors") or []) + [entry]
+
+
+def _add_fallback(state: Dict[str, Any], node: str, err: Any, what: str) -> List[Dict[str, Any]]:
+    entry = _issue(node, err, what)
+    logger.warning(f"[{node}] fallback after {entry['type']}: {entry['message']}")
+    return list(state.get("fallbacks") or []) + [entry]
+
+
+def _is_timeout(err: BaseException) -> bool:
+    import openai
+    return isinstance(err, (TimeoutError, httpx.TimeoutException, openai.APITimeoutError))
 
 
 def format_encounter_context(encounter_groups) -> str:
@@ -385,17 +416,24 @@ def _call_mcp_endpoint_protocol(original_query: str, optimized_query: str) -> Di
             return {"internet_evidence": [data]}
         except Exception as e:
             last_error = e
+            if _is_timeout(e):
+                # Retrying a hung server only multiplies the stall.
+                logger.error(f"MCP tool call timed out ({type(e).__name__}): {e}; not retrying")
+                break
             if attempt < MCP_MAX_RETRIES:
                 backoff = MCP_RETRY_BACKOFF_BASE_SEC * (2 ** attempt)
                 logger.warning(
                     f"MCP tool call failed (attempt {attempt + 1}/{MCP_MAX_RETRIES + 1}): "
-                    f"{e},  retrying in {backoff:.1f}s"
+                    f"{type(e).__name__}: {e},  retrying in {backoff:.1f}s"
                 )
                 time.sleep(backoff)
             else:
-                logger.error(f"MCP tool call failed after {MCP_MAX_RETRIES + 1} attempts: {e}")
+                logger.error(f"MCP tool call failed after {MCP_MAX_RETRIES + 1} attempts: {type(e).__name__}: {e}")
 
-    return {"internet_evidence": [{"error": f"MCP tool call failed: {last_error}"}]}
+    return {"internet_evidence": [{
+        "error": f"MCP tool call failed: {type(last_error).__name__}: {last_error}",
+        "error_type": type(last_error).__name__,
+    }]}
 
 
 def _parse_mcp_tool_result(content: Any) -> Dict[str, Any]:
@@ -454,9 +492,9 @@ def _call_mcp_endpoint_rest(original_query: str, optimized_query: str) -> Dict[s
 
     logger.info(f"Querying MCP at {MCP_SERVER_URL} for: {optimized_query[:80]}...")
 
-    with httpx.Client() as client:
+    with httpx.Client(timeout=config.mcp_httpx_timeout()) as client:
         try:
-            resp = client.post(MCP_SERVER_URL, json={"query": optimized_query}, timeout=60.0)
+            resp = client.post(MCP_SERVER_URL, json={"query": optimized_query})
             if resp.status_code == 200:
                 data = resp.json()
                 logger.info(f"MCP returned classification: {data.get('classification', 'N/A')}")
@@ -467,11 +505,11 @@ def _call_mcp_endpoint_rest(original_query: str, optimized_query: str) -> Dict[s
                 logger.error(f"MCP returned status {resp.status_code}")
                 return {"internet_evidence": [{"error": f"MCP Error {resp.status_code}"}]}
         except httpx.ConnectError as e:
-            logger.error(f"MCP Connection failed: {e}")
-            return {"internet_evidence": [{"error": "MCP Server not reachable"}]}
+            logger.error(f"MCP Connection failed: {type(e).__name__}: {e}")
+            return {"internet_evidence": [{"error": "MCP Server not reachable", "error_type": type(e).__name__}]}
         except Exception as e:
-            logger.error(f"MCP query failed: {e}")
-            return {"internet_evidence": [{"error": str(e)}]}
+            logger.error(f"MCP query failed: {type(e).__name__}: {e}")
+            return {"internet_evidence": [{"error": f"{type(e).__name__}: {e}", "error_type": type(e).__name__}]}
 
 
 MAX_AUDIT_RETRIES = 2
@@ -738,15 +776,20 @@ def retrieve_patient_context(state: ClinicalAgentState) -> Dict[str, Any]:
     retrieval_confidence = 0.0
     retrieval_avg_top3 = 0.0
     has_insufficient_data = False
+    # Exception from the Qdrant path, if any; recorded below.
+    primary_error: Optional[Exception] = None
+    dense_topk = retriever_config.retrieval_gating_mode == "dense_topk"
 
     # ── Path A: Qdrant HybridRetriever (primary) ──
-    if retriever_config.retrieval_gating_mode == "dense_topk":
+    if dense_topk:
         try:
             result = _retrieve_dense_topk(state, patient_id, prompt, intent)
             if result["encounter_groups"] or not documents:
+                result["retrieval_path"] = "qdrant_dense_topk"
                 return result
         except Exception as e:
-            logger.warning(f"HybridRetriever failed ({e}), falling back to ContextRetriever")
+            primary_error = e
+            logger.warning(f"HybridRetriever failed ({type(e).__name__}: {e}), falling back to ContextRetriever")
 
     # Legacy gating (RRF scores against per-intent thresholds). Kept only so
     # fix F1 can be measured before/after; see retrieval_gating_mode.
@@ -784,10 +827,12 @@ def retrieve_patient_context(state: ClinicalAgentState) -> Dict[str, Any]:
                     "retrieval_avg_top3": retrieval_avg_top3,
                     "has_insufficient_data": has_insufficient_data,
                     "retrieval_grade": _grade_retrieval(retrieval_avg_top3),
+                    "retrieval_path": "qdrant_legacy",
                 }
 
         except Exception as e:
-            logger.warning(f"HybridRetriever failed ({e}), falling back to ContextRetriever")
+            primary_error = e
+            logger.warning(f"HybridRetriever failed ({type(e).__name__}: {e}), falling back to ContextRetriever")
 
     # ── Path B: ContextRetriever fallback (requires local documents) ──
     if documents:
@@ -839,21 +884,37 @@ def retrieve_patient_context(state: ClinicalAgentState) -> Dict[str, Any]:
         
         encounter_groups.sort(key=lambda x: x.score, reverse=True)
 
-        return {
+        why = primary_error if primary_error is not None else "Qdrant returned no resources"
+        update = {
             "encounter_groups": encounter_groups,
             "retrieval_confidence": retrieval_confidence,
             "retrieval_avg_top3": retrieval_avg_top3,
             "has_insufficient_data": has_insufficient_data,
             "retrieval_grade": _grade_retrieval(retrieval_avg_top3),
+            "retrieval_path": "context_fallback",
+            "fallbacks": _add_fallback(state, "rag_retrieve", why, "used ContextRetriever over local documents"),
         }
+        if dense_topk:
+            # The fallback has no dense cosine, so the relevance gate cannot
+            # pass it: never report it as sufficient.
+            update["has_insufficient_data"] = True
+            if retriever_config.graded_retrieval_evaluator_enabled:
+                update["retrieval_grade"] = "insufficient"
+        return update
 
-    return {
+    update = {
         "encounter_groups": [],
         "retrieval_confidence": 0.0,
         "retrieval_avg_top3": 0.0,
         "has_insufficient_data": True,
         "retrieval_grade": _grade_retrieval(0.0),
+        "retrieval_path": "none",
     }
+    if primary_error is not None:
+        # Qdrant failed and there is nothing to fall back to: this is an
+        # error, not "no matching data" (which would abstain normally).
+        update["errors"] = _add_error(state, "rag_retrieve", primary_error, "patient retrieval failed")
+    return update
 
 
 def reformulate_query(state: ClinicalAgentState) -> Dict[str, Any]:
@@ -887,6 +948,7 @@ def reformulate_query(state: ClinicalAgentState) -> Dict[str, Any]:
     user_prompt = f"Original query: {original_query}\nWeak matches found: {weak_evidence_summary}"
 
     reformulated = original_query
+    fallbacks = None
     try:
         llm_client = get_llm_client()
         response = llm_client.chat.completions.create(
@@ -902,16 +964,19 @@ def reformulate_query(state: ClinicalAgentState) -> Dict[str, Any]:
         if candidate:
             reformulated = candidate
     except Exception as e:
-        logger.warning(f"Query reformulation failed, retrying with the original query: {e}")
+        fallbacks = _add_fallback(state, "reformulate_query", e, "reformulation failed, retrying with the original query")
 
     logger.info(f"Agentic retrieval reformulation (attempt {iterations}): {original_query!r} -> {reformulated!r}")
 
     # The reformulation only changes what is searched; the user's question
     # (state["query"]) and the message history stay as they were.
-    return {
+    update = {
         "retrieval_query": reformulated,
         "retrieval_iterations": iterations,
     }
+    if fallbacks is not None:
+        update["fallbacks"] = fallbacks
+    return update
 
 
 def handle_insufficient_evidence(state: ClinicalAgentState) -> Dict[str, Any]:
@@ -1065,8 +1130,10 @@ def run_deterministic_reasoning(state: ClinicalAgentState) -> Dict[str, Any]:
         response = ClinicalReasoner(retrieval_context).reason()
         return {"clinical_response": response.model_dump()}
     except Exception as e:
-        logger.error(f"Clinical reasoner failed, generating from the record context only: {e}")
-        return {"clinical_response": _degraded_reasoning(prompt, intent, str(e))}
+        return {
+            "clinical_response": _degraded_reasoning(prompt, intent, str(e)),
+            "fallbacks": _add_fallback(state, "reason", e, "reasoner failed, generating from the record context only"),
+        }
 
 def _extract_drugs_from_state(state: Dict) -> List[str]:
     """
@@ -1119,7 +1186,7 @@ def _extract_drugs_from_state(state: Dict) -> List[str]:
 MAX_REACT_ITERATIONS = retriever_config.mcp_react_max_iterations
 
 
-def _mcp_react_decide(query: str, steps: List[MCPReActStep]) -> MCPReActStep:
+def _mcp_react_decide(query: str, steps: List[MCPReActStep], notes: Optional[list] = None) -> MCPReActStep:
     """
     One reasoning step of the bounded MCP ReAct loop: ask the LLM what to
     do next given the original question and prior steps' observations.
@@ -1176,11 +1243,13 @@ def _mcp_react_decide(query: str, steps: List[MCPReActStep]) -> MCPReActStep:
         # Fail toward stopping, not toward looping further on a malformed
         # response,  the deterministic cap below is a backstop, not the
         # only line of defense.
-        logger.warning(f"MCP ReAct decision step failed ({e}),  finishing loop early")
+        logger.warning(f"MCP ReAct decision step failed ({type(e).__name__}: {e}),  finishing loop early")
+        if notes is not None:
+            notes.append(_issue("mcp_search", e, "ReAct decision step failed, finishing loop early"))
         return MCPReActStep(step_index=len(steps), thought="decision step failed, stopping", action="finish")
 
 
-def _run_mcp_react_loop(state: ClinicalAgentState) -> Dict[str, Any]:
+def _run_mcp_react_loop(state: ClinicalAgentState, notes: Optional[list] = None) -> Dict[str, Any]:
     """
     Bounded ReAct loop over MedMCP's get_medical_data tool: observe -> the
     model decides an action -> act -> observe -> ... -> finish.
@@ -1197,7 +1266,7 @@ def _run_mcp_react_loop(state: ClinicalAgentState) -> Dict[str, Any]:
     internet_evidence: List[Dict[str, Any]] = []
 
     for _ in range(MAX_REACT_ITERATIONS):
-        step = _mcp_react_decide(original_query, steps)
+        step = _mcp_react_decide(original_query, steps, notes)
 
         if step.action == "finish":
             steps.append(step)
@@ -1227,6 +1296,37 @@ def _run_mcp_react_loop(state: ClinicalAgentState) -> Dict[str, Any]:
 
 def query_mcp(state: ClinicalAgentState) -> Dict[str, Any]:
     """
+    MCP node. Runs the lookup (_query_mcp_impl) and records in state any
+    failed MCP call (errors) and any fallback taken (fallbacks), so a failed
+    lookup is never passed on as if it were empty evidence.
+    """
+    notes: List[Dict[str, Any]] = []
+    result = _query_mcp_impl(state, notes)
+    errors = list(state.get("errors") or [])
+    for block in result.get("internet_evidence") or []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("error"):
+            entry = {"node": "mcp_search", "type": block.get("error_type") or "MCPError",
+                     "message": str(block["error"])[:500]}
+            logger.error(f"[mcp_search] error {entry['type']}: {entry['message']}")
+            errors.append(entry)
+        # Errors and fallbacks reported by the MedMCP server itself.
+        for msg in block.get("errors") or []:
+            entry = {"node": "mcp_search", "type": "MedMCPError", "message": str(msg)[:500]}
+            logger.error(f"[mcp_search] server error: {entry['message']}")
+            errors.append(entry)
+        for msg in block.get("fallbacks") or []:
+            notes.append({"node": "mcp_search", "type": "MedMCPFallback", "message": str(msg)[:500]})
+    if len(errors) != len(state.get("errors") or []):
+        result["errors"] = errors
+    if notes:
+        result["fallbacks"] = list(state.get("fallbacks") or []) + notes
+    return result
+
+
+def _query_mcp_impl(state: ClinicalAgentState, notes: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
     Queries the MCP server for external evidence (DrugBank, PubMed, etc.)
 
     Flow:
@@ -1240,7 +1340,7 @@ def query_mcp(state: ClinicalAgentState) -> Dict[str, Any]:
     flow below,  off by default; with it off, behavior is unchanged.
     """
     if retriever_config.mcp_react_loop_enabled:
-        return _run_mcp_react_loop(state)
+        return _run_mcp_react_loop(state, notes)
 
     messages = state["messages"]
     raw_query = _user_query(state)
@@ -1477,7 +1577,8 @@ Think about what medical condition or topic they're referring to, then provide t
         logger.info(f"Final optimized query: {optimized_query}")
         
     except Exception as e:
-        logger.warning(f"Query optimization failed, using raw query: {e}")
+        logger.warning(f"Query optimization failed ({type(e).__name__}: {e}), using raw query")
+        notes.append(_issue("mcp_search", e, "query optimization failed, using the raw query"))
         optimized_query = raw_query
     
     # Step 2: Call MCP with the optimized query (using shared helper)
@@ -1520,6 +1621,8 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     # True when final_output is an error string rather than a generated answer;
     # such outputs get no confidence block (fix 0.3).
     generation_failed = False
+    # Failures in this node, added to state["errors"] at the end (LR-B08).
+    gen_errors: List[Dict[str, Any]] = []
     
     # =========================================================================
     # MODE 1: CHAT (MedGemma Only)
@@ -1574,7 +1677,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
             )
             final_output = response.choices[0].message.content
         except Exception as e:
-            logger.error(f"Chat generation failed: {e}")
+            gen_errors.append(_issue("generate", e, "chat generation failed"))
             generation_failed = True
             final_output = f"I apologize, but I'm having trouble connecting to the chat model. Error: {str(e)}"
 
@@ -1680,7 +1783,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                 token_logprobs=token_logprobs if token_logprobs else None
             )
         except Exception as e:
-            logger.error(f"Hybrid drug-safety generation failed: {e}")
+            gen_errors.append(_issue("generate", e, "hybrid drug-safety generation failed"))
             generation_failed = True
             final_output = f"Error generating drug safety review: {e}"
 
@@ -1761,7 +1864,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                     token_logprobs=token_logprobs if token_logprobs else None,
                 )
             except Exception as e:
-                logger.error(f"Local RAG Synthesis failed: {e}")
+                gen_errors.append(_issue("generate", e, "local RAG synthesis failed"))
                 generation_failed = True
                 final_output = explanation or f"Error generating the answer: {e}"
         else:
@@ -1772,10 +1875,18 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     # =========================================================================
     elif mode == "mcp" or (mode == "auto" and state.get("internet_evidence")):
         mcp_evidence = state.get("internet_evidence")
-        
-        if mcp_evidence:
+        # A block with "error" is a failed MCP call, not evidence: generating
+        # from it would produce an answer with no sources behind it.
+        usable_evidence = [e for e in (mcp_evidence or [])
+                           if isinstance(e, dict) and not e.get("error") and not e.get("errors")]
+
+        if mcp_evidence and not usable_evidence:
+            generation_failed = True
+            gen_errors.append(_issue("generate", "every external evidence call failed", "no answer generated"))
+            final_output = "I attempted to search external sources but the evidence service failed, so I cannot answer this."
+        elif usable_evidence:
             # Evidence processing logic
-            evidence_data = mcp_evidence[0]
+            evidence_data = usable_evidence[0]
             raw_data = evidence_data.get("raw_data", [])
             original_query = evidence_data.get("original_query", query)
             
@@ -1848,10 +1959,12 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                 )
                 
             except Exception as e:
+                gen_errors.append(_issue("generate", e, "MCP evidence synthesis failed"))
                 generation_failed = True
                 final_output = f"Error interpreting external evidence: {e}"
         else:
             generation_failed = True
+            gen_errors.append(_issue("generate", "external search returned no data", "no answer generated"))
             final_output = "I attempted to search external sources but the service returned no data."
 
     # =========================================================================
@@ -1867,6 +1980,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     # =========================================================================
     else:
         generation_failed = True
+        gen_errors.append(_issue("generate", f"invalid mode {mode!r} or missing data context", "no answer generated"))
         final_output = "System Error: Invalid mode or missing data context."
         
     # Ensure generation_confidence is defined (safe default for chat mode)
@@ -1879,12 +1993,17 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     last_human = max((i for i, m in enumerate(history) if isinstance(m, HumanMessage)), default=-1)
     turn_messages = history[: last_human + 1] + [AIMessage(content=final_output)]
 
-    return {
+    update = {
         "messages": turn_messages,
         "audit_retry_count": audit_retry_count if 'audit_retry_count' in dir() else state.get("audit_retry_count", 0),
         "generation_confidence": generation_confidence,
         "generation_failed": generation_failed,
     }
+    if gen_errors:
+        for entry in gen_errors:
+            logger.error(f"[generate] error {entry['type']}: {entry['message']}")
+        update["errors"] = list(state.get("errors") or []) + gen_errors
+    return update
 
 
 # ============================================================================
@@ -1919,16 +2038,25 @@ def generate_visualization(state: ClinicalAgentState) -> Dict[str, Any]:
     )
     observations = data["observations"]
     encounters   = data["encounters"]
+    errors = list(state.get("errors") or [])
+    fallbacks = list(state.get("fallbacks") or [])
+    qdrant_error = data.get("qdrant_error")
 
     if not observations and not encounters:
         logger.warning("No patient data available for visualization")
-        return {
+        update = {
             "viz_result": {
                 "charts": [],
                 "caption": "No patient data found in Qdrant to generate charts.",
                 "image_base64": None,
             }
         }
+        if qdrant_error is not None:
+            # Qdrant failed: "no data" here would be a wrong answer.
+            update["errors"] = _add_error(state, "visualize", qdrant_error, "chart data extraction failed")
+        return update
+    if qdrant_error is not None:
+        fallbacks = _add_fallback(state, "visualize", qdrant_error, "chart data taken from in-memory documents")
 
     # ── Step 2: Split observations into per-chart datasets ───────────────────
     renal_data = [
@@ -1956,7 +2084,7 @@ def generate_visualization(state: ClinicalAgentState) -> Dict[str, Any]:
     async def _render_all():
         charts = []
         use_rest = os.getenv("MCP_TRANSPORT", "mcp") == "rest"
-        rest_client = httpx.AsyncClient(timeout=60.0) if use_rest else None
+        rest_client = httpx.AsyncClient(timeout=config.mcp_httpx_timeout()) if use_rest else None
         try:
             for patient_data, sub_query, title in chart_configs:
                 if not patient_data:
@@ -1975,7 +2103,8 @@ def generate_visualization(state: ClinicalAgentState) -> Dict[str, Any]:
                     result["title"] = title
                     charts.append(result)
                 except Exception as e:
-                    logger.error(f"Chart render failed for {title}: {e}")
+                    errors.append(_issue("visualize", e, f"chart render failed for {title}"))
+                    logger.error(f"Chart render failed for {title}: {type(e).__name__}: {e}")
                     charts.append({
                         "image_base64": None,
                         "summary": f"Render error for {title}: {e}",
@@ -1993,14 +2122,17 @@ def generate_visualization(state: ClinicalAgentState) -> Dict[str, Any]:
         charts = loop.run_until_complete(_render_all())
         loop.close()
     except Exception as e:
-        logger.error(f"Visualization dispatch failed: {e}")
+        errors.append(_issue("visualize", e, "visualization dispatch failed"))
+        logger.error(f"Visualization dispatch failed: {type(e).__name__}: {e}")
         charts = []
 
     # Overall caption from first successful chart
     first_ok = next((c for c in charts if c.get("image_base64")), None)
-    caption = _generate_caption(observations, query) if observations else "Clinical charts generated."
+    caption_notes: List[Dict[str, Any]] = []
+    caption = _generate_caption(observations, query, caption_notes) if observations else "Clinical charts generated."
+    fallbacks.extend(caption_notes)
 
-    return {
+    update = {
         "viz_result": {
             "charts": charts,
             "caption": caption,
@@ -2010,6 +2142,11 @@ def generate_visualization(state: ClinicalAgentState) -> Dict[str, Any]:
             "chart_type": "multi",
         }
     }
+    if len(errors) != len(state.get("errors") or []):
+        update["errors"] = errors
+    if len(fallbacks) != len(state.get("fallbacks") or []):
+        update["fallbacks"] = fallbacks
+    return update
 
 
 # Upper bound on points read for one patient's charts (the largest MIMIC demo
@@ -2038,6 +2175,8 @@ def _extract_patient_data_for_viz(
 
     observations: List[Dict[str, Any]] = []
     encounters: List[Dict[str, Any]] = []
+    # Set when the Qdrant path raised; the caller records it.
+    qdrant_error: Optional[Exception] = None
 
     # --- Path A: Qdrant scroll (preferred; always filtered to one patient) ------
     try:
@@ -2093,7 +2232,8 @@ def _extract_patient_data_for_viz(
         )
 
     except Exception as e:
-        logger.warning(f"Qdrant extraction failed ({e}), trying in-memory documents")
+        logger.warning(f"Qdrant extraction failed ({type(e).__name__}: {e}), trying in-memory documents")
+        qdrant_error = e
 
         # --- Path B: In-memory documents (fallback) ---------------------------------
         if documents:
@@ -2109,7 +2249,10 @@ def _extract_patient_data_for_viz(
                     "measurements": d.get("measurements", {}),
                 })
 
-    return {"observations": observations, "encounters": encounters}
+    out: Dict[str, Any] = {"observations": observations, "encounters": encounters}
+    if qdrant_error is not None:
+        out["qdrant_error"] = qdrant_error
+    return out
 
 
 def _parse_observation_from_toon(
@@ -2247,15 +2390,15 @@ def _encounter_from_class(toon_content: str, timestamp: str) -> Optional[Dict[st
 
 
 def _generate_caption(
-    patient_data: List[Dict[str, Any]], query: str
+    patient_data: List[Dict[str, Any]], query: str, notes: Optional[list] = None
 ) -> str:
     """
     Generate a clinical caption from the raw patient data using MedGemma.
     Runs in parallel with chart rendering.
     """
     try:
-        from openai import OpenAI as SyncOpenAI
-        client = SyncOpenAI(base_url=LLAMA_API_BASE, api_key=config.active_llm_api_key)
+        # Same client (and timeouts) as every other LLM call in the graph.
+        client = get_llm_client()
 
         data_summary = []
         for d in patient_data[:15]:
@@ -2290,7 +2433,9 @@ def _generate_caption(
         return response.choices[0].message.content.strip()
 
     except Exception as e:
-        logger.warning(f"Caption generation failed: {e}")
+        logger.warning(f"Caption generation failed ({type(e).__name__}: {e}), using a rule-based caption")
+        if notes is not None:
+            notes.append(_issue("visualize", e, "caption generation failed, used a rule-based caption"))
         # Fallback: build simple caption from data
         measurements_seen = {}
         events_seen = []

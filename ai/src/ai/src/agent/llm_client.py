@@ -24,7 +24,7 @@ class OllamaClient:
         model: Optional[str] = None,
         format: str = "json",
         temperature: float = 0.7,
-        timeout: float = 120.0
+        timeout: Optional[float] = None
     ) -> Dict[str, Any]:
         """
         Generate completion from Ollama.
@@ -34,7 +34,7 @@ class OllamaClient:
             model: Model name (defaults to config.ollama_model)
             format: Output format ("json" for structured output, "" for plain text)
             temperature: Sampling temperature [0-1]
-            timeout: Request timeout in seconds
+            timeout: Read timeout in seconds (default config.llm_timeout_s)
             
         Returns:
             Response dict containing 'response' field and metadata
@@ -43,8 +43,13 @@ class OllamaClient:
         
         logger.info(f"Calling Ollama API: {self.base_url}, model={model}, format={format}")
         
+        # Connect timeout from config; read timeout from the argument or config.
+        http_timeout = httpx.Timeout(
+            timeout if timeout is not None else config.llm_timeout_s,
+            connect=config.llm_connect_timeout_s,
+        )
         try:
-            with httpx.Client(timeout=timeout) as client:
+            with httpx.Client(timeout=http_timeout) as client:
                 response = client.post(
                     f"{self.base_url}/api/generate",
                     json={
@@ -67,7 +72,7 @@ class OllamaClient:
             logger.error(f"Ollama API error: {e.response.status_code} - {e.response.text}")
             raise
         except Exception as e:
-            logger.error(f"Ollama client error: {e}")
+            logger.error(f"Ollama client error: {type(e).__name__}: {e}")
             raise
     
     def health_check(self) -> bool:

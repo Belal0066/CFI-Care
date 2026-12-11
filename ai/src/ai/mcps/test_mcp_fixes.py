@@ -408,3 +408,68 @@ class TestRouterEgress:
             router(EVAL_MODE="1")
         with pytest.raises(RuntimeError):
             router(EVAL_MODE="1", MEDMCP_USE_GROQ="true", GROQ_API_KEY="k")
+
+
+# ---------------------------------------------------------------------------
+# LR-B08  timeouts and recorded failures
+# ---------------------------------------------------------------------------
+class _HungLLM:
+    def invoke(self, *a, **k):
+        raise TimeoutError("llm hung")
+
+
+class TestTimeoutsAndRecordedFailures:
+    def test_router_llm_has_explicit_timeout_and_retry_cap(self, router):
+        r = router()
+        kw = r._created["openai"][0]
+        assert kw["timeout"] == 60.0 and kw["max_retries"] == 1
+
+    def test_router_llm_timeout_is_env_overridable(self, router):
+        r = router(MCP_LLM_TIMEOUT_S="12", MCP_LLM_MAX_RETRIES="0")
+        kw = r._created["openai"][0]
+        assert kw["timeout"] == 12.0 and kw["max_retries"] == 0
+
+    def test_groq_llm_has_explicit_timeout(self, router):
+        r = router(MEDMCP_USE_GROQ="true", GROQ_API_KEY="k")
+        assert r._created["groq"][0]["timeout"] == 60.0
+
+    def test_adapter_http_timeout_comes_from_env(self, monkeypatch):
+        seen = []
+
+        def handler(request):
+            seen.append(request.extensions.get("timeout"))
+            return httpx.Response(200, json={"esearchresult": {"idlist": []}})
+
+        monkeypatch.setenv("MCP_HTTP_TIMEOUT_S", "3")
+        patcher, _ = route_through(pubmed, handler)
+        with patcher:
+            assert run(pubmed.search_pubmed("x")) == []
+        assert seen and seen[0]["read"] == 3.0
+
+    def test_classification_failure_is_recorded_as_error(self, router):
+        r = router()
+        r.llm = _HungLLM()
+        out = run(r.classification_node({"query": "q", "classification": "", "errors": []}))
+        assert out["classification"] == "G"
+        assert out["errors"] and "TimeoutError" in out["errors"][0]
+
+    def test_summary_failure_is_recorded_as_fallback(self, router):
+        r = router()
+        r.llm = _HungLLM()
+        content = "x" * 200
+        out = run(r.summarizer_node({"query": "q", "raw_data": [{"source": "PubMed", "content": content}],
+                                     "fallbacks": []}))
+        assert out["raw_data"][0]["content"] == content, "original content kept"
+        assert out["fallbacks"] and "TimeoutError" in out["fallbacks"][0]
+
+    def test_skipped_source_is_recorded_as_fallback(self, router):
+        r = router()
+        r._pubmed_breaker = CircuitBreaker("pubmed", 3, 60.0)
+
+        def handler(request):
+            raise httpx.ConnectError("down")
+        patcher, _ = route_through(pubmed, handler)
+        with patcher:
+            out = run(r.retriever_node({"classification": "D", "query": "q", "entities": ["asthma"],
+                                        "fallbacks": []}))
+        assert any(f.startswith("PubMed skipped: ConnectError") for f in out["fallbacks"])

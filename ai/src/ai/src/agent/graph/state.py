@@ -79,6 +79,17 @@ class ClinicalAgentState(TypedDict):
     # True when the final message is an error string, not a generated answer.
     generation_failed: bool
 
+    # Failures seen on this turn (LR-B08). Each entry is
+    # {"node", "type", "message"}. A non-empty list means the answer is not
+    # trustworthy; eval/run.py counts the row as an error.
+    errors: List[Dict[str, Any]]
+    # Deliberate fallbacks taken on this turn (same shape). Not errors, but
+    # recorded so a run can show how often they happened.
+    fallbacks: List[Dict[str, Any]]
+    # Which retrieval path produced encounter_groups: "qdrant_dense_topk",
+    # "qdrant_legacy", "context_fallback" or "none".
+    retrieval_path: Optional[str]
+
     mode: str
     needs_guidelines: bool
     is_mcp_query: bool
