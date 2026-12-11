@@ -68,6 +68,21 @@ unchanged; byte-identical rebuild (when `_raw/` is cached).
 TODO (Studio): run the HL7 FHIR validator (`validator_cli.jar -version 5.0`) over `gold_fhir.jsonl`; the jar and R5
 packages are too large to download on the laptop. Java 17 is present locally.
 
+## Scoring (LR-D08)
+- `score_doc2fhir.py --set <set> --pred results.jsonl`: OCR character and word accuracy (1 - CER/WER, exact edit
+  distance, whitespace collapsed), output and R5-validity rates, field precision/recall/F1 (analyte matched by LOINC or
+  printed name, value equal), and per-field LOINC, unit (UCUM), interpretation, reference range, comparator and date
+  accuracy over all gold fields. Sliced by condition and locale; recall per hard-case tag. Two counts, lower is
+  better: `extra_values` (values matching no current or earlier-date line) and `no_value_rows_emitted_with_value`.
+- `score_rag_blocks.py --block F|G --pred ...`: Block F fail-closed rate per case and a leak count; bridge answer
+  accuracy per arm (value: the gold number appears; flag: one unambiguous high/low/normal label; abstain: refused or
+  abstained), abstention recall, answered-when-answerable, gold evidence recall (gold arm), and the arm gap.
+- Self-checks (`ai/tests/eval_data/test_scorers.py`): gold as prediction scores 1.0 on every share and 0 on both
+  counts for all three DOC2FHIR sets, Block F and both bridge arms; empty output scores 0.0 everywhere. The two
+  counts are 0 for empty output by definition (nothing was emitted), so they are read next to recall, never alone.
+- `run_doc2fhir.py --set <set> --out ...`: sends items through a running gateway one at a time, resumable, and
+  writes rows in the scorer's format with wall seconds per page.
+
 ## SHA-256 (`SHA256SUMS`)
 ```
 9e4b3c4925d6f2b5c8a55dabc595589f37e7dd530df509c982322a78570a97a9  doc2fhir/dev/gold_fhir.jsonl
