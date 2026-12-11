@@ -208,13 +208,17 @@ def parse_prometheus_counters(text: str, wanted: tuple[str, ...]) -> dict[str, f
 
 
 def server_token_totals(base_url: str) -> dict[str, float] | None:
-    """SGLang token counters (needs --enable-metrics); None when the endpoint is not available."""
+    """Server token counters (SGLang --enable-metrics, vLLM, llama.cpp --metrics); None if unavailable."""
     import httpx
     try:
         text = httpx.get(f"{base_url.rstrip('/')}/metrics", timeout=5).text
     except Exception:
         return None
-    got = parse_prometheus_counters(text, ("sglang:prompt_tokens_total", "sglang:generation_tokens_total"))
+    got = parse_prometheus_counters(text, (
+        "sglang:prompt_tokens_total", "sglang:generation_tokens_total",
+        "vllm:prompt_tokens_total", "vllm:generation_tokens_total",
+        "llamacpp:prompt_tokens_total", "llamacpp:tokens_predicted_total",
+    ))
     return got or None
 
 
@@ -305,7 +309,8 @@ def main() -> int:
     print(f"cold first request: {cold['e2e_s']:.1f}s", flush=True)
 
     warm_n = args.warmup + args.min_requests
-    sglang = os.getenv("LLAMACPP_BASE_URL", "http://sglang:30000")
+    from src.shared.config import config as app_config
+    sglang = app_config.active_llm_base_url.rstrip("/").removesuffix("/v1")
     before = server_token_totals(sglang)
     rows, wall = run_level(items, warm_n, 1, mode, pipeline)
     after = server_token_totals(sglang)

@@ -578,3 +578,16 @@ def test_no_em_dashes_in_new_or_changed_text():
         if p.is_file() and p.name != "judge_prompts.py" and chr(0x2014) in p.read_text():
             bad.append(p.name)
     assert not bad, bad
+
+
+def test_lr_b09_tools_use_the_configured_llm_url(monkeypatch):
+    # LR-B09: no hidden "sglang" host default; the graph's URL is the one checked.
+    import inspect
+    from eval import latency_bench
+    from eval.docker import preflight
+
+    for mod in (latency_bench, preflight):
+        assert "http://sglang:30000" not in inspect.getsource(mod)
+    text = "vllm:prompt_tokens_total{model=\"m\"} 10\nllamacpp:tokens_predicted_total 4\n"
+    got = latency_bench.parse_prometheus_counters(text, ("vllm:prompt_tokens_total", "llamacpp:tokens_predicted_total"))
+    assert got == {"vllm:prompt_tokens_total": 10.0, "llamacpp:tokens_predicted_total": 4.0}

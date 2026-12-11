@@ -85,7 +85,11 @@ def main() -> int:
 
     manifest: dict = {"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "git_sha": os.getenv("GIT_SHA", "unknown"),
                       "stage": stage}
-    sglang = os.getenv("LLAMACPP_BASE_URL", "http://sglang:30000").rstrip("/")
+    # Same URL the graph uses (LLM_BACKEND + LLAMACPP_BASE_URL / LIGHTNING_BASE_URL),
+    # so preflight checks the server the run will call. The eval compose sets
+    # LLAMACPP_BASE_URL to the sglang service itself.
+    from src.shared.config import config as app_config
+    sglang = app_config.active_llm_base_url.rstrip("/").removesuffix("/v1")
     served = os.getenv("LLAMACPP_MODEL", "")
     print("Preflight")
 
@@ -104,7 +108,12 @@ def main() -> int:
     manifest["served_models"] = check("sglang serves the configured model", models)
 
     def server_info():
-        info = httpx.get(f"{sglang}/get_server_info", timeout=10).json()
+        response = httpx.get(f"{sglang}/get_server_info", timeout=10)
+        if response.status_code == 404:
+            # vLLM and llama.cpp have no SGLang info route; the run manifest
+            # records their versions instead.
+            return {"engine": "not sglang (no /get_server_info)"}
+        info = response.json()
         keep = ("version", "model_path", "served_model_name", "dtype", "context_length", "random_seed",
                 "enable_deterministic_inference", "tp_size", "mem_fraction_static")
         return {k: info.get(k) for k in keep if k in info}
