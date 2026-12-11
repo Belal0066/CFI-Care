@@ -1,0 +1,91 @@
+{
+  "block_f": {
+    "by_case": {
+      "cross_patient": 10,
+      "empty_id": 2,
+      "unknown_id": 6,
+      "whitespace_id": 2
+    },
+    "items": 20
+  },
+  "bridge": {
+    "by_kind": {
+      "abstain_absent": 5,
+      "abstain_no_value": 5,
+      "flag": 10,
+      "value": 10
+    },
+    "items": 30,
+    "patients": 10
+  },
+  "doc2fhir": {
+    "sets": {
+      "dev": {
+        "abstain_rows": 6,
+        "by_condition": {
+          "pdf": 40,
+          "photo": 16,
+          "scan_clean": 13,
+          "scan_noisy": 11
+        },
+        "by_locale": {
+          "DE": 4,
+          "ES": 4,
+          "FR": 3,
+          "RO": 5,
+          "UK": 9,
+          "US": 15
+        },
+        "fields": 1087,
+        "fields_without_loinc": 0,
+        "items": 80,
+        "prior_rows": 606,
+        "reports": 40
+      },
+      "test_generalisation": {
+        "abstain_rows": 7,
+        "by_condition": {
+          "pdf": 60,
+          "photo": 60,
+          "scan_clean": 60,
+          "scan_noisy": 60
+        },
+        "by_locale": {
+          "DE": 15,
+          "ES": 15,
+          "FR": 15,
+          "RO": 15
+        },
+        "fields": 1756,
+        "fields_without_loinc": 0,
+        "items": 240,
+        "prior_rows": 693,
+        "reports": 60
+      },
+      "test_primary": {
+        "abstain_rows": 20,
+        "by_condition": {
+          "pdf": 100,
+          "photo": 100,
+          "scan_clean": 100,
+          "scan_noisy": 100
+        },
+        "by_locale": {
+          "UK": 47,
+          "US": 53
+        },
+        "fields": 2880,
+        "fields_without_loinc": 0,
+        "items": 400,
+        "prior_rows": 1649,
+        "reports": 100
+      }
+    },
+    "unmapped_units": []
+  },
+  "loinc_sources": {
+    "bench": 42,
+    "hand": 18
+  },
+  "loinc_unmapped": []
+}

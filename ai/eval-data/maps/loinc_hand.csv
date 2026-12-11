@@ -1,0 +1,19 @@
+marker_slug,loinc,display,alt_loinc,source,note
+neutrophils-percent,770-8,Neutrophils/Leukocytes in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+lymphocytes-percent,736-9,Lymphocytes/Leukocytes in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+monocytes-percent,5905-5,Monocytes/Leukocytes in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+eosinophils-percent,713-8,Eosinophils/Leukocytes in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+basophils-percent,706-2,Basophils/Leukocytes in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+neutrophils-absolute,751-8,Neutrophils [#/volume] in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+lymphocytes-absolute,731-0,Lymphocytes [#/volume] in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+monocytes-absolute,742-7,Monocytes [#/volume] in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+eosinophils-absolute,711-2,Eosinophils [#/volume] in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+basophils-absolute,704-7,Basophils [#/volume] in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,
+rdw-cv,788-0,Erythrocyte [DistWidth] in Blood by Automated count,,NLM Clinical Tables LOINC search 2026-12-11,printed as % (RDW-CV)
+tibc,2500-7,Iron binding capacity [Mass/volume] in Serum or Plasma,,NLM Clinical Tables LOINC search 2026-12-11,SI prints (µmol/L) are moles; scorer accepts the analyte code
+urea,22664-7,Urea [Moles/volume] in Serum or Plasma,3091-6,NLM Clinical Tables LOINC search 2026-12-11,printed in mmol/L; 3091-6 is the mass form
+bicarbonate-co2,2028-9,"Carbon dioxide, total [Moles/volume] in Serum or Plasma",1963-8,NLM Clinical Tables LOINC search 2026-12-11,US prints Carbon Dioxide Total; other locales print Bicarbonate (1963-8)
+thyroglobulin,3013-0,Thyroglobulin [Mass/volume] in Serum or Plasma,,NLM Clinical Tables LOINC search 2026-12-11,
+urine-creatinine,2161-8,Creatinine [Mass/volume] in Urine,,NLM Clinical Tables LOINC search 2026-12-11,
+urine-albumin,14957-5,Microalbumin [Mass/volume] in Urine,1754-1,NLM Clinical Tables LOINC search 2026-12-11,printed as Albumin or Microalbumin
+urine-acr,9318-7,Albumin/Creatinine [Mass Ratio] in Urine,14959-1,NLM Clinical Tables LOINC search 2026-12-11,

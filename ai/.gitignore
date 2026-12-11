@@ -1,6 +1,7 @@
 *.md
 !**/docs/**/*.md
 !profiles/README.md
+!eval-data/FROZEN.md
 # Byte-compiled / cached files
 __pycache__/
 *.py[cod]
@@ -87,3 +88,6 @@ src/ai/thesis.txt
 
 # Evaluation outputs (runs, scores, caches) stay on the eval host
 src/ai/results/eval-v1/
+
+# eval-data raw downloads (LR-D01)
+eval-data/_raw/
