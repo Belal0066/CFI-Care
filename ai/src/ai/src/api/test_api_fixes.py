@@ -201,3 +201,34 @@ class TestChatPatientIsolation:
             run(backend._call_viz_endpoint(backend._VizChatRequest(query="chart creatinine")))
         assert e.value.status_code == 422
         qdrant.connect.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Redis default (LR-B06)
+# ---------------------------------------------------------------------------
+class TestRedisDefault:
+    def test_default_host_is_local(self, backend):
+        if "REDIS_HOST" not in os.environ:
+            assert backend.REDIS_HOST == "localhost"
+            assert backend.REDIS_PORT == int(os.environ.get("REDIS_PORT", 6379))
+
+    def test_unreachable_redis_leaves_no_client(self, backend, monkeypatch):
+        class DeadRedis:
+            def __init__(self, **kw):
+                pass
+
+            def ping(self):
+                raise ConnectionError("refused")
+
+        monkeypatch.setattr(backend.redis, "Redis", DeadRedis)
+        monkeypatch.setattr(backend, "REDIS_HOST", "localhost")
+        backend.state.redis_client = None
+
+        async def start_and_stop():
+            async with backend.lifespan(backend.app):
+                return backend.state.redis_client
+
+        try:
+            assert run(start_and_stop()) is None
+        except Exception as exc:  # later startup steps (Qdrant) may need services
+            assert backend.state.redis_client is None, exc

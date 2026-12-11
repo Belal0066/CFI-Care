@@ -69,9 +69,11 @@ from src.shared.db_clients import qdrant_client
 from src.ingestion.service import IngestionService
 from src.shared.config import config
 
-# Connect to Remote Redis (Cloud)
-REDIS_HOST = os.getenv("REDIS_HOST", "redis-19534.c275.us-east-1-4.ec2.cloud.redislabs.com") 
-REDIS_PORT = int(os.getenv("REDIS_PORT", 19534))
+# Redis holds the demo patient store. Default is local; a remote host must be
+# set explicitly in .env (patient data should not leave the host by default).
+# REDIS_HOST="" disables Redis.
+REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
+REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "")
 if not REDIS_PASSWORD:
     logger.warning("REDIS_PASSWORD is not set,  connecting to Redis without a password.")
@@ -101,19 +103,26 @@ async def lifespan(app: FastAPI):
     logger.info("Starting Demo Backend...")
     
     # 1. Initialize Redis
-    try:
-        state.redis_client = redis.Redis(
-            host=REDIS_HOST, 
-            port=REDIS_PORT, 
-            password=REDIS_PASSWORD,
-            username="default",
-            decode_responses=True,
-            socket_connect_timeout=2
-        )
-        state.redis_client.ping()
-        logger.info(f" Connected to Remote Redis at {REDIS_HOST}")
-    except Exception as e:
-        logger.error(f"️ Could not connect to Redis at {REDIS_HOST}: {e}")
+    if not REDIS_HOST:
+        logger.info("REDIS_HOST is empty; Redis disabled")
+    else:
+        try:
+            client = redis.Redis(
+                host=REDIS_HOST,
+                port=REDIS_PORT,
+                password=REDIS_PASSWORD or None,
+                username="default" if REDIS_PASSWORD else None,
+                decode_responses=True,
+                socket_connect_timeout=2
+            )
+            client.ping()
+            state.redis_client = client
+            logger.info(f" Connected to Redis at {REDIS_HOST}:{REDIS_PORT}")
+        except Exception as e:
+            # Leave redis_client as None so endpoints report "no Redis"
+            # instead of failing on a dead connection.
+            state.redis_client = None
+            logger.error(f"️ Could not connect to Redis at {REDIS_HOST}:{REDIS_PORT}: {e}")
 
     # 2. Check Qdrant (Core client handles connection)
     try:
