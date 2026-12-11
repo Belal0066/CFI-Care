@@ -166,7 +166,10 @@ else
     if check_port $LLAMA_PORT; then
         echo -e "${YELLOW}  ️  Port $LLAMA_PORT already in use (assuming running)${NC}"
     else
-        LLAMA_MODEL="models/medgemma-1.5-4b-it-Q6_K/medgemma-1.5-4b-it-Q6_K.gguf"
+        # Overridable so a run profile can pick the weights (PLAN-LR LR-P02).
+        LLAMA_MODEL="${LLAMA_MODEL:-models/medgemma-1.5-4b-it-Q6_K/medgemma-1.5-4b-it-Q6_K.gguf}"
+        LLAMA_MMPROJ="${LLAMA_MMPROJ:-models/medgemma-1.5-4b-it-Q6_K/mmproj-F16.gguf}"
+        LLAMA_CTX="${LLAMA_CTX:-16384}"
         
         if [ ! -f "$LLAMA_MODEL" ]; then
             echo -e "${RED}   Model not found: $LLAMA_MODEL${NC}"
@@ -175,16 +178,16 @@ else
             exit 1
         fi
         
-        echo "   Model: medgemma-1.5-4b-it-Q6_K"
+        echo "   Model: $(basename "$LLAMA_MODEL")"
         echo "   Port: $LLAMA_PORT"
         
         ./llama.cpp/build/bin/llama-server \
             -m "$LLAMA_MODEL" \
-            --mmproj models/medgemma-1.5-4b-it-Q6_K/mmproj-F16.gguf \
+            --mmproj "$LLAMA_MMPROJ" \
             --host 0.0.0.0 \
             --port $LLAMA_PORT \
             -ngl -1 \
-            --ctx-size 16384 \
+            --ctx-size "$LLAMA_CTX" \
             --flash-attn on \
             > "$LOG_DIR/llama-server.log" 2>&1 &
         

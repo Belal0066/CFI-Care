@@ -1,0 +1,24 @@
+# Small-GPU smoke (PLAN-LR M-16): rag_4b_bf16's weights on an L4 (0.85 of
+# 24 GB), exercising vLLM for the RAG side. rag_rtx2070 (llama.cpp) also fits
+# an L4 and runs in G2 as is.
+name: rag_smoke_small_gpu
+system: rag
+description: medgemma-1.5-4b-it bf16 on vLLM
+result_label: smoke-small-gpu
+target_gpu: L4 24GB
+uses: [retrieval_v1, rag_services]
+engines:
+  generator:
+    engine: vllm
+    model:
+      repo: google/medgemma-1.5-4b-it
+      revision: 91850547d9f0b2fdd21aa7c5f4f3d1a8a52c243b
+      served_name: medgemma-1.5-4b-it
+      gated: true
+      disk_gb: 8.60
+    precision: bf16
+    max_context: 32768
+    gpu_memory_utilization: 0.85
+    port: 8000
+    health_path: /health
+    flags: [--max-num-seqs, "8", --limit-mm-per-prompt, '{"image":0}', --seed, "0"]

@@ -1,0 +1,46 @@
+# Small-GPU smoke (PLAN-LR M-16): the deployed rtx2070 config on an L4, so
+# both real engines (vLLM, llama.cpp) run with the real weights. Keep in step
+# with doc2fhir_rtx2070.yaml (a test checks the engines match).
+name: doc2fhir_smoke_small_gpu
+system: doc2fhir
+description: PaddleOCR-VL-1.5 (vLLM, 2.8 GiB) + gemma-4-E4B-it Q4_K_M (llama.cpp), GPU semaphore on
+result_label: smoke-small-gpu
+target_gpu: L4 24GB
+uses: [doc2fhir_services]
+app_env:
+  OCR_VLLM_URL: ${engines.ocr.openai_url}
+engines:
+  ocr:
+    engine: vllm
+    model:
+      repo: PaddlePaddle/PaddleOCR-VL-1.5
+      revision: c58f4eb0888f3eef2be7a5e9b093476b27f4af51
+      served_name: PaddleOCR-VL-1.5-0.9B
+      disk_gb: 1.93
+    # Turing has no bf16; the deployed server ran fp16.
+    precision: fp16
+    max_context: 1536
+    gpu_memory_gib: 2.8
+    port: 8118
+    health_path: /health
+    flags: [--max-num-batched-tokens, "1024", --max-num-seqs, "1", --enforce-eager, --api-server-count, "1"]
+    env:
+      PYTORCH_CUDA_ALLOC_CONF: max_split_size_mb:64,garbage_collection_threshold:0.8
+  extractor:
+    engine: llamacpp
+    model:
+      repo: unsloth/gemma-4-E4B-it-GGUF
+      revision: bfc15c382204943c3a8fff0c750b94ae2364d7a3
+      files: [gemma-4-E4B-it-Q4_K_M.gguf]
+      sha256:
+        gemma-4-E4B-it-Q4_K_M.gguf: 85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87
+      disk_gb: 4.98
+    precision: Q4_K_M
+    max_context: 4096
+    n_gpu_layers: 48
+    port: 8070
+    health_path: /health
+    flags: [--parallel, "2", --threads, "8", --temp, "0.7", --top-p, "0.95", --n-predict, "4096",
+            --cache-type-k, f16, --cache-type-v, f16, --metrics]
+notes:
+  - "Never report latency from this profile as RTX 2070 latency unless it ran on an RTX 2070."

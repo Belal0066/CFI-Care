@@ -1,0 +1,17 @@
+# Code paths only: stub OCR app and stub extractor return fixed valid output
+# (runner/stubs.py). No model, no GPU.
+name: doc2fhir_smoke_cpu
+system: doc2fhir
+description: stub OCR app + stub extractor (OpenAI-compatible), CPU only
+result_label: smoke-cpu-stub
+target_gpu: none
+uses: [doc2fhir_services]
+stub_services: [ocr_app]
+engines:
+  extractor:
+    engine: stub
+    stub_kind: extractor
+    precision: n/a
+    max_context: 2048
+    port: 8070
+    health_path: /health

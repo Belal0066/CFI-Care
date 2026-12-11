@@ -1,0 +1,33 @@
+# The one retrieval stack every RAG profile uses (PLAN-LR LR-P05). Profiles
+# may not override it, so across RAG profiles only the generator changes.
+# Embedders run on CPU through FastEmbed (src/ingestion/service.py:40,51);
+# the revisions are the HF repos FastEmbed 0.8.1 downloads from.
+name: retrieval_v1
+kind: retrieval
+retrieval:
+  dense_model: BAAI/bge-base-en-v1.5
+  dense_source_repo: Qdrant/bge-base-en-v1.5-onnx-Q
+  dense_source_revision: 199291fdd1aa89faf9c20b722dc72ad5e17aa0d0
+  dense_disk_gb: 0.21
+  sparse_model: prithivida/Splade_PP_en_v1
+  sparse_source_repo: Qdrant/Splade_PP_en_v1
+  sparse_source_revision: 600ce23fd7611e71694fcf724f46778f1ad24c1c
+  sparse_disk_gb: 0.53
+  qdrant_version: "1.7.0"
+  collection: mimic_demo_fhir
+  rrf_k: 60
+  top_k: 5
+  search_mode: hybrid
+  gating_mode: dense_topk
+services:
+  qdrant:
+    port: 6333
+    health_path: /readyz
+app_env:
+  QDRANT_HOST: 127.0.0.1
+  QDRANT_PORT: ${services.qdrant.port}
+  QDRANT_COLLECTION_NAME: ${retrieval.collection}
+  RRF_RANK_CONSTANT: ${retrieval.rrf_k}
+  RETRIEVAL_TOP_K: ${retrieval.top_k}
+  RETRIEVAL_SEARCH_MODE: ${retrieval.search_mode}
+  RETRIEVAL_GATING_MODE: ${retrieval.gating_mode}

@@ -1,0 +1,30 @@
+# The deployed generator (launch.sh:169-189): medgemma-1.5-4b-it Q6_K +
+# mmproj-F16 on llama.cpp, ctx 16384 (PLAN-LR M-14; the task text said Q4).
+# Weights from unsloth's GGUF repo (sha256 pinned); the deployed file came
+# from google/medgemma-1.5-4b-it-GGUF (gated, file list not readable without
+# a token). Compare the BWS file's sha256 when the 2070 is reachable (LR-L06).
+name: rag_rtx2070
+system: rag
+description: medgemma-1.5-4b-it Q6_K on llama.cpp (deployed config)
+result_label: rtx2070-config-on-H100
+target_gpu: any >= 8 GiB (deployed on RTX 2070)
+uses: [retrieval_v1, rag_services]
+engines:
+  generator:
+    engine: llamacpp
+    model:
+      repo: unsloth/medgemma-1.5-4b-it-GGUF
+      revision: 3855f948626b7ae42bccd082757f15078c53e758
+      files: [medgemma-1.5-4b-it-Q6_K.gguf, mmproj-F16.gguf]
+      sha256:
+        medgemma-1.5-4b-it-Q6_K.gguf: 0dd2ca26bf238712c3d6808951e7b4c26b32f1f7c3cb37389a90c4e16f5f7dc5
+        mmproj-F16.gguf: f45f0f750587494e8f976d952cb396dfaa3158662120e2f9c224fc11f3882c83
+      disk_gb: 4.04
+    precision: Q6_K
+    max_context: 16384
+    n_gpu_layers: -1
+    port: 8000
+    health_path: /health
+    flags: [--flash-attn, "on"]
+notes:
+  - "Never report latency from this profile as RTX 2070 latency unless it ran on an RTX 2070."

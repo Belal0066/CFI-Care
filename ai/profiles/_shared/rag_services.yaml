@@ -1,0 +1,20 @@
+# Processes around the RAG generator. The session driver runs the graph
+# in-process (no FastAPI backend, no Redis; PLAN-LR M-15); MedMCP is a
+# separate server the graph calls.
+name: rag_services
+kind: services
+services:
+  mcp:
+    port: 8002
+    health_path: /health
+    stub_kind: mcp
+app_env:
+  # Every RAG profile names its generator engine "generator". MedMCP's own
+  # LLM calls (LLAMACPP_API_BASE, MODEL_NAME) go to the same server.
+  LLM_BACKEND: local
+  LLAMACPP_BASE_URL: ${engines.generator.base_url}
+  LLAMACPP_MODEL: ${engines.generator.served_name}
+  LLAMACPP_API_BASE: ${engines.generator.openai_url}
+  MODEL_NAME: ${engines.generator.served_name}
+  MCP_SERVER_URL: ${services.mcp.url}/mcp/sse
+  REDIS_HOST: ""

@@ -1,0 +1,25 @@
+# Quality ceiling for the Clinical RAG generator: MedGemma 27B multimodal (the
+# variant trained on FHIR EHR data), bf16, text-only (PLAN-LR M-13 / LR-VRAM 5(iii)).
+name: rag_max_h100
+system: rag
+description: medgemma-27b-it bf16 on vLLM, images disabled
+result_label: rag-max-h100
+target_gpu: H100 80GB
+uses: [retrieval_v1, rag_services]
+engines:
+  generator:
+    engine: vllm
+    model:
+      repo: google/medgemma-27b-it
+      revision: 2d3e00ea38b50018bf5dd3aa1009457cd2d5a48f
+      served_name: medgemma-27b-it
+      gated: true
+      disk_gb: 54.86
+    precision: bf16
+    max_context: 32768
+    gpu_memory_utilization: 0.85
+    port: 8000
+    health_path: /health
+    flags: [--max-num-seqs, "4", --limit-mm-per-prompt, '{"image":0}', --seed, "0"]
+notes:
+  - "Gated: needs HF_TOKEN with the HAI-DEF licence accepted."

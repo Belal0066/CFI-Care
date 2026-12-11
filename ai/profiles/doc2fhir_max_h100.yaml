@@ -1,0 +1,42 @@
+# Quality ceiling for DOC2FHIR: the largest Gemma-4 instruct model in bf16
+# beside PaddleOCR-VL-1.5, on one H100 80GB (PLAN-LR M-13; VRAM math in
+# memory-harness/audits/agents/LR-VRAM.md section 5(i)).
+name: doc2fhir_max_h100
+system: doc2fhir
+description: PaddleOCR-VL-1.5 bf16 + gemma-4-31B-it bf16, both on vLLM
+result_label: doc2fhir-max-h100
+target_gpu: H100 80GB
+uses: [doc2fhir_services]
+app_env:
+  OCR_VLLM_URL: ${engines.ocr.openai_url}
+engines:
+  ocr:
+    engine: vllm
+    model:
+      repo: PaddlePaddle/PaddleOCR-VL-1.5
+      revision: c58f4eb0888f3eef2be7a5e9b093476b27f4af51
+      served_name: PaddleOCR-VL-1.5-0.9B
+      disk_gb: 1.93
+    precision: bf16
+    max_context: 16384
+    gpu_memory_utilization: 0.08
+    port: 8118
+    health_path: /health
+    flags: [--max-num-seqs, "16", --max-num-batched-tokens, "16384", --no-enable-prefix-caching,
+            --mm-processor-cache-gb, "0", --seed, "0"]
+  extractor:
+    engine: vllm
+    model:
+      repo: google/gemma-4-31B-it
+      revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+      served_name: gemma-4-31B-it
+      disk_gb: 62.55
+    precision: bf16
+    max_context: 16384
+    gpu_memory_utilization: 0.87
+    port: 8070
+    health_path: /health
+    flags: [--max-num-seqs, "4", --limit-mm-per-prompt, '{"image":0}', --seed, "0"]
+notes:
+  - "Tight fit: ~6.9 GiB KV (~3 sequences at 16K). Check vLLM's 'Available KV cache memory' log line on the first run."
+  - "Fallback if KV < 2.1 GiB: google/gemma-4-26B-A4B-it @ 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 (51.61 GB) at 0.85."

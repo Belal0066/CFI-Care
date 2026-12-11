@@ -1,0 +1,39 @@
+# Processes around the DOC2FHIR engines: the OCR app (PaddleOCR-VL pipeline
+# client, calls the OCR vLLM server) and the gateway (product path; the
+# session driver submits documents to it). Same ports as scripts/run.sh.
+name: doc2fhir_services
+kind: services
+services:
+  ocr_app:
+    port: 7862
+    health_path: /status
+    stub_kind: ocr_app
+  gateway:
+    port: 8001
+    health_path: /v1/health
+  # Accepts the delivered bundle and returns 200 (runner/stubs.py). Sessions
+  # measure the AI pipeline, not the Node backend, and a failed delivery
+  # would mark a correct job FAILED.
+  downstream_stub:
+    port: 3000
+    health_path: /health
+    stub_kind: downstream
+    always_stub: true
+app_env:
+  DOC2FHIR_OCR_BASE_URL: ${services.ocr_app.url}
+  # Every DOC2FHIR profile names its extractor engine "extractor".
+  DOC2FHIR_MAPPER_BASE_URL: ${engines.extractor.base_url}
+  DOC2FHIR_STRUCTURED_MODEL_NAME: ${engines.extractor.served_name}
+  DOC2FHIR_CLASSIFIER_MODEL_NAME: ${engines.extractor.served_name}
+  DOC2FHIR_GATEWAY_PORT: ${services.gateway.port}
+  DOC2FHIR_GATEWAY_HOST: 127.0.0.1
+  OCR_APP_HOST: 127.0.0.1
+  OCR_APP_PORT: ${services.ocr_app.port}
+  DOC2FHIR_STRUCTURED_PIPELINE_ENABLED: "true"
+  # Same pipeline for every DOC2FHIR profile (PLAN-LR M-25): 2048 tokens per
+  # extractor request, the deployed per-slot context (llama.cpp ctx 4096,
+  # parallel 2). Only the models change between profiles.
+  DOC2FHIR_LLM_CONTEXT_TOKENS: "2048"
+  DOC2FHIR_GATEWAY_GPU_MAX_CONCURRENCY: "1"
+  DOC2FHIR_DOWNSTREAM_TYPE: nodejs
+  DOC2FHIR_DOWNSTREAM_DOCFHIR_URL: ${services.downstream_stub.url}/v1/docfhir/

@@ -1,0 +1,16 @@
+# Code paths only: stub generator with fixed valid answers (runner/stubs.py);
+# the real retrieval stack (Qdrant + FastEmbed on CPU) and the real graph.
+name: rag_smoke_cpu
+system: rag
+description: stub generator (OpenAI-compatible), real retrieval, CPU only
+result_label: smoke-cpu-stub
+target_gpu: none
+uses: [retrieval_v1, rag_services]
+engines:
+  generator:
+    engine: stub
+    stub_kind: generator
+    precision: n/a
+    max_context: 16384
+    port: 8000
+    health_path: /health

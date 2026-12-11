@@ -1,0 +1,23 @@
+# Same base as the deployed Q6_K GGUF (medgemma-1.5-4b-it), in bf16, so this
+# profile vs rag_rtx2070 isolates quantization; vs rag_max_h100, model size.
+name: rag_4b_bf16
+system: rag
+description: medgemma-1.5-4b-it bf16 on vLLM
+result_label: rag-4b-bf16
+target_gpu: H100 80GB (fits an L4 at a higher fraction)
+uses: [retrieval_v1, rag_services]
+engines:
+  generator:
+    engine: vllm
+    model:
+      repo: google/medgemma-1.5-4b-it
+      revision: 91850547d9f0b2fdd21aa7c5f4f3d1a8a52c243b
+      served_name: medgemma-1.5-4b-it
+      gated: true
+      disk_gb: 8.60
+    precision: bf16
+    max_context: 32768
+    gpu_memory_utilization: 0.25
+    port: 8000
+    health_path: /health
+    flags: [--max-num-seqs, "8", --limit-mm-per-prompt, '{"image":0}', --seed, "0"]
