@@ -34,6 +34,9 @@ for key in "${!CALLER_ENV[@]}"; do
   printf -v "$key" '%s' "${CALLER_ENV[$key]}"
 done
 
+# MAPPER_PORT is the project-wide name for this port (gateway, run.sh).
+if [[ -n "${MAPPER_PORT:-}" ]]; then PORT="$MAPPER_PORT"; fi
+
 # A bare name such as "llama-server" is looked up on PATH.
 if [[ "$LLAMA_SERVER_BIN" != */* ]]; then
   LLAMA_SERVER_BIN="$(command -v "$LLAMA_SERVER_BIN" || echo "$LLAMA_SERVER_BIN")"

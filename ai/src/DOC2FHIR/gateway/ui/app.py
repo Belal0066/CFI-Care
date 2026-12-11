@@ -8,7 +8,7 @@ import pandas as pd
 
 GATEWAY_URL = os.environ.get("DOC2FHIR_GATEWAY_URL", "http://127.0.0.1:8001")
 OCR_API_URL = os.environ.get("DOC2FHIR_OCR_API_URL", "http://127.0.0.1:7862")
-MAPPER_URL = os.environ.get("DOC2FHIR_MAPPER_URL", "http://127.0.0.1:8080")
+MAPPER_URL = os.environ.get("DOC2FHIR_MAPPER_URL", "http://127.0.0.1:8070")
 
 st.set_page_config(
     page_title="DOC2FHIR Pipeline",

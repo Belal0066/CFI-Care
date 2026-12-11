@@ -65,3 +65,12 @@ def test_profile_env_wins_over_file(mapper):
 
 def test_example_has_no_home_paths():
     assert "/home/" not in (MAPPER / "config/llama-server.env.example").read_text()
+
+
+def test_one_mapper_port(mapper):
+    # LR-B07: 8070 everywhere (8080 is HAPI FHIR); MAPPER_PORT moves it.
+    root, fake_bin = mapper
+    assert "--port 8070" in _run(root, fake_bin).stdout
+    assert "--port 8075" in _run(root, fake_bin, MAPPER_PORT="8075").stdout
+    from gateway.config import GatewaySettings
+    assert GatewaySettings().mapper_base_url.endswith(":8070")

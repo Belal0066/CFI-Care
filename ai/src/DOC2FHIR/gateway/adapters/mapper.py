@@ -78,7 +78,7 @@ class MapperAdapter:
         """Initialize Mapper adapter.
 
         Args:
-            base_url: Base URL for Mapper service (e.g., http://127.0.0.1:8080)
+            base_url: Base URL for Mapper service (e.g., http://127.0.0.1:8070)
             model_name: Model identifier for logging
             timeout_sec: Request timeout in seconds
             max_retries: Maximum retries for transient failures

@@ -55,7 +55,7 @@ def load_runtime_defaults() -> dict:
 def get_session_state_defaults():
     """Initialize session state defaults."""
     if "server_url" not in st.session_state:
-        st.session_state.server_url = "http://localhost:8080"
+        st.session_state.server_url = "http://localhost:8070"
     if "system_prompt" not in st.session_state:
         st.session_state.system_prompt = load_sample_prompt()
     if "streaming_mode" not in st.session_state:
@@ -390,7 +390,7 @@ def main():
         server_url = st.text_input(
             "llama-server endpoint",
             value=st.session_state.server_url,
-            help="e.g., http://localhost:8080",
+            help="e.g., http://localhost:8070",
         )
         st.session_state.server_url = server_url
         

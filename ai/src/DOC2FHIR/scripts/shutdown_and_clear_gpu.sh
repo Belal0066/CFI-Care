@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 RUN_GPU_SCRIPT="$ROOT_DIR/scripts/run_gpu_services.sh"
 
 OCR_PORT="${OCR_PORT:-8118}"
-MAPPER_PORT="${MAPPER_PORT:-8080}"
+MAPPER_PORT="${MAPPER_PORT:-8070}"
 
 print_banner() {
   echo "== $1 =="
