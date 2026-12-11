@@ -3,7 +3,7 @@
 #   .venv/bin/python -m pytest tests                                            # DOC2FHIR, 91 tests
 #   cd src/ai && PYTHONPATH=$PWD ../../.venv/bin/python scripts/validate_system.py   # Clinical AI, 29 checks
 # Versions are the ones both suites were verified against in a fresh virtualenv.
-fastapi==0.141.1
+fastapi==0.142.2
 uvicorn==0.54.0
 httpx==0.28.1
 pydantic==2.13.5

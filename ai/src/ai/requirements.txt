@@ -1,3 +1,5 @@
+# Loose, unpinned list kept for the RTX 2070 host. Reproducible installs use
+# eval/requirements-eval.lock.txt (all pins, tested); this file is not a lock.
 # Core Infrastructure Dependencies (Ticket 1.1)
 pydantic>=2.0.0
 python-dotenv==1.0.0

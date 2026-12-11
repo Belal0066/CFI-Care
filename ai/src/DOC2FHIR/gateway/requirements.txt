@@ -1,0 +1,9 @@
+# DOC2FHIR gateway runtime (H-08). Versions match ai/src/ai/eval/requirements-eval.lock.txt,
+# which is the full tested environment the gateway also runs in on the Studio.
+fastapi==0.142.2
+uvicorn==0.54.0
+httpx==0.28.1
+pydantic==2.13.5
+python-multipart==0.0.32
+jsonschema==4.26.0
+pyyaml==6.0.3

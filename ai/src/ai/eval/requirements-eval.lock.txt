@@ -1,4 +1,5 @@
-# Pinned environment for the eval runner and MCP images (python 3.12).
+# Pinned environment for the eval runner and MCP images (python 3.12), and the
+# "app" venv on the Lightning Studio (gateway + RAG graph + eval + MCP).
 # Resolved and tested with: pytest eval/tests, scripts/validate_system.py, DOC2FHIR tests.
 # ragas 0.4.3 needs langchain-community<0.4 (0.4 removed a module ragas imports).
 aiofile==3.12.3
