@@ -11,8 +11,8 @@ if [ -d "medmcp" ]; then
 elif [ -d "mcps/medmcp" ]; then
     VENV_PATH="./mcps/medmcp/bin"
 else
-    # Fallback to absolute path in current workspace
-    VENV_PATH="/home/belal/AI_System/mcps/medmcp/bin"
+    # Fallback: the venv next to this script, wherever the repo lives
+    VENV_PATH="${MEDMCP_VENV_BIN:-$(cd "$(dirname "$0")" && pwd)/medmcp/bin}"
 fi
 
 # Kill anything on port 8002

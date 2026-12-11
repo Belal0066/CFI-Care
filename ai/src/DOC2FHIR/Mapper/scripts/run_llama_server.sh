@@ -2,8 +2,16 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-ENV_FILE="$ROOT_DIR/config/llama-server.env"
+ENV_FILE="${LLAMA_SERVER_ENV_FILE:-$ROOT_DIR/config/llama-server.env}"
 EXAMPLE_ENV="$ROOT_DIR/config/llama-server.env.example"
+ENV_KEYS=(LLAMA_SERVER_BIN MODEL_DIR MODEL_FILE SYSTEM_PROMPT_FILE HOST PORT CTX_SIZE
+          N_GPU_LAYERS PARALLEL THREADS TEMP TOP_P MAX_TOKENS)
+
+# A run profile exports these; remember them so the env file cannot override.
+declare -A CALLER_ENV=()
+for key in "${ENV_KEYS[@]}"; do
+  if [[ -n "${!key+x}" ]]; then CALLER_ENV[$key]="${!key}"; fi
+done
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing $ENV_FILE. Creating from example."
@@ -12,8 +20,24 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+# Without the git-crypt key the tracked env file is ciphertext; sourcing it
+# would run binary junk. Fall back to the readable example.
+if [[ "$(head -c 9 "$ENV_FILE" | tr -d '\0')" == "GITCRYPT" ]]; then
+  echo "Warning: $ENV_FILE is git-crypt encrypted here; using $EXAMPLE_ENV" >&2
+  ENV_FILE="$EXAMPLE_ENV"
+fi
+
 # shellcheck disable=SC1090
 source "$ENV_FILE"
+
+for key in "${!CALLER_ENV[@]}"; do
+  printf -v "$key" '%s' "${CALLER_ENV[$key]}"
+done
+
+# A bare name such as "llama-server" is looked up on PATH.
+if [[ "$LLAMA_SERVER_BIN" != */* ]]; then
+  LLAMA_SERVER_BIN="$(command -v "$LLAMA_SERVER_BIN" || echo "$LLAMA_SERVER_BIN")"
+fi
 
 if [[ ! -x "$LLAMA_SERVER_BIN" ]]; then
   echo "llama-server binary not executable: $LLAMA_SERVER_BIN"

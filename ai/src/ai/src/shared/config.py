@@ -38,7 +38,7 @@ class InfraConfig(BaseSettings):
     # SGLang Configuration (Alternative to Ollama)
     use_sglang: bool = Field(default=False, description="Use SGLang instead of Ollama")
     sglang_base_url: str = Field(default="http://localhost:30000", description="SGLang API base URL")
-    sglang_model: str = Field(default="/home/belal/AI_System/models/medgemma-1.5-4b-it", description="SGLang model path")
+    sglang_model: str = Field(default="google/medgemma-1.5-4b-it", description="SGLang model path or HF repo id")
     
     # MCP Server (SSE endpoint used by MCPToolManager)
     mcp_server_url: str = Field(default="http://localhost:8002/mcp/sse", description="MCP server SSE URL")
