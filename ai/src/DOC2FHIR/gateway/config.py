@@ -56,6 +56,7 @@ class GatewaySettings:
     queue_max_size: int = 32
     gpu_max_concurrency: int = 1
     gpu_lock_timeout_sec: int = 5
+    log_level: str = "INFO"
     ocr_stage_timeout_sec: int = 300
     mapper_stage_timeout_sec: int = 600
     downstream_stage_timeout_sec: int = 60
@@ -105,6 +106,7 @@ class GatewaySettings:
             queue_max_size=int(os.getenv("DOC2FHIR_GATEWAY_QUEUE_MAX_SIZE", str(cls.queue_max_size))),
             gpu_max_concurrency=int(os.getenv("DOC2FHIR_GATEWAY_GPU_MAX_CONCURRENCY", str(cls.gpu_max_concurrency))),
             gpu_lock_timeout_sec=int(os.getenv("DOC2FHIR_GATEWAY_GPU_LOCK_TIMEOUT_SEC", str(cls.gpu_lock_timeout_sec))),
+            log_level=os.getenv("DOC2FHIR_GATEWAY_LOG_LEVEL", cls.log_level),
             ocr_stage_timeout_sec=int(os.getenv("DOC2FHIR_GATEWAY_OCR_STAGE_TIMEOUT_SEC", str(cls.ocr_stage_timeout_sec))),
             mapper_stage_timeout_sec=int(os.getenv("DOC2FHIR_GATEWAY_MAPPER_STAGE_TIMEOUT_SEC", str(cls.mapper_stage_timeout_sec))),
             downstream_stage_timeout_sec=int(

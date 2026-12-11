@@ -19,7 +19,7 @@ from .config import GatewaySettings
 from .job_event_bus import JobEventBus
 from .job_queue import InMemoryJobQueue, QueueFullError
 from .models import ErrorResponse, HealthResponse, JobStatus, JobStatusResponse, UploadDocumentResponse
-from .observability import get_metrics
+from .observability import configure_logging, get_metrics
 from .orchestrator import JobOrchestrator
 from .repository import JobNotFoundError, JobRepository
 
@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 def create_app(settings: GatewaySettings | None = None) -> FastAPI:
     settings = settings or GatewaySettings.from_env()
     settings.ensure_directories()
+    # Without this the root logger stays at WARNING and the per-stage INFO
+    # timings from StructuredLogger are dropped.
+    configure_logging(settings.log_level)
 
     if not settings.internal_secret:
         logger.warning(

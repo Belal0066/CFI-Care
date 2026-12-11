@@ -12,10 +12,11 @@ from typing import Any, Iterator, Optional
 # Configure structured logging
 def configure_logging(log_level: str = "INFO") -> None:
     """Configure JSON structured logging."""
-    logging.basicConfig(
-        level=getattr(logging, log_level.upper(), logging.INFO),
-        format="%(message)s",
-    )
+    level = getattr(logging, log_level.upper(), logging.INFO)
+    # basicConfig does nothing when the root logger already has a handler
+    # (uvicorn, pytest), so set the level explicitly as well.
+    logging.basicConfig(level=level, format="%(message)s")
+    logging.getLogger().setLevel(level)
 
 
 class StructuredLogger:
