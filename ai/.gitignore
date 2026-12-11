@@ -2,6 +2,7 @@
 !**/docs/**/*.md
 !profiles/README.md
 !eval-data/FROZEN.md
+!studio/README.md
 # Byte-compiled / cached files
 __pycache__/
 *.py[cod]
