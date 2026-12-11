@@ -125,6 +125,41 @@ def test_f1_retry_widens_instead_of_lowering_bar(monkeypatch):
     assert out == {"retrieval_iterations": 1, "retrieval_top_k": 10, "retrieval_use_intent_filter": False}
 
 
+def test_f1_gate_ignores_rrf_score(monkeypatch):
+    # LR-B01: the gate reads the dense cosine, never the RRF score.
+    from src.agent.graph import nodes
+
+    monkeypatch.setattr(retriever_config, "relevance_gate_threshold", 0.6)
+    monkeypatch.setattr(retriever_config, "relevance_gate_ambiguous_threshold", 0.5)
+
+    def group(rrf, cosine):
+        return EncounterGroup(encounter_id="r0", score=cosine, chunks=[
+            RetrievedContext(anchor_id="r0", anchor_content="x", score=rrf,
+                             parent_node_id="r0", dense_cosine=cosine)])
+
+    for rrf, cosine, insufficient in ((0.001, 0.9, False), (0.9, 0.1, True)):
+        class FakeRetriever:
+            def search_topk_resources(self, **kw):
+                return [group(rrf, cosine)]
+        monkeypatch.setattr(nodes, "HybridRetriever", FakeRetriever)
+        out = nodes._retrieve_dense_topk({"retrieval_top_k": None}, "p1", "q", "diagnosis")
+        assert out["has_insufficient_data"] is insufficient
+
+
+def test_f1_legacy_rrf_mode_needs_eval_mode(monkeypatch):
+    from pydantic import ValidationError
+    from src.retrieval.config import RetrieverConfig
+
+    monkeypatch.delenv("EVAL_MODE", raising=False)
+    assert RetrieverConfig().retrieval_gating_mode == "dense_topk"
+    with pytest.raises(ValidationError):
+        RetrieverConfig(retrieval_gating_mode="legacy_rrf_threshold")
+    with pytest.raises(ValidationError):
+        RetrieverConfig(retrieval_gating_mode="rrf")
+    monkeypatch.setenv("EVAL_MODE", "1")
+    assert RetrieverConfig(retrieval_gating_mode="legacy_rrf_threshold").retrieval_gating_mode == "legacy_rrf_threshold"
+
+
 # ---------------------------------------------------------------- F2
 
 class FakeLLM:

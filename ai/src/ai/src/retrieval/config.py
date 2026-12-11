@@ -1,5 +1,7 @@
 from pydantic_settings import BaseSettings
-from pydantic import ConfigDict
+import os
+
+from pydantic import ConfigDict, field_validator
 from typing import Optional
 
 
@@ -31,6 +33,22 @@ class RetrieverConfig(BaseSettings):
     # keeps the old per-intent thresholds on RRF scores, only so the fix
     # can be measured before/after; do not use it for serving.
     retrieval_gating_mode: str = "dense_topk"
+
+    @field_validator("retrieval_gating_mode")
+    @classmethod
+    def _gating_mode_is_safe(cls, value: str) -> str:
+        # Serving must never gate on RRF scores (fix F1). The legacy mode is
+        # only for an explicit eval run that measures the old behaviour.
+        if value == "dense_topk":
+            return value
+        if value == "legacy_rrf_threshold":
+            if os.getenv("EVAL_MODE", "").strip().lower() in ("1", "true", "yes"):
+                return value
+            raise ValueError(
+                "retrieval_gating_mode=legacy_rrf_threshold gates on RRF scores "
+                "and is allowed only with EVAL_MODE=1"
+            )
+        raise ValueError(f"unknown retrieval_gating_mode: {value!r}")
     retrieval_top_k: int = 5
     # "hybrid" (dense + sparse, RRF), "dense" or "sparse"; single-list modes
     # exist for the retrieval ablation (E002).
