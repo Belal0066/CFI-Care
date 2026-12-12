@@ -56,7 +56,9 @@ if [[ "${SKIP_PIP:-0}" != 1 ]]; then
   # 1.30 is a CUDA 13 build; the extras bring its CUDA runtime and cuDNN wheels.
   ort="$(pin onnxruntime | cut -d= -f3)"
   "${UV[@]}" pip uninstall -q -p "$PY" onnxruntime || true
-  "${UV[@]}" pip install -q -p "$PY" "onnxruntime-gpu[cuda,cudnn]==$ort"
+  # Both wheels install into one onnxruntime/ folder, so removing the CPU one also breaks a
+  # GPU build left by an earlier run: always reinstall it.
+  "${UV[@]}" pip install -q -p "$PY" --reinstall-package onnxruntime-gpu "onnxruntime-gpu[cuda,cudnn]==$ort"
   # Build-time only: appends SPLADE's pooling to its graph (src/ingestion/splade_pooled.py).
   "${UV[@]}" pip install -q -p "$PY" "onnx==1.23.2"
 fi
