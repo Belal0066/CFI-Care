@@ -28,7 +28,8 @@ DEADLINE=$(( $(date +%s) + SESSION_TIMEOUT_S ))
 left() { echo $(( DEADLINE - $(date +%s) - ${1:-0} )); }   # seconds left, minus a reserve
 export CFI_HOME HF_HOME="${CFI_HF_HOME:-$CFI_HOME/hf}" HF_HUB_OFFLINE=1   # same place as download_models.sh
 PY="$CFI_HOME/venvs/app/bin/python"
-RUN_DIR="$CFI_HOME/runs/$(date -u +%Y%m%dT%H%M%SZ)-$PROFILE-dev$REPORTS"
+SET="${SET:-dev}"   # dev, test_primary or test_generalisation
+RUN_DIR="$CFI_HOME/runs/$(date -u +%Y%m%dT%H%M%SZ)-$PROFILE-$SET$REPORTS"
 mkdir -p "$RUN_DIR"
 cd "$REPO/ai"
 
@@ -44,17 +45,17 @@ trap cleanup EXIT
 trap 'echo "interrupted"; exit 130' INT TERM
 
 echo "== files (sha256-checked; no-op when present)"
-"$PY" eval-data/fetch_corpus_files.py dev
+"$PY" eval-data/fetch_corpus_files.py "$SET"
 echo "== up $PROFILE -> $RUN_DIR"
 timeout --signal=INT "$(left 240)" "$PY" -m runner.session up "$PROFILE" --run-dir "$RUN_DIR"
 python3 -m runner.profile_run "$RUN_DIR" > "$RUN_DIR/profile_run.log" 2>&1 &   # stops with the session
 echo "== run $REPORTS dev reports${CONDITIONS:+ ($CONDITIONS only)} ($(left 180)s left before the cap; 180s kept for scoring and shutdown)"
-timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set dev --limit "$REPORTS" ${CONDITIONS:+--conditions "$CONDITIONS"} \
+timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set "$SET" --limit "$REPORTS" ${CONDITIONS:+--conditions "$CONDITIONS"} \
   --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "run stopped early (exit $?); partial results kept"
 if [[ -n "${TOPUP:-}" && "$(left 180)" -gt 60 ]]; then
   echo "== top-up ${TOPUP%%:*}, first ${TOPUP##*:} reports ($(left 180)s left)"
-  timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set dev --conditions "${TOPUP%%:*}" \
+  timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set "$SET" --conditions "${TOPUP%%:*}" \
     --limit "${TOPUP##*:}" --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "top-up stopped early (exit $?); partial results kept"
 fi
 echo "== score"
-"$PY" eval-data/score_doc2fhir.py --set dev --pred "$RUN_DIR/doc2fhir_dev.jsonl" --only-predicted --out "$RUN_DIR/scores.json"
+"$PY" eval-data/score_doc2fhir.py --set "$SET" --pred "$RUN_DIR/doc2fhir_dev.jsonl" --only-predicted --out "$RUN_DIR/scores.json"
