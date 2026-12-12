@@ -725,7 +725,8 @@ def _retrieve_dense_topk(state: ClinicalAgentState, patient_id: str, query: str,
     """
     k = state.get("retrieval_top_k") or retriever_config.retrieval_top_k
     use_filter = state.get("retrieval_use_intent_filter", True)
-    groups = HybridRetriever().search_topk_resources(
+    retriever = HybridRetriever()
+    groups = retriever.search_topk_resources(
         patient_id=patient_id,
         query=query,
         k=k,
@@ -733,6 +734,7 @@ def _retrieve_dense_topk(state: ClinicalAgentState, patient_id: str, query: str,
         use_intent_filter=use_filter,
         mode=retriever_config.retrieval_search_mode,
     )
+    searched = getattr(retriever, "last_search", None) or {}
     max_cosine = max((g.score for g in groups), default=0.0)
     top3 = [g.score for g in sorted(groups, key=lambda g: g.score, reverse=True)[:3]]
     avg_top3 = sum(top3) / len(top3) if top3 else 0.0
@@ -747,6 +749,9 @@ def _retrieve_dense_topk(state: ClinicalAgentState, patient_id: str, query: str,
         "retrieval_avg_top3": avg_top3,
         "has_insufficient_data": insufficient,
         "retrieval_grade": _grade_retrieval(max_cosine),
+        "retrieval_mode_effective": searched.get("mode_effective"),
+        **({"fallbacks": _add_fallback(state, "rag_retrieve", searched["fallback"], "hybrid retrieval degraded to dense-only")}
+           if searched.get("fallback") else {}),
     }
 
 

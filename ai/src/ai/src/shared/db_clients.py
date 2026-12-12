@@ -23,21 +23,48 @@ class QdrantVectorClient:
         self.collection_name = config.qdrant_collection_name
         self.dimension = config.embedding_dimension
         self.sparse_vector_name = "text-sparse"
-    
-    def connect(self) -> QdrantClient:
-        """Establish connection to Qdrant."""
+        self._created = False   # writer path: collection exists (may be empty)
+        self._verified = False  # reader path: collection exists and has points
+
+    def connect(self, create_if_missing: bool = False) -> QdrantClient:
+        """Connect to Qdrant.
+
+        Only writers (ingestion) pass create_if_missing=True. Readers get a
+        CollectionNotReadyError for a missing or empty collection: creating it
+        here made a wrong collection name look like "no evidence", so the agent
+        abstained and must-abstain eval items passed for free (audit RAG-A06).
+        """
         if self.client is None:
             self.client = QdrantClient(
                 host=config.qdrant_host,
                 port=config.qdrant_port
             )
             logger.info(f"Connected to Qdrant at {config.qdrant_host}:{config.qdrant_port}")
-            self._ensure_collection()
+        if create_if_missing:
+            if not self._created:
+                self._ensure_collection()
+                self._created = True
+        elif not self._verified:
+            self._require_populated()
+            self._verified = True
         return self.client
-    
+
+    def _require_populated(self):
+        names = [c.name for c in self.client.get_collections().collections]
+        if self.collection_name not in names:
+            raise CollectionNotReadyError(
+                f"Qdrant collection {self.collection_name!r} does not exist "
+                f"(have: {sorted(names)}); check QDRANT_COLLECTION_NAME or build the index first"
+            )
+        count = self.client.count(collection_name=self.collection_name, exact=True).count
+        if count == 0:
+            raise CollectionNotReadyError(
+                f"Qdrant collection {self.collection_name!r} is empty; build the index first"
+            )
+
     def _ensure_collection(self):
         """Initialize collection if it doesn't exist."""
-        client = self.connect()
+        client = self.client
         collections = client.get_collections().collections
         collection_names = [c.name for c in collections]
         
@@ -73,7 +100,7 @@ class QdrantVectorClient:
             sparse_values: SPLADE values
             payload: Metadata including clinical context
         """
-        client = self.connect()
+        client = self.connect(create_if_missing=True)
         try:
             # Convert string ID to UUID if needed
             import uuid
@@ -148,7 +175,7 @@ class QdrantVectorClient:
         sparse_values, payload (same fields as upsert_point).
         """
         from qdrant_client import models
-        client = self.connect()
+        client = self.connect(create_if_missing=True)
         structs = []
         for p in points:
             vec_input = {"text-dense": p["vector"]}
@@ -167,7 +194,7 @@ class QdrantVectorClient:
         Without them a patient_id filter scans every point.
         """
         from qdrant_client.models import PayloadSchemaType
-        client = self.connect()
+        client = self.connect(create_if_missing=True)
         for field in ("patient_id", "parent_node_id", "resource_type"):
             client.create_payload_index(
                 collection_name=self.collection_name,
@@ -190,6 +217,10 @@ class QdrantVectorClient:
         except Exception as e:
             logger.error(f"Qdrant health check failed: {e}")
             return False
+
+
+class CollectionNotReadyError(RuntimeError):
+    """The collection a reader needs is missing or empty."""
 
 
 # Singleton instance

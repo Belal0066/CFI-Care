@@ -1,3 +1,4 @@
+import os
 from typing import List, Dict, Any, Optional
 from collections import defaultdict
 import logging
@@ -148,6 +149,18 @@ def _require_patient_id(patient_id: Optional[str]) -> None:
         raise ValueError("patient_id is required: refusing to search without a patient filter")
 
 
+
+class RetrievalDegradedError(RuntimeError):
+    """Hybrid or sparse retrieval was requested but could not run (EVAL_MODE only)."""
+
+
+def _strict_retrieval() -> bool:
+    """Eval runs refuse a silent dense-only fallback; RAG_STRICT_RETRIEVAL overrides."""
+    flag = os.getenv("RAG_STRICT_RETRIEVAL")
+    if flag is None:
+        flag = os.getenv("EVAL_MODE", "")
+    return flag.strip().lower() in ("1", "true", "yes")
+
 class HybridRetriever:
     def __init__(self, config: Optional[Any] = None):
         self.config = config or retriever_config
@@ -177,6 +190,10 @@ class HybridRetriever:
 
         dense_vector = IngestionService.get_embedding(query)
         sparse_data = IngestionService.get_sparse_embedding(query)
+        # What really ran, so a dense-only fallback is never reported as hybrid (audit RAG-A07).
+        self.last_search = {"mode_requested": mode, "mode_effective": mode, "fallback": None}
+        if mode in ("hybrid", "sparse") and not sparse_data:
+            self._degrade(mode, "sparse model unavailable or returned no vector")
 
         q_client = qdrant_client.connect()
         collection = qdrant_client.collection_name
@@ -241,6 +258,7 @@ class HybridRetriever:
 
         except Exception as e:
             logger.warning(f"Hybrid search failed ({e}), falling back to Dense-only.")
+            self._degrade(mode, f"{mode} search failed: {type(e).__name__}: {e}", cause=e)
             fallback_hits = q_client.search(
                 collection_name=collection,
                 query_vector=(self.config.dense_vector_name, dense_vector),
@@ -282,6 +300,13 @@ class HybridRetriever:
         self._last_rrf_scores = rrf_scores
 
         return results
+
+    def _degrade(self, mode: str, why: str, cause: Optional[BaseException] = None) -> None:
+        """Record a fall back to dense-only; in EVAL_MODE refuse it instead."""
+        if _strict_retrieval():
+            raise RetrievalDegradedError(f"requested {mode!r} retrieval but {why}") from cause
+        logger.warning(f"Retrieval degraded to dense-only (requested {mode}): {why}")
+        self.last_search = {"mode_requested": mode, "mode_effective": "dense", "fallback": why}
 
     def search_topk_resources(
         self,

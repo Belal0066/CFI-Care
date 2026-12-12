@@ -89,6 +89,7 @@ class ClinicalAgentState(TypedDict):
     # Which retrieval path produced encounter_groups: "qdrant_dense_topk",
     # "qdrant_legacy", "context_fallback" or "none".
     retrieval_path: Optional[str]
+    retrieval_mode_effective: Optional[str]  # dense when hybrid/sparse degraded (RAG-A07)
 
     mode: str
     needs_guidelines: bool
