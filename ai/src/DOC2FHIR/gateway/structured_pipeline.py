@@ -273,6 +273,7 @@ class StructuredPipeline:
             model_version=model_version,
             encounter_date=extraction.encounter.date if extraction.encounter else None,
             patient_id=patient_id,
+            source_text=normalized.clean_text,
         )
 
         resources = map_to_fhir(extraction, ctx)

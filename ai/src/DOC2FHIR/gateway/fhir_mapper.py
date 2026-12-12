@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import contextvars
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -32,6 +33,8 @@ class MappingContext:
     model_version: str
     encounter_date: Optional[str] = None
     patient_id: Optional[str] = None
+    # The document's text, read only to settle its day/month date order.
+    source_text: Optional[str] = None
     # Reasons that must send the document to human review (dropped or ambiguous
     # values). The mapper appends to these lists; the pipeline reads them.
     review_flags: list[str] = field(default_factory=list)
@@ -186,6 +189,25 @@ def _valid_ymd(y: int, m: int, d: int) -> bool:
         return False
 
 
+# Day/month order of the document being mapped, when one of its own dates settles it
+# ('18.12.1949' is day-first, '06/18/2026' month-first). One report uses one convention.
+_DOC_DATE_ORDER: contextvars.ContextVar[str | None] = contextvars.ContextVar("_DOC_DATE_ORDER", default=None)
+_NUMERIC_DATE = re.compile(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})\b")
+
+
+def document_date_order(texts: list[str | None]) -> str | None:
+    """'DMY' or 'MDY' when the unambiguous dates in `texts` agree, else None."""
+    seen = set()
+    for t in texts:
+        for a, b, _ in _NUMERIC_DATE.findall(t or ""):
+            a, b = int(a), int(b)
+            if a > 12 >= b:
+                seen.add("DMY")
+            elif b > 12 >= a:
+                seen.add("MDY")
+    return seen.pop() if len(seen) == 1 else None
+
+
 def _normalize_date(raw: str | None, flags: list[str] | None = None, label: str = "date") -> str | None:
     """Return a valid FHIR date or dateTime, or None.
 
@@ -230,7 +252,8 @@ def _normalize_date(raw: str | None, flags: list[str] | None = None, label: str 
             return fail("is not a valid date")
         return f"{y:04d}-{mo:02d}-{d:02d}"
 
-    m = re.match(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$", text)
+    # A printed time after the date is dropped: FHIR needs an offset with a time.
+    m = re.match(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)?$", text)
     if m:
         a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if a > 12 and b <= 12:
@@ -238,9 +261,15 @@ def _normalize_date(raw: str | None, flags: list[str] | None = None, label: str 
         elif b > 12 and a <= 12:
             mo, d = a, b
         elif a <= 12 and b <= 12:
-            if a != b:
+            order = _DOC_DATE_ORDER.get()
+            if a == b:
+                mo = d = a
+            elif order == "DMY":
+                d, mo = a, b
+            elif order == "MDY":
+                mo, d = a, b
+            else:
                 return fail("is ambiguous (day/month order not stated)")
-            mo = d = a
         else:
             return fail("is not a valid date")
         if not _valid_ymd(y, mo, d):
@@ -864,6 +893,18 @@ def _map_composition(
 
 
 def map_to_fhir(intermediate: IntermediateExtraction, ctx: MappingContext) -> list[dict[str, Any]]:
+    order = document_date_order(
+        [ctx.source_text, ctx.encounter_date, intermediate.patient.dob]
+        + [o.effective_date for o in intermediate.observations]
+    )
+    token = _DOC_DATE_ORDER.set(order)
+    try:
+        return _map_to_fhir(intermediate, ctx)
+    finally:
+        _DOC_DATE_ORDER.reset(token)
+
+
+def _map_to_fhir(intermediate: IntermediateExtraction, ctx: MappingContext) -> list[dict[str, Any]]:
     resources: list[dict[str, Any]] = []
 
     patient = intermediate.patient

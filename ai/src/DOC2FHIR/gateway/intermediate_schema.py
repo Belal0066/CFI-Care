@@ -47,7 +47,7 @@ class PatientInfo(BaseModel):
 class EncounterInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    date: Optional[str] = None
+    date: Optional[str] = Field(default=None, description="Specimen collection date of the report (header 'Collected', 'Date of collection', 'Data recoltarii', 'Fecha de extraccion'), copied exactly as printed")
     facility: Optional[str] = None
 
 
@@ -89,7 +89,7 @@ class ObservationItem(BaseModel):
     value: Optional[str] = Field(default=None, description="Raw numeric result as a string, e.g. '1.1' or '14.5'. Do NOT include units or flags here.")
     unit: Optional[str] = Field(default=None, description="Unit of measure, e.g. 'mg/dL' or 'g/dL'. Separate from value.")
     interpretation: Optional[str] = Field(default=None, description="Abnormality flag only: 'H' (high), 'L' (low), 'N' (normal). Do NOT put the numeric value here.")
-    effective_date: Optional[str] = Field(default=None, description="Collection or result date in YYYY-MM-DD format")
+    effective_date: Optional[str] = Field(default=None, description="Only if this row prints its own date, copied exactly as printed; otherwise null (the report's collection date goes in encounter.date)")
     reference_range_low: Optional[str] = Field(default=None, description="Lower bound of the reference range as a numeric string, e.g. '0.2'")
     reference_range_high: Optional[str] = Field(default=None, description="Upper bound of the reference range as a numeric string, e.g. '1.2'")
     confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Extraction confidence 0.0–1.0")
