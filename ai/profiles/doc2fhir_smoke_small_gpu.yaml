@@ -22,7 +22,8 @@ engines:
       disk_gb: 1.93
     # Turing has no bf16; the deployed server ran fp16.
     precision: fp16
-    max_context: 1536
+    # Room for a region's image prompt (under ~1,400 tokens) plus OPTION3_MAX_NEW_TOKENS (2048).
+    max_context: 4096
     gpu_memory_gib: 2.8
     port: 8118
     health_path: /health

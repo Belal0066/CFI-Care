@@ -243,3 +243,15 @@ def test_ocr_app_does_not_cap_region_output_at_128_tokens():
         p = load_profile(name)
         if "ocr_app" in p.services and "ocr_app" not in p.stub_services:
             assert int(p.app_env.get("OPTION3_MAX_NEW_TOKENS", "128")) >= 2048, name
+
+
+def test_ocr_engine_context_holds_a_region_prompt_plus_the_output_cap():
+    """vLLM 0.34 returns 400 when prompt + max_tokens > max_model_len: a 4096 cap on a
+    1536-token OCR engine failed every OCR request on the L4 (2026-12-12)."""
+    region_prompt_tokens = 1400  # run 3: prompt + 128 fitted in 1536
+    for name in list_profiles():
+        p = load_profile(name)
+        if "ocr_app" not in p.services or "ocr_app" in p.stub_services or "ocr" not in p.engines:
+            continue
+        cap = int(p.app_env.get("OPTION3_MAX_NEW_TOKENS", "128"))
+        assert region_prompt_tokens + cap <= p.engines["ocr"].max_context, name
