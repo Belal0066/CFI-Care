@@ -453,6 +453,24 @@ class TestTimeoutsAndRecordedFailures:
         assert out["classification"] == "G"
         assert out["errors"] and "TimeoutError" in out["errors"][0]
 
+    def test_classifier_without_json_defaults_to_a_as_a_recorded_fallback(self, router):
+        """RAG audit A11: a reply with no JSON silently became category A."""
+        from types import SimpleNamespace
+        r = router()
+        r.llm = SimpleNamespace(invoke=lambda msgs: SimpleNamespace(content="I think this is about drugs."))
+        out = run(r.classification_node({"query": "warfarin and aspirin?", "classification": "", "fallbacks": []}))
+        assert out["classification"] == "A"
+        assert out["fallbacks"] and "no JSON" in out["fallbacks"][0]
+
+    def test_classifier_with_json_records_no_fallback(self, router):
+        from types import SimpleNamespace
+        r = router()
+        body = '{"classification": "c", "drug_names": ["warfarin", "aspirin"], "search_keywords": [], "optimized_query": "q"}'
+        r.llm = SimpleNamespace(invoke=lambda msgs: SimpleNamespace(content=body))
+        out = run(r.classification_node({"query": "q", "classification": "", "fallbacks": []}))
+        assert out["classification"] == "C" and out["entities"] == ["warfarin", "aspirin"]
+        assert "fallbacks" not in out
+
     def test_summary_failure_is_recorded_as_fallback(self, router):
         r = router()
         r.llm = _HungLLM()

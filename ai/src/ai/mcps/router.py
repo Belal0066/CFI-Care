@@ -123,19 +123,28 @@ async def classification_node(state: GraphState):
     try:
         res = llm.invoke([SystemMessage(content="You are a medical classifier."), HumanMessage(content=prompt)])
         import re
-        m = re.search(r'\{.*\}', res.content, re.DOTALL)
-        data = json.loads(m.group(0)) if m else {"classification": "A", "search_keywords": [], "drug_names": [], "optimized_query": state["query"]}
-        
-        # Map fields to state
-        classification = data.get("classification", "A").upper()
+        m = re.search(r'\{.*\}', res.content or "", re.DOTALL)
+        data = json.loads(m.group(0)) if m else {}
+        classification = str(data.get("classification") or "").strip().upper()[:1]
+        defaulted = None
+        if classification not in "ABCDEFG" or not classification:
+            # A silent "A" sent drug-interaction (C) questions down the wrong tools, and
+            # the miss showed up as a tool failure instead (RAG audit A11).
+            defaulted = ("classifier returned no JSON" if not m else
+                         f"classifier returned classification {data.get('classification')!r}") + "; defaulted to A"
+            logger.warning(defaulted)
+            classification = "A"
         # Use drug_names for Class C, otherwise search_keywords
         entities = data.get("drug_names", []) if classification == "C" else data.get("search_keywords", [])
-        
-        return {
-            "classification": classification, 
+
+        out = {
+            "classification": classification,
             "entities": entities,
             "query": data.get("optimized_query", state["query"]) # Updated query for downstream use
         }
+        if defaulted:
+            out["fallbacks"] = list(state.get("fallbacks") or []) + [defaulted]
+        return out
     except Exception as e:
         # Still stops the flow (classification "G"), but as a recorded error,
         # not as a guardrail block the agent would answer from.
