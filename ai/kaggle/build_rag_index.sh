@@ -57,6 +57,8 @@ if [[ "${SKIP_PIP:-0}" != 1 ]]; then
   ort="$(pin onnxruntime | cut -d= -f3)"
   "${UV[@]}" pip uninstall -q -p "$PY" onnxruntime || true
   "${UV[@]}" pip install -q -p "$PY" "onnxruntime-gpu[cuda,cudnn]==$ort"
+  # Build-time only: appends SPLADE's pooling to its graph (src/ingestion/splade_pooled.py).
+  "${UV[@]}" pip install -q -p "$PY" "onnx==1.23.2"
 fi
 
 # ------------------------------------------------------------ 2. data, Qdrant, embedders
@@ -106,14 +108,17 @@ until curl -sf http://127.0.0.1:6333/readyz > /dev/null; do sleep 1; done
 
 ngpu="$(nvidia-smi -L 2>/dev/null | wc -l || true)"
 if [[ "$ngpu" -gt 0 ]]; then
-  export EMBED_CUDA_DEVICES="$(seq -s, 0 $((ngpu - 1)))"
+  # One ingest process per GPU (below); the check uses GPU 0. SPLADE pools on the GPU:
+  # stock FastEmbed pooled on the CPU and ran at 8 chunks/s on a T4, pooled 33 (2026-12-12).
+  export EMBED_CUDA_DEVICES=0 EMBED_SPARSE_POOLED=1
+  gpus=($(seq 0 $((ngpu - 1))))
 elif [[ "${CPU_OK:-0}" == 1 ]]; then
-  ngpu=1; export EMBED_CUDA_DEVICES=""
+  ngpu=1; gpus=(""); export EMBED_CUDA_DEVICES=""
 else
   echo "no GPU found (set CPU_OK=1 only for a local dry run)" >&2; exit 1
 fi
 export QDRANT_HOST=127.0.0.1 QDRANT_PORT=6333 PYTHONPATH="$REPO/ai/src/ai"
-log "GPUs: ${EMBED_CUDA_DEVICES:-none (CPU dry run)}"
+log "GPUs: ${gpus[*]:-none (CPU dry run)}"
 [[ -n "$EMBED_CUDA_DEVICES" ]] && "$PY" - <<'EOF'
 import onnxruntime as ort
 from src.ingestion.service import IngestionService as S
@@ -127,32 +132,98 @@ for name, m in (("dense", S._get_embedding_model()), ("sparse", S._get_sparse_mo
         raise SystemExit(f"{name} embedder is not on the GPU")
 EOF
 
+# Batch 32: SPLADE's token-by-vocabulary logits still live inside the graph, and batch 64 ran
+# out of memory on a 15 GB T4. No --parallel: FastEmbed's workers restart on every call.
 INGEST=("$PY" "$REPO/ai/src/ai/scripts/ingest_fhir_ndjson.py" --fhir-dir "$DATA/fhir"
-        --parallel "$ngpu" --embed-batch-size 32 --batch-size 512)
+        --embed-batch-size 32 --batch-size 512)
 
 # ------------------------------------------------------------ 4. benchmark, then build
 if [[ -z "${LIMIT:-}" ]]; then
-  log "benchmark: 2000 resources into a scratch collection"
+  log "benchmark: 2000 resources on one GPU into a scratch collection"
   t0=$(date +%s)
   QDRANT_COLLECTION_NAME=bench_scratch "${INGEST[@]}" --limit 2000 --recreate \
     --progress-file "$WORK/bench_progress.json" --manifest "$WORK/bench_manifest.json" > "$WORK/bench.log" 2>&1
   t1=$(date +%s)
   curl -sf -X DELETE http://127.0.0.1:6333/collections/bench_scratch > /dev/null
-  hours=$("$PY" -c "print(round(927109 * ($t1 - $t0) / 2000 / 3600, 1))")
-  log "benchmark: 2000 resources in $((t1 - t0)) s -> about $hours h for the 927,109 scoped resources"
-  echo "{\"bench_resources\": 2000, \"bench_sec\": $((t1 - t0)), \"projected_hours\": $hours}" > "$OUT/benchmark.json"
+  hours=$("$PY" -c "print(round(927109 * ($t1 - $t0) / 2000 / 3600 / $ngpu, 1))")
+  log "benchmark: 2000 resources in $((t1 - t0)) s on one GPU -> about $hours h for the 927,109 scoped resources on $ngpu"
+  echo "{\"bench_resources\": 2000, \"bench_sec\": $((t1 - t0)), \"gpus\": $ngpu, \"projected_hours\": $hours}" > "$OUT/benchmark.json"
   if [[ "${FORCE:-0}" != 1 ]] && "$PY" -c "import sys; sys.exit(0 if $hours > $MAX_HOURS else 1)"; then
     log "projected $hours h > MAX_HOURS=$MAX_HOURS (one Kaggle session is 12 h); stopping. FORCE=1 to run anyway."
     exit 3
   fi
 fi
 
-log "build $COLLECTION (all patients)"
-QDRANT_COLLECTION_NAME="$COLLECTION" "${INGEST[@]}" --recreate --snapshot --allow-skips ${LIMIT:+--limit "$LIMIT"} \
-  --progress-file "$WORK/build_progress.json" --manifest "$OUT/index_manifest.json" 2>&1 | tee "$WORK/build.log" \
-  | grep --line-buffered -E "indexed total|Done:|ERROR|Snapshot" || true
-status=${PIPESTATUS[0]}
-[[ $status -eq 0 ]] || { log "ingest exited $status (see $WORK/build.log)"; exit "$status"; }
+log "build $COLLECTION (all patients) on ${#gpus[@]} process(es)"
+QDRANT_COLLECTION_NAME="$COLLECTION" "$PY" - <<'PYEOF'
+from src.shared.db_clients import qdrant_client
+c = qdrant_client.connect(create_if_missing=True)
+c.delete_collection(qdrant_client.collection_name)
+qdrant_client._ensure_collection()
+qdrant_client.ensure_payload_indexes()
+PYEOF
+# Split the files into one group per process, balanced by compressed size (largest first).
+mapfile -t groups < <("$PY" - "$DATA/fhir" "${#gpus[@]}" <<'PYEOF'
+import os, sys
+d, n = sys.argv[1], int(sys.argv[2])
+files = sorted((f for f in os.listdir(d) if ".ndjson" in f), key=lambda f: -os.path.getsize(os.path.join(d, f)))
+groups, sizes = [[] for _ in range(n)], [0] * n
+for f in files:
+    i = sizes.index(min(sizes))
+    groups[i].append(f)
+    sizes[i] += os.path.getsize(os.path.join(d, f))
+for g in groups:
+    print(",".join(g))
+PYEOF
+)
+pids=()
+for i in "${!gpus[@]}"; do
+  log "process $i (GPU ${gpus[$i]:-cpu}): ${groups[$i]}"
+  EMBED_CUDA_DEVICES="${gpus[$i]}" QDRANT_COLLECTION_NAME="$COLLECTION" "${INGEST[@]}" --allow-skips \
+    --only-files "${groups[$i]}" ${LIMIT:+--limit "$LIMIT"} \
+    --progress-file "$WORK/build_progress_$i.json" --manifest "$WORK/build_manifest_$i.json" \
+    > "$WORK/build_$i.log" 2>&1 &
+  pids+=($!)
+done
+( while sleep 600; do for i in "${!gpus[@]}"; do
+    grep -E "indexed total" "$WORK/build_$i.log" | tail -1 | sed "s/^/[process $i] /"; done; done ) &
+progress_pid=$!
+status=0
+for i in "${!pids[@]}"; do
+  wait "${pids[$i]}" || { s=$?; log "process $i exited $s (see $WORK/build_$i.log)"; status=$s; }
+done
+kill $progress_pid 2>/dev/null || true
+[[ $status -eq 0 ]] || exit "$status"
+
+# One snapshot of the whole collection, and one manifest summing the per-process ones.
+QDRANT_COLLECTION_NAME="$COLLECTION" "$PY" - "$OUT/index_manifest.json" "$WORK" "${#gpus[@]}" <<'PYEOF'
+import json, sys
+from src.shared.db_clients import qdrant_client
+out, work, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
+parts = [json.load(open(f"{work}/build_manifest_{i}.json")) for i in range(n)]
+c = qdrant_client.connect(create_if_missing=False)
+info = c.get_collection(qdrant_client.collection_name)
+snap = c.create_snapshot(collection_name=qdrant_client.collection_name)
+m = {
+    "collection": qdrant_client.collection_name,
+    "points_count": info.points_count,
+    "resources_indexed": sum(p["resources_indexed"] for p in parts),
+    "points_written": sum(p["points_written"] for p in parts),
+    "resources_failed": sum(p["resources_failed"] for p in parts),
+    "failed": [f for p in parts for f in p["failed"]][:1000],
+    "skipped_shared_types": sum(p["skipped_shared_types"] for p in parts),
+    "patients": "all",
+    "files": sorted(f for p in parts for f in p["files"]),
+    "sparse": all(p["sparse"] for p in parts),
+    "limit": parts[0]["limit"],
+    "resumed": False,
+    "snapshot": snap.name if snap else None,
+    "elapsed_sec": max(p["elapsed_sec"] for p in parts),
+    "processes": n,
+}
+json.dump(m, open(out, "w"), indent=2)
+print(f"collection {m['points_count']} points from {m['resources_indexed']} resources; failed {m['resources_failed']}")
+PYEOF
 
 # ------------------------------------------------------------ 5. outputs
 snap="$(ls -t "$QDIR/snapshots/$COLLECTION"/*.snapshot | head -1)"
