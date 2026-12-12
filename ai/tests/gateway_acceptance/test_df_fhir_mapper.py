@@ -206,7 +206,9 @@ def test_no_fabricated_unknown_codes_anywhere():
 
 def test_known_loinc_still_coded():
     _, res, _ = _bundle_for(_full_extraction())
-    assert _of(res, "Observation")[0]["code"]["coding"][0] == {"system": "http://loinc.org", "code": "6690-2", "display": "Leukocytes"}
+    coding = _of(res, "Observation")[0]["code"]["coding"][0]
+    assert (coding["system"], coding["code"]) == ("http://loinc.org", "6690-2")
+    assert coding["display"].startswith("Leukocytes")
 
 
 @pytest.mark.parametrize("unit,code", [

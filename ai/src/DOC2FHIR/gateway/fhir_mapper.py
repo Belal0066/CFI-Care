@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Optional
 
+from .loinc_table import loinc_for
 from .intermediate_schema import (
     AllergyItem,
     ConditionItem,
@@ -292,68 +293,7 @@ def _normalize_date(raw: str | None, flags: list[str] | None = None, label: str 
     return fail("is not a recognised date format")
 
 
-LOINC_MAP: dict[str, tuple[str, str]] = {
-    "hemoglobin": ("718-7", "Hemoglobin"),
-    "hgb": ("718-7", "Hemoglobin"),
-    "wbc": ("6690-2", "Leukocytes"),
-    "white blood cell": ("6690-2", "Leukocytes"),
-    "white blood cells": ("6690-2", "Leukocytes"),
-    "white blood count": ("6690-2", "Leukocytes"),
-    "rbc": ("789-8", "Erythrocytes"),
-    "red blood cell": ("789-8", "Erythrocytes"),
-    "red blood cells": ("789-8", "Erythrocytes"),
-    "red blood count": ("789-8", "Erythrocytes"),
-    "platelet": ("777-3", "Platelets"),
-    "platelets": ("777-3", "Platelets"),
-    "hematocrit": ("4544-3", "Hematocrit"),
-    "hct": ("4544-3", "Hematocrit"),
-    "mcv": ("787-2", "MCV"),
-    "mch": ("785-6", "MCH"),
-    "mchc": ("786-4", "MCHC"),
-    "rdw": ("788-0", "RDW"),
-    "neutrophils": ("770-8", "Neutrophils"),
-    "lymphocytes": ("731-0", "Lymphocytes"),
-    "monocytes": ("742-7", "Monocytes"),
-    "eosinophils": ("713-8", "Eosinophils"),
-    "basophils": ("704-7", "Basophils"),
-    "differential": ("58410-2", "Differential"),
-    "glucose": ("2339-0", "Glucose"),
-    "creatinine": ("14682-9", "Creatinine"),
-    "bun": ("3094-0", "BUN"),
-    "sodium": ("2951-2", "Sodium"),
-    "potassium": ("2823-3", "Potassium"),
-    "chloride": ("2075-0", "Chloride"),
-    "bicarbonate": ("1963-6", "Bicarbonate"),
-    "calcium": ("17861-6", "Calcium"),
-    "total protein": ("2885-2", "Total Protein"),
-    "albumin": ("1751-7", "Albumin"),
-    "bilirubin total": ("1975-2", "Bilirubin.total"),
-    "bilirubin": ("1975-2", "Bilirubin.total"),
-    "alkaline phosphatase": ("6768-6", "Alkaline Phosphatase"),
-    "alt": ("1742-6", "ALT"),
-    "ast": ("1920-8", "AST"),
-    "tsh": ("3016-3", "TSH"),
-    "free t4": ("3024-7", "Free T4"),
-    "t3": ("3051-0", "T3"),
-    "vitamin d": ("35365-6", "Vitamin D"),
-    "vitamin b12": ("29579-0", "Vitamin B12"),
-    "ferritin": ("2276-4", "Ferritin"),
-    "iron": ("2498-4", "Iron"),
-    "hba1c": ("4548-4", "HbA1c"),
-    "hemoglobin a1c": ("4548-4", "HbA1c"),
-    "cholesterol total": ("2093-3", "Cholesterol Total"),
-    "total cholesterol": ("2093-3", "Cholesterol Total"),
-    "hdl": ("2085-9", "HDL"),
-    "ldl": ("18262-6", "LDL"),
-    "triglycerides": ("2571-8", "Triglycerides"),
-    "uric acid": ("3084-1", "Uric Acid"),
-    "c-reactive protein": ("1988-5", "C-reactive Protein"),
-    "crp": ("1988-5", "C-reactive Protein"),
-    "esr": ("4537-7", "ESR"),
-    "inr": ("34714-6", "INR"),
-    "pt": ("5964-2", "PT"),
-    "ptt": ("3173-2", "PTT"),
-}
+# LOINC codes come from loinc_table (printed name + unit; see its docstring).
 
 
 INTERPRETATION_CODES: dict[str, str] = {
@@ -464,11 +404,11 @@ def _quantity(value: float, unit_text: Optional[str]) -> dict[str, Any]:
     return q
 
 
-def _observation_coding(name: str | None) -> dict[str, Any]:
-    """LOINC when the name is in the local table; otherwise text only."""
+def _observation_coding(name: str | None, unit: str | None = None) -> dict[str, Any]:
+    """LOINC when the table knows the name (and, where it matters, the unit); otherwise text only."""
     if not name or not name.strip():
         return {"text": "Unspecified observation"}
-    match = LOINC_MAP.get(name.strip().lower())
+    match = loinc_for(name, unit)
     if match:
         return {"coding": [{"system": "http://loinc.org", "code": match[0], "display": match[1]}],
                 "text": name.strip()}
@@ -682,7 +622,7 @@ def _map_observation(item: ObservationItem, ctx: MappingContext) -> dict[str, An
         "id": res_id,
         "text": _narrative("Observation", item.name),
         "status": "final",
-        "code": _observation_coding(item.name),
+        "code": _observation_coding(item.name, item.unit),
         "performer": [{"display": "Unknown Lab"}],
         "extension": _item_extensions(item),
     }
