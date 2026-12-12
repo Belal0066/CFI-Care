@@ -45,7 +45,9 @@ def measured_spp(run_dir: Path, results: str) -> dict[str, tuple[float, int]]:
 def budget(run_dir: Path, price: float, margin: float, results: str = "doc2fhir_dev.jsonl") -> dict:
     spp = measured_spp(run_dir, results)
     summary = json.loads((run_dir / "summary.json").read_text()) if (run_dir / "summary.json").exists() else {}
-    startup = float(summary.get("startup_sec") or 0)
+    # summarize_run.py stores seconds per process; processes start one after another.
+    raw = summary.get("startup_sec") or 0
+    startup = float(sum(raw.values())) if isinstance(raw, dict) else float(raw)
     out = {"from_run": run_dir.name, "profile": summary.get("profile"), "measured": {c: {"sec_per_page": round(v, 2), "pages": n} for c, (v, n) in spp.items()},
            "startup_sec": startup, "margin": margin, "price_per_hour": price, "sets": {}}
     total_s = 0.0

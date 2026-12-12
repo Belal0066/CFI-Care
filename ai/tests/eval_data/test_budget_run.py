@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eval-data"))
 import budget_run as br  # noqa: E402
 
 
-def _run(tmp_path, rows, startup=60):
+def _run(tmp_path, rows, startup={"ocr": 50, "gateway": 10}):
     (tmp_path / "doc2fhir_dev.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (tmp_path / "summary.json").write_text(json.dumps({"startup_sec": startup, "profile": "p"}))
     return tmp_path
