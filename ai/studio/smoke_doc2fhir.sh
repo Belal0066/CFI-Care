@@ -3,9 +3,18 @@
 #   bash ai/studio/smoke_doc2fhir.sh [profile=doc2fhir_smoke_small_gpu] [reports=5]
 # Env: SESSION_TIMEOUT_S = hard cap for the whole GPU session (start-up + run + scoring), default 2400;
 #      gpu_guard.sh prints the value to use. GPU_PRICE_PER_HOUR (for the cost line).
+#      TOPUP="scan_noisy,photo:4" also runs the first 4 dev reports that have those conditions,
+#      in the same session (no second start-up), into the same results file.
+#      DETACH=1 re-runs this script in its own session (setsid), so it survives the shell or
+#      Claude process that started it; the log goes to $CFI_HOME/runs/latest-smoke.log.
 # Always: brings everything down on exit (also on Ctrl-C or timeout) and checks the GPU is released.
 # Output: $CFI_HOME/runs/<run_id>/{manifest.json,gpu.csv,logs/,doc2fhir_dev.jsonl,scores.json,summary.json}
 set -euo pipefail
+if [[ "${DETACH:-0}" == "1" ]]; then
+  log="${CFI_HOME:-$HOME/cfi}/runs/latest-smoke.log"; mkdir -p "$(dirname "$log")"
+  DETACH=0 setsid nohup bash "$0" "$@" > "$log" 2>&1 < /dev/null &
+  echo "detached (pid $!), log: $log"; exit 0
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=pins.env
@@ -36,8 +45,14 @@ echo "== files (sha256-checked; no-op when present)"
 "$PY" eval-data/fetch_corpus_files.py dev
 echo "== up $PROFILE -> $RUN_DIR"
 timeout --signal=INT "$(left 240)" "$PY" -m runner.session up "$PROFILE" --run-dir "$RUN_DIR"
+python3 -m runner.profile_run "$RUN_DIR" > "$RUN_DIR/profile_run.log" 2>&1 &   # stops with the session
 echo "== run $REPORTS dev reports ($(left 180)s left before the cap; 180s kept for scoring and shutdown)"
 timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set dev --limit "$REPORTS" \
   --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "run stopped early (exit $?); partial results kept"
+if [[ -n "${TOPUP:-}" && "$(left 180)" -gt 60 ]]; then
+  echo "== top-up ${TOPUP%%:*}, first ${TOPUP##*:} reports ($(left 180)s left)"
+  timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set dev --conditions "${TOPUP%%:*}" \
+    --limit "${TOPUP##*:}" --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "top-up stopped early (exit $?); partial results kept"
+fi
 echo "== score"
 "$PY" eval-data/score_doc2fhir.py --set dev --pred "$RUN_DIR/doc2fhir_dev.jsonl" --only-predicted --out "$RUN_DIR/scores.json"
