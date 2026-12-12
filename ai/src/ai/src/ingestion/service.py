@@ -36,7 +36,9 @@ def _pinned_model_kwargs(repo_var: str, revision_var: str) -> Dict[str, Any]:
         return {}
     from huggingface_hub import snapshot_download
 
-    path = snapshot_download(repo, revision=revision, local_files_only=True)
+    # Only the model files are downloaded (README and .gitattributes are not needed).
+    path = snapshot_download(repo, revision=revision, local_files_only=True,
+                             allow_patterns=["*.onnx", "*.json", "*.txt"])
     logger.info(f"Embedder {repo}@{revision[:12]} from {path}")
     return {"specific_model_path": path}
 

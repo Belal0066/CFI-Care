@@ -52,6 +52,7 @@ def tool_env() -> dict[str, str]:
         "CFI_LLAMA_SERVER_BIN": os.environ.get("CFI_LLAMA_SERVER_BIN", str(h / "llama.cpp/current/llama-server")),
         "CFI_PYTHON": os.environ.get("CFI_PYTHON", str(h / "venvs/app/bin/python")),
         "CFI_PADDLE_PYTHON": os.environ.get("CFI_PADDLE_PYTHON", str(h / "venvs/paddle/bin/python")),
+        "CFI_QDRANT_BIN": os.environ.get("CFI_QDRANT_BIN", str(h / "qdrant/current/qdrant")),
         # Not HF_HOME: Lightning presets it to ~/.cache/huggingface, outside CFI_HOME.
         "HF_HOME": os.environ.get("CFI_HF_HOME", str(h / "hf")),
     }
@@ -81,7 +82,17 @@ def service_spec(name: str, svc: Service, profile: Profile, run_dir: Path) -> La
                            "PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK": "True", "HF_HUB_OFFLINE": "1",
                            "OCR_APP_HOST": svc.host, "OCR_APP_PORT": str(svc.port), "_CWD": str(app_dir)},
                           url, 300)
-    raise SessionError(f"service {name!r}: no launcher yet (only gateway, ocr_app and stubs)")
+    if name == "qdrant":
+        # Storage lives under CFI_HOME so the built index survives machine switches.
+        storage = cfi_home() / "qdrant" / "storage"
+        return LaunchSpec(name, [env["CFI_QDRANT_BIN"]],
+                          {"QDRANT__SERVICE__HOST": svc.host, "QDRANT__SERVICE__HTTP_PORT": str(svc.port),
+                           "QDRANT__SERVICE__GRPC_PORT": str(svc.port + 1),
+                           "QDRANT__STORAGE__STORAGE_PATH": str(storage),
+                           "QDRANT__STORAGE__SNAPSHOTS_PATH": str(cfi_home() / "qdrant" / "snapshots"),
+                           "QDRANT__TELEMETRY_DISABLED": "true", "_CWD": str(cfi_home())},
+                          url, 60)
+    raise SessionError(f"service {name!r}: no launcher yet (only gateway, ocr_app, qdrant and stubs)")
 
 
 # ------------------------------------------------------------------ processes

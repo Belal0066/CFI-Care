@@ -23,7 +23,7 @@ export UV_CACHE_DIR="$CFI_HOME/uv-cache"
 export UV_LINK_MODE=copy
 mkdir -p "$BIN" "$VENVS" "$CFI_HOME/hf" "$CFI_HOME/paddlex" "$CFI_HOME/runs" "$CFI_HOME/downloads"
 
-steps=("$@"); [[ ${#steps[@]} -eq 0 ]] && steps=(app paddle paddle-cpu serve llama)
+steps=("$@"); [[ ${#steps[@]} -eq 0 ]] && steps=(app paddle paddle-cpu serve llama qdrant)
 log() { printf '[setup %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 stamp_ok() { [[ -f "$1" && "$(cat "$1")" == "$2" ]]; }
 
@@ -110,6 +110,19 @@ for step in "${steps[@]}"; do
           echo "libggml-cuda.so still has missing libraries" >&2; exit 1; fi
         ln -sfn "$(dirname "$server")" "$CFI_HOME/llama.cpp/current"
         echo "$LLAMA_CPP_SHA256 cudart-colocated" > "$dest/.cfi-stamp"
+      fi
+      ;;
+    qdrant)
+      dest="$CFI_HOME/qdrant/$QDRANT_VERSION"
+      if ! stamp_ok "$dest/.cfi-stamp" "$QDRANT_SHA256"; then
+        log "qdrant $QDRANT_VERSION"
+        fetch_checked "https://github.com/qdrant/qdrant/releases/download/v$QDRANT_VERSION/$QDRANT_TGZ" \
+          "$CFI_HOME/downloads/$QDRANT_TGZ" "$QDRANT_SHA256"
+        rm -rf "$dest"; mkdir -p "$dest"
+        tar -xzf "$CFI_HOME/downloads/$QDRANT_TGZ" -C "$dest"
+        "$dest/qdrant" --version | grep -q "$QDRANT_VERSION" || { echo "qdrant --version is not $QDRANT_VERSION" >&2; exit 1; }
+        ln -sfn "$dest" "$CFI_HOME/qdrant/current"
+        echo "$QDRANT_SHA256" > "$dest/.cfi-stamp"
       fi
       ;;
     *) echo "unknown step: $step" >&2; exit 2 ;;

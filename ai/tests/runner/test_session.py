@@ -183,3 +183,17 @@ def test_platform_hf_home_is_ignored(monkeypatch, tmp_path):
     monkeypatch.setenv("HF_HOME", "/elsewhere/.cache/huggingface")
     monkeypatch.delenv("CFI_HF_HOME", raising=False)
     assert session.tool_env()["HF_HOME"] == str(tmp_path / "hf")
+
+
+def test_qdrant_has_a_launcher_with_storage_under_cfi_home(tmp_path, monkeypatch):
+    """RAG audit A01: session up failed on every rag_* profile (no qdrant launcher)."""
+    from runner.profile import load_profile
+
+    monkeypatch.setenv("CFI_HOME", str(tmp_path))
+    monkeypatch.delenv("CFI_QDRANT_BIN", raising=False)
+    p = load_profile("rag_rtx2070")
+    spec = session.service_spec("qdrant", p.services["qdrant"], p, tmp_path)
+    assert spec.argv == [str(tmp_path / "qdrant/current/qdrant")]
+    assert spec.env["QDRANT__SERVICE__HTTP_PORT"] == "6333"
+    assert spec.env["QDRANT__STORAGE__STORAGE_PATH"].startswith(str(tmp_path))
+    assert spec.health_url.endswith("/readyz")
