@@ -86,6 +86,8 @@ CHARS_PER_TOKEN = 3
 PROMPT_OVERHEAD_TOKENS = 450  # system message + instructions + chat template
 OUTPUT_RESERVE_TOKENS = 1000
 MIN_OUTPUT_TOKENS = 256
+MAX_SPLIT_DEPTH = 4  # a truncated chunk is halved up to 4 times (1/16 of it) before failing
+MIN_SPLIT_CHARS = 150  # about two flattened table rows
 
 
 def estimate_tokens(text: str) -> int:
@@ -207,7 +209,9 @@ class StructuredExtractor:
         try:
             return self._call_extract(chunk, doc_type)
         except _OutputTruncated:
-            if depth >= 2 or len(chunk) < 400:
+            # Dense table text (flattened OCR tables) needs more halving than prose before
+            # one chunk's observations fit the output budget; give up only on a few rows.
+            if depth >= MAX_SPLIT_DEPTH or len(chunk) < MIN_SPLIT_CHARS:
                 raise ValueError(
                     "LLM output truncated at max_tokens even for a small chunk. "
                     "Increase the server context or reduce the input."
