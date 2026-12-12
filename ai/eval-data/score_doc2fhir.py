@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from scoring_common import levenshtein, norm_name, norm_text, ratio, read_jsonl, same_number  # noqa: E402
+from scoring_common import levenshtein, norm_name, norm_text, ocr_text_for_scoring, ratio, read_jsonl, same_number  # noqa: E402
 
 LOINC = "http://loinc.org"
 SCHEMA = HERE.parent / "src/DOC2FHIR/Mapper/schemas/r5/fhir.schema.json"
@@ -179,7 +179,7 @@ def score_set(set_name: str, preds: list[dict], data_dir: Path = HERE, only_pred
         obs = observations(p.get("bundle"))
         rep = score_report(gold_fields[m["report_id"]], obs)
         gt = gold_text[m["report_id"]]
-        ocr = norm_text(p.get("ocr_text") or "")
+        ocr = ocr_text_for_scoring(p.get("ocr_text") or "")
         cer = levenshtein(ocr, gt) / max(len(gt), 1)
         wer = levenshtein(ocr.split(), gt.split()) / max(len(gt.split()), 1)
         row = {"id": m["id"], "report_id": m["report_id"], "condition": m["condition"], "locale": m["locale"],
@@ -239,7 +239,8 @@ def main(argv=None) -> int:
     text = json.dumps(result, indent=2, sort_keys=True)
     if args.out:
         args.out.write_text(text + "\n")
-    print(json.dumps(result["summary"]["all"], indent=2))
+    # A run with no finished items has no "all" block (e.g. a smoke stopped early).
+    print(json.dumps(result["summary"].get("all", {"note": "no predicted items to score"}), indent=2))
     return 0
 
 

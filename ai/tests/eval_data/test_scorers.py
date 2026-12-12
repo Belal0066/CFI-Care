@@ -159,3 +159,11 @@ def test_bridge_answer_rules():
     assert sr.correct_answer(it, {"answer": f"The result was {it['gold_value']} {it['gold_unit']}."})
     assert not sr.correct_answer(it, {"answer": "The result was 99999."})
     assert not sr.correct_answer(it, {"answer": f"{it['gold_value']}", "abstained": True})
+
+
+def test_ocr_is_scored_on_flattened_tables():
+    """M-38: HTML table markup is not an OCR error; cell separators become spaces as in gold."""
+    from scoring_common import ocr_text_for_scoring
+    html = "<table><tr><td style='x'>GLUCOSE</td><td>91</td><td></td><td>mg/dL</td><td>70 - 99</td></tr></table>"
+    assert ocr_text_for_scoring(html) == "GLUCOSE 91 mg/dL 70 - 99"
+    assert ocr_text_for_scoring("Hemoglobin  13.5\ng/dL") == "Hemoglobin 13.5 g/dL"

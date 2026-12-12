@@ -84,3 +84,33 @@ def read_jsonl(path: Path) -> list[dict]:
 def ratio(num: float, den: float) -> float:
     """Share in [0, 1]; an empty denominator scores 0 (nothing produced is never 100%)."""
     return round(num / den, 6) if den else 0.0
+
+
+def _gateway_flattener():
+    """The gateway's own table flattener, loaded by path (no gateway package imports)."""
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / "src/DOC2FHIR/gateway/ocr_normalizer.py"
+    spec = importlib.util.spec_from_file_location("_cfi_ocr_normalizer", path)
+    mod = importlib.util.module_from_spec(spec)
+    import sys
+    sys.modules[spec.name] = mod  # its dataclasses look their module up while loading
+    spec.loader.exec_module(mod)
+    return mod._flatten_html_tables
+
+
+_FLATTEN = None
+_CELL_SEP = re.compile(r"\s*\|\s*")
+
+
+def ocr_text_for_scoring(raw: str) -> str:
+    """OCR text as compared with the gold transcript.
+
+    PaddleOCR-VL writes tables as HTML. Scored as is, the markup alone pushes the
+    error rate past 100% and the metric measures formatting, not reading. The text
+    is flattened with the gateway's own function (the text the pipeline reads), and
+    cell separators become spaces, as in the gold transcripts. Decided 2026-12-12 (M-38).
+    """
+    global _FLATTEN
+    if _FLATTEN is None:
+        _FLATTEN = _gateway_flattener()
+    return norm_text(_CELL_SEP.sub(" ", _FLATTEN(raw or "")))
