@@ -155,6 +155,7 @@ def initial_state(item: dict, mode: str) -> dict:
         "fallbacks": [],
         "retrieval_path": None,
         "retrieval_mode_effective": None,
+        "generation_finish_reason": None,
     }
 
 
@@ -211,6 +212,7 @@ def run_graph(item: dict, mode: str) -> dict:
         "fallbacks": state.get("fallbacks") or [],
         "retrieval_path": state.get("retrieval_path"),
         "retrieval_mode_effective": state.get("retrieval_mode_effective"),
+        "generation_finish_reason": state.get("generation_finish_reason"),
         # A failure recorded in graph state counts as an item error (the row is retried on
         # resume and counted in the run's error total), the same as a raised exception.
         **({"error": "; ".join(f"{e.get('node')}: {e.get('type')}: {e.get('message')}" for e in errors)[:2000]}

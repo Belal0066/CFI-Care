@@ -78,6 +78,7 @@ class ClinicalAgentState(TypedDict):
 
     # True when the final message is an error string, not a generated answer.
     generation_failed: bool
+    generation_finish_reason: Optional[str]  # "length" = truncated answer (RAG-A08)
 
     # Failures seen on this turn (LR-B08). Each entry is
     # {"node", "type", "message"}. A non-empty list means the answer is not

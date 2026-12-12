@@ -1626,6 +1626,8 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
     # True when final_output is an error string rather than a generated answer;
     # such outputs get no confidence block (fix 0.3).
     generation_failed = False
+    # "length" means the answer was cut at max_tokens; recorded so it is never scored as complete (RAG-A08).
+    finish_reason: Optional[str] = None
     # Failures in this node, added to state["errors"] at the end (LR-B08).
     gen_errors: List[Dict[str, Any]] = []
     
@@ -1681,6 +1683,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                 **_sampling(retriever_config.temperature_chat),
             )
             final_output = response.choices[0].message.content
+            finish_reason = getattr(response.choices[0], "finish_reason", None)
         except Exception as e:
             gen_errors.append(_issue("generate", e, "chat generation failed"))
             generation_failed = True
@@ -1778,6 +1781,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                 logprobs=True,
             )
             final_output = response.choices[0].message.content
+            finish_reason = getattr(response.choices[0], "finish_reason", None)
             logprobs_data = response.choices[0].logprobs
             token_logprobs = []
             if logprobs_data and hasattr(logprobs_data, "content"):
@@ -1857,6 +1861,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                     logprobs=True,
                 )
                 final_output = response.choices[0].message.content
+                finish_reason = getattr(response.choices[0], "finish_reason", None)
 
                 # Extract token logprobs for generation confidence
                 logprobs_data = response.choices[0].logprobs
@@ -1951,6 +1956,7 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
                     logprobs=True,
                 )
                 final_output = response.choices[0].message.content
+                finish_reason = getattr(response.choices[0], "finish_reason", None)
 
                 # Extract token logprobs
                 logprobs_data = response.choices[0].logprobs
@@ -2003,7 +2009,10 @@ def generate_response(state: ClinicalAgentState) -> Dict[str, Any]:
         "audit_retry_count": audit_retry_count if 'audit_retry_count' in dir() else state.get("audit_retry_count", 0),
         "generation_confidence": generation_confidence,
         "generation_failed": generation_failed,
+        "generation_finish_reason": finish_reason,
     }
+    if finish_reason == "length":
+        logger.warning("[generate] answer truncated at max_tokens (finish_reason=length)")
     if gen_errors:
         for entry in gen_errors:
             logger.error(f"[generate] error {entry['type']}: {entry['message']}")

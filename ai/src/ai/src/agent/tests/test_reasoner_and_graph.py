@@ -290,3 +290,31 @@ def test_graph_abstention_has_no_confidence_block(monkeypatch):
     result, _ = _run_graph(monkeypatch, "When was the first creatinine measurement recorded?", groups=low)
     text = result["messages"][-1].content
     assert result.get("abstained") and "Confidence Assessment" not in text
+
+
+class TruncatingLLM(FakeLLM):
+    def _create(self, **kw):
+        self.calls.append(kw)
+        msg = SimpleNamespace(content=self.text)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg, logprobs=None, finish_reason="length")])
+
+
+def test_truncated_answer_is_recorded(monkeypatch):
+    """RAG-A08: an answer cut at max_tokens must not look complete in the run row."""
+    monkeypatch.setattr(nodes, "get_llm_client", lambda: TruncatingLLM("The patient takes Atorv"))
+    state = _state("medication")
+    state.update(nodes.run_deterministic_reasoning(state))
+    assert nodes.generate_response(state)["generation_finish_reason"] == "length"
+
+
+def test_complete_answer_records_stop(monkeypatch):
+    class StopLLM(TruncatingLLM):
+        def _create(self, **kw):
+            r = super()._create(**kw)
+            r.choices[0].finish_reason = "stop"
+            return r
+
+    monkeypatch.setattr(nodes, "get_llm_client", lambda: StopLLM("Atorvastatin 40 mg."))
+    state = _state("medication")
+    state.update(nodes.run_deterministic_reasoning(state))
+    assert nodes.generate_response(state)["generation_finish_reason"] == "stop"
