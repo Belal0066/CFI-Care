@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -8,6 +9,8 @@ from typing import Any
 import httpx
 
 from .intermediate_schema import DocumentClassification, DocumentType
+
+logger = logging.getLogger(__name__)
 
 
 def _extract_json_block(text: str) -> str:
@@ -124,6 +127,7 @@ class DocumentTypeClassifier:
         self.deadline: float | None = None
         # Set on every classify() so the pipeline can gate on them.
         self.last_fallback = False
+        self.last_fallback_reason: str | None = None
         self.last_notes: list[str] = []
 
     def _sample(self, clean_text: str) -> str:
@@ -140,7 +144,9 @@ class DocumentTypeClassifier:
 
     def classify(self, clean_text: str) -> DocumentClassification:
         self.last_fallback = False
+        self.last_fallback_reason = None
         self.last_notes = []
+        finish_reason = None
         url = f"{self.base_url}/v1/chat/completions"
         system = (
             "You are a document classification assistant. "
@@ -171,6 +177,7 @@ class DocumentTypeClassifier:
 
             result = response.json()
             choice = result.get("choices", [{}])[0]
+            finish_reason = choice.get("finish_reason") if isinstance(choice, dict) else None
             message = choice.get("message", {}) if isinstance(choice, dict) else {}
             content = message.get("content", "") or message.get("reasoning_content", "") or choice.get("text", "") or ""
             raw_json = _extract_json_block(content)
@@ -183,6 +190,11 @@ class DocumentTypeClassifier:
             return DocumentClassification(doc_type=doc_type, confidence=confidence, rationale=rationale)
         except TimeoutError:
             raise
-        except Exception:
+        except Exception as exc:
+            # The cause is kept and logged: a silent fallback hid that Gemma-4 thinking
+            # left every answer empty (finish_reason=length) on the L4 smoke.
             self.last_fallback = True
+            self.last_fallback_reason = f"{type(exc).__name__}: {str(exc)[:200]}" + (
+                f"; finish_reason={finish_reason}" if finish_reason else "")
+            logger.warning("classifier fell back to keywords: %s", self.last_fallback_reason)
             return _heuristic_classification(clean_text)

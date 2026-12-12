@@ -229,7 +229,8 @@ class StructuredPipeline:
         lap("classify")
 
         if getattr(self.classifier, "last_fallback", False):
-            review_reasons.append("document classification failed, keyword fallback used")
+            why = getattr(self.classifier, "last_fallback_reason", None)
+            review_reasons.append("document classification failed" + (f" ({why})" if why else "") + ", keyword fallback used")
         elif classification.confidence < 0.5:
             review_reasons.append(f"low classification confidence ({classification.confidence:.2f})")
 
