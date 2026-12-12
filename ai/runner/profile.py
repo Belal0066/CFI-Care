@@ -211,7 +211,18 @@ class Profile(_Strict):
         return round(engines + retrieval, 2)
 
     def models(self) -> list[ModelRef]:
-        return [e.model for e in self.engines.values() if e.model]
+        """Engine weights plus the retrieval embedders, so download fetches and checks both."""
+        refs = [e.model for e in self.engines.values() if e.model]
+        for kind in ("dense", "sparse"):
+            repo = self.retrieval.get(f"{kind}_source_repo")
+            if repo:
+                refs.append(ModelRef(
+                    repo=repo,
+                    revision=self.retrieval[f"{kind}_source_revision"],
+                    files=list(self.retrieval.get(f"{kind}_source_files") or []),
+                    disk_gb=float(self.retrieval.get(f"{kind}_disk_gb", 0)),
+                ))
+        return refs
 
 
 def _read_yaml(path: Path) -> dict:

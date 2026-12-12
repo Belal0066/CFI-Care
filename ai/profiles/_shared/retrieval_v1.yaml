@@ -8,10 +8,14 @@ retrieval:
   dense_model: BAAI/bge-base-en-v1.5
   dense_source_repo: Qdrant/bge-base-en-v1.5-onnx-Q
   dense_source_revision: 199291fdd1aa89faf9c20b722dc72ad5e17aa0d0
+  dense_source_files: [config.json, model_optimized.onnx, ort_config.json, special_tokens_map.json,
+                       tokenizer.json, tokenizer_config.json, vocab.txt]
   dense_disk_gb: 0.21
   sparse_model: prithivida/Splade_PP_en_v1
   sparse_source_repo: Qdrant/Splade_PP_en_v1
   sparse_source_revision: 600ce23fd7611e71694fcf724f46778f1ad24c1c
+  sparse_source_files: [config.json, generation_config.json, model.onnx, special_tokens_map.json,
+                        tokenizer.json, tokenizer_config.json, vocab.txt]
   sparse_disk_gb: 0.53
   qdrant_version: "1.7.0"
   collection: mimic_demo_fhir
@@ -31,3 +35,8 @@ app_env:
   RETRIEVAL_TOP_K: ${retrieval.top_k}
   RETRIEVAL_SEARCH_MODE: ${retrieval.search_mode}
   RETRIEVAL_GATING_MODE: ${retrieval.gating_mode}
+  # The embedders load from these pinned snapshots, never FastEmbed's latest (RAG-A02).
+  EMBED_DENSE_SOURCE_REPO: ${retrieval.dense_source_repo}
+  EMBED_DENSE_SOURCE_REVISION: ${retrieval.dense_source_revision}
+  EMBED_SPARSE_SOURCE_REPO: ${retrieval.sparse_source_repo}
+  EMBED_SPARSE_SOURCE_REVISION: ${retrieval.sparse_source_revision}

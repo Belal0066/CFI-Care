@@ -259,3 +259,17 @@ def test_ocr_engine_context_holds_a_region_prompt_plus_the_output_cap():
             continue
         cap = int(p.app_env.get("OPTION3_MAX_NEW_TOKENS", "128"))
         assert region_prompt_tokens + cap <= p.engines["ocr"].max_context, name
+
+
+def test_rag_profiles_download_the_pinned_embedders():
+    """RAG audit A02/A16: the embedders were never downloaded and FastEmbed took 'latest'."""
+    for name in list_profiles():
+        p = load_profile(name)
+        if not p.retrieval:
+            continue
+        refs = {m.repo: m for m in p.models()}
+        for kind in ("dense", "sparse"):
+            ref = refs[p.retrieval[f"{kind}_source_repo"]]
+            assert ref.revision == p.retrieval[f"{kind}_source_revision"], name
+            assert any(f.endswith(".onnx") for f in ref.files), name
+            assert p.resolved_env()[f"EMBED_{kind.upper()}_SOURCE_REVISION"] == ref.revision, name

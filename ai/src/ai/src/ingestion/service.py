@@ -1,3 +1,4 @@
+import os
 """
 Ticket 1.4: Ingestion Service.
 Chunks, embeds, and writes FHIR resources to the Qdrant vector store.
@@ -21,6 +22,24 @@ logger = logging.getLogger(__name__)
 class IngestionError(Exception):
     pass
 
+
+def _pinned_model_kwargs(repo_var: str, revision_var: str) -> Dict[str, Any]:
+    """Load an embedder from the pinned HF snapshot the profile names (audit RAG-A02).
+
+    With both variables set the snapshot must already be in the HF cache
+    (runner.download fetches it); a missing one raises instead of letting
+    FastEmbed fetch the repo's latest revision into /tmp. Unset (the
+    deployed app) keeps FastEmbed's own download.
+    """
+    repo, revision = os.getenv(repo_var), os.getenv(revision_var)
+    if not repo or not revision:
+        return {}
+    from huggingface_hub import snapshot_download
+
+    path = snapshot_download(repo, revision=revision, local_files_only=True)
+    logger.info(f"Embedder {repo}@{revision[:12]} from {path}")
+    return {"specific_model_path": path}
+
 class IngestionService:
     """
     Handles the ingestion of FHIR resources into Qdrant.
@@ -37,7 +56,10 @@ class IngestionService:
             logger.info("Loading FastEmbed model on CPU (optimized for multi-threading)")
             # Standard model: BAAI/bge-small-en-v1.5 (384-dim)
             # For 768-dim parity with PubMedBERT, use: BAAI/bge-base-en-v1.5
-            cls._embedding_model = TextEmbedding(model_name="BAAI/bge-base-en-v1.5")
+            cls._embedding_model = TextEmbedding(
+                model_name="BAAI/bge-base-en-v1.5",
+                **_pinned_model_kwargs("EMBED_DENSE_SOURCE_REPO", "EMBED_DENSE_SOURCE_REVISION"),
+            )
         return cls._embedding_model
     
     @classmethod
@@ -48,7 +70,10 @@ class IngestionService:
                 from fastembed import SparseTextEmbedding
                 logger.info("Loading SPLADE Sparse model")
                 # Use a widely supported model (prithivida/Splade_PP_en_v1)
-                cls._sparse_model = SparseTextEmbedding(model_name="prithivida/Splade_PP_en_v1")
+                cls._sparse_model = SparseTextEmbedding(
+                    model_name="prithivida/Splade_PP_en_v1",
+                    **_pinned_model_kwargs("EMBED_SPARSE_SOURCE_REPO", "EMBED_SPARSE_SOURCE_REVISION"),
+                )
             except ImportError:
                 logger.warning("SparseTextEmbedding not available in fastembed version. Skipping sparse vectors.")
                 return None
