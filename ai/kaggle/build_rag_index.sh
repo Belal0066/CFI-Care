@@ -48,7 +48,7 @@ if [[ "${SKIP_PIP:-0}" != 1 ]]; then
   # uv venv on the Studio's Python (pins.env) instead.
   "$PY" -m pip install -q "uv==$UV_VERSION"
   UV=("$PY" -m uv)
-  "${UV[@]}" venv -q -p "$PYTHON_VERSION" /tmp/cfi-venv
+  [[ -x /tmp/cfi-venv/bin/python ]] || "${UV[@]}" venv -q -p "$PYTHON_VERSION" /tmp/cfi-venv
   PY=/tmp/cfi-venv/bin/python
   "${UV[@]}" pip install -q -p "$PY" pyyaml "$(pin fastembed)" "$(pin qdrant-client)" "$(pin fhir-resources)" \
     "$(pin pydantic)" "$(pin pydantic-settings)" "$(pin huggingface-hub)" "$(pin python-dotenv)"
