@@ -33,3 +33,11 @@ def test_quotes_with_or_without_cell_separators_are_grounded():
 def test_plain_text_is_unchanged():
     plain = "Hemoglobin 13.5 g/dL (12.0 - 16.0)\nWBC 6.1"
     assert normalize_ocr_text(plain) == plain
+
+
+def test_inline_latex_from_the_ocr_becomes_plain_text():
+    """LR-L11: PaddleOCR-VL writes some units and comparators as inline math."""
+    assert normalize_ocr_text("Eos (Absolute) 0.19 x10E3/ $ \\mu $L") == "Eos (Absolute) 0.19 x10E3/µL"
+    assert normalize_ocr_text("Diabetes: $ > $6.4 Glycemic control: $ < $7.0") == "Diabetes: >6.4 Glycemic control: <7.0"
+    assert normalize_ocr_text("Platelets 250 $ \\times 10^{3} $/uL") == "Platelets 250 ×10^3/uL"
+    assert normalize_ocr_text("Fee $5 and $10 total") == "Fee $5 and $10 total"

@@ -63,9 +63,39 @@ def _flatten_html_tables(text: str) -> str:
     return html.unescape(text)
 
 
+_LATEX_SYMBOLS = {
+    r"\mu": "µ", r"\leq": "≤", r"\le": "≤", r"\geq": "≥", r"\ge": "≥", r"\times": "×",
+    r"\pm": "±", r"\%": "%", r"\cdot": "·", r"\circ": "°", r"\degree": "°",
+}
+_INLINE_MATH = re.compile(r"(/?)[ \t]*\$[ \t]*([^$\n]{1,40}?)[ \t]*\$")
+
+
+def _latex_inline(text: str) -> str:
+    """PaddleOCR-VL writes some symbols as inline math: "x10E3/ $ \\mu $L", "Diabetes: $ > $6.4".
+
+    Short $...$ spans become plain text ("x10E3/µL", "Diabetes: >6.4"), so units and
+    comparators match the printed report. Only spans of up to 40 characters on one line.
+    """
+    def one(m: re.Match) -> str:
+        inner = m.group(2)
+        if not re.search(r"[\\^_<>={}]", inner):  # "$5 and $10" is money, not math
+            return m.group(0)
+        for k in sorted(_LATEX_SYMBOLS, key=len, reverse=True):
+            inner = inner.replace(k, _LATEX_SYMBOLS[k])
+        inner = re.sub(r"\\(mathrm|text|mathit)\{([^}]*)\}", r"\2", inner)
+        inner = re.sub(r"\^\{([^}]*)\}", r"^\1", inner).replace("{", "").replace("}", "")
+        inner = inner.replace(" ", "")
+        if m.group(1):  # "x10E3/ $\mu$" -> "x10E3/µ"
+            return "/" + inner
+        return (" " if m.start() > 0 and not m.string[m.start() - 1].isspace() else "") + inner
+
+    return _INLINE_MATH.sub(one, text)
+
+
 def normalize_ocr_text(raw_text: str) -> str:
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
     text = _flatten_html_tables(text)
+    text = _latex_inline(text)
     text = _fix_hyphenation(text)
     text = _normalize_units(text)
     text = _normalize_spacing(text)
