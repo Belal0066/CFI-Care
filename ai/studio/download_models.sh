@@ -6,7 +6,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 # shellcheck source=pins.env
 source "$HERE/pins.env"
-export HF_HOME="${HF_HOME:-$CFI_HOME/hf}" CFI_HOME
+# Not ${HF_HOME:-...}: Lightning presets HF_HOME to ~/.cache/huggingface; weights live in CFI_HOME.
+export HF_HOME="${CFI_HF_HOME:-$CFI_HOME/hf}" CFI_HOME
 export HF_HUB_DISABLE_TELEMETRY=1
 PY="$CFI_HOME/venvs/app/bin/python"
 [[ -x "$PY" ]] || { echo "run ai/studio/setup_studio.sh first ($PY missing)" >&2; exit 1; }

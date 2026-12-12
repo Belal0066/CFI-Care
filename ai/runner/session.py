@@ -52,7 +52,8 @@ def tool_env() -> dict[str, str]:
         "CFI_LLAMA_SERVER_BIN": os.environ.get("CFI_LLAMA_SERVER_BIN", str(h / "llama.cpp/current/llama-server")),
         "CFI_PYTHON": os.environ.get("CFI_PYTHON", str(h / "venvs/app/bin/python")),
         "CFI_PADDLE_PYTHON": os.environ.get("CFI_PADDLE_PYTHON", str(h / "venvs/paddle/bin/python")),
-        "HF_HOME": os.environ.get("HF_HOME", str(h / "hf")),
+        # Not HF_HOME: Lightning presets it to ~/.cache/huggingface, outside CFI_HOME.
+        "HF_HOME": os.environ.get("CFI_HF_HOME", str(h / "hf")),
     }
     os.environ.update(env)  # engines.py reads CFI_* at spec time
     return env

@@ -9,6 +9,9 @@ target_gpu: H100 80GB
 uses: [doc2fhir_services]
 app_env:
   OCR_VLLM_URL: ${engines.ocr.openai_url}
+  # PaddleOCR's default pipeline is newer (v1.8): it would load another layout model and
+  # ask vLLM for PaddleOCR-VL-1.8-0.9B. Must match engines.ocr.model.served_name.
+  OCR_PIPELINE_VERSION: v1.5
 engines:
   ocr:
     engine: vllm

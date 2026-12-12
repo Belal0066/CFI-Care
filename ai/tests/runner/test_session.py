@@ -172,3 +172,11 @@ def test_cpu_smoke_through_the_real_gateway(profiles, tmp_path):
     import score_doc2fhir as sd
     obs = sd.observations(row["bundle"])
     assert len(obs) >= 2 and sd._R5().ok(row["bundle"]), "bundle missing Observations or not valid R5"
+
+
+def test_platform_hf_home_is_ignored(monkeypatch, tmp_path):
+    """Lightning presets HF_HOME outside CFI_HOME; sessions must read the weights downloaded to CFI_HOME/hf."""
+    monkeypatch.setenv("CFI_HOME", str(tmp_path))
+    monkeypatch.setenv("HF_HOME", "/elsewhere/.cache/huggingface")
+    monkeypatch.delenv("CFI_HF_HOME", raising=False)
+    assert session.tool_env()["HF_HOME"] == str(tmp_path / "hf")

@@ -3,9 +3,11 @@
 # Idempotent: each step records what it installed and is skipped when the pin is unchanged.
 #   app    venv: requirements-eval.lock.txt (gateway, RAG graph, eval, runner)       py3.12, no torch
 #   paddle venv: OCR app lock + paddlepaddle-gpu (layout model)                       py3.12
+#   paddle-cpu venv: OCR app lock + CPU paddlepaddle, only to pre-fetch the layout model on a
+#     CPU machine (paddlepaddle-gpu cannot import without libcuda)                    py3.12
 #   serve  venv: vllm (OCR VL model, bf16 extractors/generators)                      py3.12
 #   llama.cpp prebuilt CUDA build (GGUF profiles), sha256-checked
-# Usage: bash ai/studio/setup_studio.sh [app|paddle|serve|llama ...]   (default: all)
+# Usage: bash ai/studio/setup_studio.sh [app|paddle|paddle-cpu|serve|llama ...]   (default: all)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
@@ -21,7 +23,7 @@ export UV_CACHE_DIR="$CFI_HOME/uv-cache"
 export UV_LINK_MODE=copy
 mkdir -p "$BIN" "$VENVS" "$CFI_HOME/hf" "$CFI_HOME/paddlex" "$CFI_HOME/runs" "$CFI_HOME/downloads"
 
-steps=("$@"); [[ ${#steps[@]} -eq 0 ]] && steps=(app paddle serve llama)
+steps=("$@"); [[ ${#steps[@]} -eq 0 ]] && steps=(app paddle paddle-cpu serve llama)
 log() { printf '[setup %s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 stamp_ok() { [[ -f "$1" && "$(cat "$1")" == "$2" ]]; }
 
@@ -70,6 +72,16 @@ for step in "${steps[@]}"; do
         freeze paddle; echo "$want" > "$VENVS/paddle/.cfi-stamp"
       fi
       ;;
+    paddle-cpu)
+      want="$(sha256sum "$OCR_LOCK" | cut -c1-64) paddle=$PADDLE_GPU_VERSION"
+      if ! stamp_ok "$VENVS/paddle-cpu/.cfi-stamp" "$want"; then
+        log "paddle-cpu venv: OCR lock + paddlepaddle $PADDLE_GPU_VERSION (CPU, for downloads only)"
+        make_venv paddle-cpu
+        "$UV" pip sync -q -p "$VENVS/paddle-cpu/bin/python" "$OCR_LOCK"
+        "$UV" pip install -q -p "$VENVS/paddle-cpu/bin/python" "paddlepaddle==$PADDLE_GPU_VERSION"
+        freeze paddle-cpu; echo "$want" > "$VENVS/paddle-cpu/.cfi-stamp"
+      fi
+      ;;
     serve)
       want="vllm=$VLLM_VERSION"
       if ! stamp_ok "$VENVS/serve/.cfi-stamp" "$want"; then
@@ -110,12 +122,22 @@ versions="$CFI_HOME/setup_versions.json"
       "import fastapi, httpx, jsonschema, langgraph, qdrant_client, runner.profile, gateway.config" \
       && echo "  \"app\": \"ok $("$VENVS/app/bin/python" -V | awk '{print $2}')\","
   fi
+  # paddlepaddle-gpu needs libcuda to import: without a GPU, read installed versions instead.
+  meta='import importlib.metadata as m, sys; print(" ".join(m.version(d) for d in sys.argv[1:]))'
   if [[ -x "$VENVS/paddle/bin/python" ]]; then
-    v=$("$VENVS/paddle/bin/python" -c "import paddle, paddleocr; print(paddle.__version__, paddleocr.__version__)")
+    if nvidia-smi >/dev/null 2>&1; then
+      v=$("$VENVS/paddle/bin/python" -c "import paddle, paddleocr; print(paddle.__version__, paddleocr.__version__)")
+    else
+      v="$("$VENVS/paddle/bin/python" -c "$meta" paddlepaddle-gpu paddleocr) (installed; import needs a GPU machine)"
+    fi
     echo "  \"paddle\": \"$v\","
   fi
+  if [[ -x "$VENVS/paddle-cpu/bin/python" ]]; then
+    v=$("$VENVS/paddle-cpu/bin/python" -c "import paddle, paddleocr; print(paddle.__version__, paddleocr.__version__)")
+    echo "  \"paddle_cpu\": \"$v\","
+  fi
   if [[ -x "$VENVS/serve/bin/python" ]]; then
-    echo "  \"vllm\": \"$("$VENVS/serve/bin/python" -c 'import vllm; print(vllm.__version__)' 2>/dev/null | tail -1)\","
+    echo "  \"vllm\": \"$("$VENVS/serve/bin/python" -c "$meta" vllm)\","
   fi
   if [[ -L "$CFI_HOME/llama.cpp/current" ]]; then
     # The CUDA build needs libcuda: on a CPU machine only its presence is checked.

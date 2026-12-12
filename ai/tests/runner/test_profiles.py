@@ -204,3 +204,13 @@ def test_gateway_config_follows_the_profile(name):
     assert got["mapper"] == ext.base_url and got["model"] == got["classifier"] == ext.served_name
     assert got["ocr"] == "http://127.0.0.1:7862" and got["ctx"] == 2048 and got["structured"] is True
     assert got["downstream"] == "http://127.0.0.1:3000/v1/docfhir/"
+
+
+def test_ocr_pipeline_version_must_match_served_model(tmp_path):
+    import shutil
+    from runner.profile import PROFILES_DIR
+    shutil.copytree(PROFILES_DIR, tmp_path / "p")
+    f = tmp_path / "p/doc2fhir_smoke_small_gpu.yaml"
+    f.write_text(f.read_text().replace("OCR_PIPELINE_VERSION: v1.5", "OCR_PIPELINE_VERSION: v1.8"))
+    with pytest.raises(ProfileError, match="different model"):
+        load_profile(f)

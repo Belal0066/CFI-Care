@@ -15,7 +15,7 @@ REPORTS="${2:-5}"
 SESSION_TIMEOUT_S="${SESSION_TIMEOUT_S:-2400}"
 DEADLINE=$(( $(date +%s) + SESSION_TIMEOUT_S ))
 left() { echo $(( DEADLINE - $(date +%s) - ${1:-0} )); }   # seconds left, minus a reserve
-export CFI_HOME HF_HOME="${HF_HOME:-$CFI_HOME/hf}" HF_HUB_OFFLINE=1
+export CFI_HOME HF_HOME="${CFI_HF_HOME:-$CFI_HOME/hf}" HF_HUB_OFFLINE=1   # same place as download_models.sh
 PY="$CFI_HOME/venvs/app/bin/python"
 RUN_DIR="$CFI_HOME/runs/$(date -u +%Y%m%dT%H%M%SZ)-$PROFILE-dev$REPORTS"
 mkdir -p "$RUN_DIR"

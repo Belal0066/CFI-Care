@@ -274,6 +274,7 @@ def load_profile(name_or_path: str | Path, profiles_dir: Path = PROFILES_DIR) ->
         if name not in profile.services or not profile.services[name].stub_kind:
             raise ProfileError(f"{path}: stub_services names {name!r}, which has no stub_kind")
     _check_ports(profile)
+    _check_ocr_pipeline(profile)
     profile.resolved_env()  # fail now on a bad reference, not at launch
     return profile
 
@@ -286,6 +287,18 @@ def _check_ports(profile: Profile) -> None:
         if port in seen:
             raise ProfileError(f"{profile.name}: port {port} used by {seen[port]} and {owner}")
         seen[port] = owner
+
+
+def _check_ocr_pipeline(profile: Profile) -> None:
+    """The OCR app's PaddleOCR pipeline asks vLLM for the model of its version by name."""
+    if "ocr_app" not in profile.services or "ocr" not in profile.engines:
+        return
+    version = profile.app_env.get("OCR_PIPELINE_VERSION")
+    if not version:
+        raise ProfileError(f"{profile.name}: app_env needs OCR_PIPELINE_VERSION (PaddleOCR's default may not match the served model)")
+    served = profile.engines["ocr"].served_name
+    if not served.startswith(f"PaddleOCR-VL-{version.lstrip('v')}-"):
+        raise ProfileError(f"{profile.name}: OCR_PIPELINE_VERSION {version} asks vLLM for a different model than {served!r}")
 
 
 def list_profiles(profiles_dir: Path = PROFILES_DIR) -> list[str]:

@@ -80,12 +80,14 @@ def prefetch_paddlex(profile: Profile) -> dict | None:
     """Download the OCR app's local models (layout) by building its pipeline on CPU."""
     if "ocr_app" not in profile.services or "ocr_app" in profile.stub_services:
         return None
-    py = CFI_HOME / "venvs/paddle/bin/python"
+    # The CPU venv: paddlepaddle-gpu cannot even import on a machine without libcuda.
+    py = CFI_HOME / "venvs/paddle-cpu/bin/python"
     if not py.exists():
-        raise ProfileError(f"{py} missing: run ai/studio/setup_studio.sh paddle first")
+        raise ProfileError(f"{py} missing: run ai/studio/setup_studio.sh paddle-cpu first")
     cache = CFI_HOME / "paddlex"
     env = {**os.environ, "PADDLE_PDX_CACHE_HOME": str(cache), "PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK": "True"}
-    code = ("from paddleocr import PaddleOCRVL; PaddleOCRVL(vl_rec_backend='vllm-server', "
+    version = profile.app_env.get("OCR_PIPELINE_VERSION", "v1.5")
+    code = (f"from paddleocr import PaddleOCRVL; PaddleOCRVL(pipeline_version='{version}', vl_rec_backend='vllm-server', "
             "vl_rec_server_url='http://127.0.0.1:9/v1', device='cpu'); print('paddlex models ready')")
     subprocess.run([str(py), "-c", code], env=env, check=True)
     files = sorted(p for p in cache.rglob("*") if p.is_file() and p.stat().st_size > 1_000_000)

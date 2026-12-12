@@ -301,6 +301,9 @@ def get_pipeline() -> PaddleOCRVL:
     global pipeline
     if pipeline is None:
         pipeline = PaddleOCRVL(
+            # Pinned: newer PaddleOCR defaults to a later pipeline whose layout model and
+            # recognition model name differ from the served PaddleOCR-VL-1.5-0.9B.
+            pipeline_version=os.getenv("OCR_PIPELINE_VERSION", "v1.5"),
             vl_rec_backend="vllm-server",
             vl_rec_server_url=SERVER_URL,
             vl_rec_max_concurrency=DEFAULT_MAX_CONCURRENCY,
