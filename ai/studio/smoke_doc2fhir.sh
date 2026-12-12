@@ -5,6 +5,8 @@
 #      gpu_guard.sh prints the value to use. GPU_PRICE_PER_HOUR (for the cost line).
 #      TOPUP="scan_noisy,photo:4" also runs the first 4 dev reports that have those conditions,
 #      in the same session (no second start-up), into the same results file.
+#      CONDITIONS="scan_noisy,photo" restricts the main run to those conditions (the first N
+#      dev reports that have them), to spend a session on what is not measured yet.
 #      DETACH=1 re-runs this script in its own session (setsid), so it survives the shell or
 #      Claude process that started it; the log goes to $CFI_HOME/runs/latest-smoke.log.
 # Always: brings everything down on exit (also on Ctrl-C or timeout) and checks the GPU is released.
@@ -46,8 +48,8 @@ echo "== files (sha256-checked; no-op when present)"
 echo "== up $PROFILE -> $RUN_DIR"
 timeout --signal=INT "$(left 240)" "$PY" -m runner.session up "$PROFILE" --run-dir "$RUN_DIR"
 python3 -m runner.profile_run "$RUN_DIR" > "$RUN_DIR/profile_run.log" 2>&1 &   # stops with the session
-echo "== run $REPORTS dev reports ($(left 180)s left before the cap; 180s kept for scoring and shutdown)"
-timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set dev --limit "$REPORTS" \
+echo "== run $REPORTS dev reports${CONDITIONS:+ ($CONDITIONS only)} ($(left 180)s left before the cap; 180s kept for scoring and shutdown)"
+timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set dev --limit "$REPORTS" ${CONDITIONS:+--conditions "$CONDITIONS"} \
   --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "run stopped early (exit $?); partial results kept"
 if [[ -n "${TOPUP:-}" && "$(left 180)" -gt 60 ]]; then
   echo "== top-up ${TOPUP%%:*}, first ${TOPUP##*:} reports ($(left 180)s left)"
