@@ -275,6 +275,14 @@ def main() -> int:
         items = [x for x in items if x["id"] in wanted]
     if args.limit:
         items = items[: args.limit]
+    # An item written for another index would find nothing here and "correctly" abstain
+    # (audit RAG-A10): refuse a mix, and refuse items whose index is not the one loaded.
+    collection = os.getenv("QDRANT_COLLECTION_NAME", "")
+    wrong = sorted({x["index"] for x in items if x.get("index") and x["index"] != collection})
+    if wrong:
+        print(f"Refusing to start: items need index {wrong} but QDRANT_COLLECTION_NAME={collection!r}. "
+              "Run each index in its own process.")
+        return 2
     drafts = [x["id"] for x in items if x.get("status") == "draft"]
     if drafts and not args.allow_draft:
         print(f"Refusing to run draft Block C items {drafts}; review them or pass --allow-draft for dry runs.")

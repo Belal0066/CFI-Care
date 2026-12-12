@@ -318,18 +318,24 @@ class IngestionService:
         batch_size: int = 64,
         parallel: Optional[int] = None,
         store_raw: bool = True,
+        skipped: Optional[List[str]] = None,
     ) -> int:
         """
         Batched ingestion for bulk loads (fix F6): one embedding pass per
         model and one upsert per batch, instead of per chunk. Returns the
-        number of points written.
+        number of points written. Resources that cannot be prepared are
+        appended to `skipped` as "Type/id: error" (audit RAG-A12), so a
+        build can count them instead of losing them in a warning.
         """
         points: List[Dict[str, Any]] = []
         for resource in resources:
             try:
                 points.extend(cls.prepare_fhir_resource(resource, store_raw=store_raw))
             except Exception as e:
-                logger.warning(f"Skipping {resource.get('resourceType')}/{resource.get('id')}: {e}")
+                ref = f"{resource.get('resourceType')}/{resource.get('id')}"
+                logger.warning(f"Skipping {ref}: {e}")
+                if skipped is not None:
+                    skipped.append(f"{ref}: {type(e).__name__}: {str(e)[:200]}")
         if not points:
             return 0
         dense, sparse = cls.embed_batch([p["text"] for p in points], batch_size=batch_size, parallel=parallel)

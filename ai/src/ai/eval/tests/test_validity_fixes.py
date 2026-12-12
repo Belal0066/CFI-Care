@@ -591,3 +591,17 @@ def test_lr_b09_tools_use_the_configured_llm_url(monkeypatch):
     text = "vllm:prompt_tokens_total{model=\"m\"} 10\nllamacpp:tokens_predicted_total 4\n"
     got = latency_bench.parse_prometheus_counters(text, ("vllm:prompt_tokens_total", "llamacpp:tokens_predicted_total"))
     assert got == {"vllm:prompt_tokens_total": 10.0, "llamacpp:tokens_predicted_total": 4.0}
+
+
+def test_runner_refuses_items_for_another_index(monkeypatch, tmp_path, capsys):
+    """RAG audit A10: a bridge item run against the MIMIC collection finds nothing and abstains."""
+    from eval import run
+
+    q = tmp_path / "q.jsonl"
+    q.write_text(json.dumps({"id": "G-001", "block": "G", "index": "bridge_lab_v1", "question": "x"}) + "\n")
+    monkeypatch.setenv("EVAL_CALIBRATION_FILE", str(calib(tmp_path / "c.json")))
+    monkeypatch.setenv("QDRANT_COLLECTION_NAME", "mimic_demo_fhir")
+    monkeypatch.setattr("sys.argv", ["run", "--config", str(EVAL_DIR / "configs" / "full.yaml"), "--experiment", "x",
+                                     "--out-dir", str(tmp_path), "--questions", str(q), "--blocks", "G"])
+    assert run.main() == 2
+    assert "bridge_lab_v1" in capsys.readouterr().out

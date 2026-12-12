@@ -113,6 +113,11 @@ def main() -> int:
     ap.add_argument("--progress-file", default=None, help="Default: <fhir-dir>/.ingest_progress.json")
     ap.add_argument("--limit", type=int, default=None, help="Stop after this many resources (smoke tests)")
     ap.add_argument("--snapshot", action="store_true", help="Create a Qdrant snapshot when done")
+    ap.add_argument("--allow-skips", action="store_true",
+                    help="Exit 0 even if some resources could not be indexed (they are still listed)")
+    ap.add_argument("--dense-only", action="store_true",
+                    help="Build without SPLADE vectors (otherwise a missing sparse model is an error)")
+    ap.add_argument("--manifest", default=None, help="Index manifest path; default <fhir-dir>/index_manifest.json")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -137,7 +142,13 @@ def main() -> int:
     med_names = build_medication_names(all_files)
     logger.info(f"Resolved {len(med_names)} medication names")
 
-    client = qdrant_client.connect()
+    # A hybrid index without sparse vectors would silently be dense-only (audit RAG-A07).
+    if not args.dense_only and IngestionService._get_sparse_model() is None:
+        logger.error("SPLADE model unavailable; refusing to build a hybrid index (use --dense-only to allow)")
+        return 1
+
+    # Writers create the collection; readers refuse a missing one (audit RAG-A06).
+    client = qdrant_client.connect(create_if_missing=True)
     if args.recreate:
         client.delete_collection(qdrant_client.collection_name)
         qdrant_client._ensure_collection()
@@ -154,6 +165,7 @@ def main() -> int:
     total_resources = 0
     total_points = 0
     skipped_unscoped = 0
+    failed: list[str] = []
     for path in files:
         name = os.path.basename(path)
         done = progress.get(name, 0)
@@ -164,7 +176,8 @@ def main() -> int:
             nonlocal total_points, batch
             if batch:
                 total_points += IngestionService.ingest_fhir_batch(
-                    batch, batch_size=args.embed_batch_size, parallel=args.parallel, store_raw=not args.no_raw
+                    batch, batch_size=args.embed_batch_size, parallel=args.parallel, store_raw=not args.no_raw,
+                    skipped=failed,
                 )
                 batch = []
 
@@ -199,9 +212,33 @@ def main() -> int:
         f"Done: {total_resources} resources -> {total_points} points in {elapsed:.0f}s; "
         f"skipped {skipped_unscoped} shared resources; collection has {info.points_count} points"
     )
+    snap_name = None
     if args.snapshot:
         snap = client.create_snapshot(collection_name=qdrant_client.collection_name)
-        logger.info(f"Snapshot created: {snap.name if snap else snap}")
+        snap_name = snap.name if snap else None
+        logger.info(f"Snapshot created: {snap_name}")
+    manifest = {
+        "collection": qdrant_client.collection_name,
+        "points_count": info.points_count,
+        "resources_indexed": total_resources,
+        "points_written": total_points,
+        "resources_failed": len(failed),
+        "failed": failed[:1000],
+        "skipped_shared_types": skipped_unscoped,
+        "patients": sorted(patients) if patients is not None else "all",
+        "files": [os.path.basename(f) for f in files],
+        "sparse": not args.dense_only,
+        "limit": args.limit,
+        "resumed": bool(args.resume),
+        "snapshot": snap_name,
+        "elapsed_sec": round(elapsed, 1),
+    }
+    manifest_path = args.manifest or os.path.join(args.fhir_dir, "index_manifest.json")
+    json.dump(manifest, open(manifest_path, "w"), indent=2)
+    logger.info(f"Index manifest: {manifest_path}")
+    if failed:
+        logger.error(f"{len(failed)} resources could not be indexed (first: {failed[0]})")
+        return 0 if args.allow_skips else 2
     return 0
 
 
