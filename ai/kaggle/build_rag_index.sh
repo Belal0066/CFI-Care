@@ -44,13 +44,19 @@ log "packages (versions from ai/src/ai/eval/requirements-eval.lock.txt)"
 lock="$REPO/ai/src/ai/eval/requirements-eval.lock.txt"
 pin() { grep -iE "^$1==" "$lock" | head -1; }
 if [[ "${SKIP_PIP:-0}" != 1 ]]; then
-"$PY" -m pip install -q "$(pin fastembed)" "$(pin qdrant-client)" "$(pin fhir-resources)" "$(pin pydantic)" \
-  "$(pin pydantic-settings)" "$(pin huggingface-hub)" "$(pin python-dotenv)"
-# FastEmbed pulls the CPU onnxruntime; swap in the GPU build of the same version.
-ort="$(pin onnxruntime | cut -d= -f3)"
-"$PY" -m pip uninstall -q -y onnxruntime || true
-# 1.30 is a CUDA 13 build; the extras bring its CUDA runtime and cuDNN wheels.
-"$PY" -m pip install -q "onnxruntime-gpu[cuda,cudnn]==$ort"
+  # Kaggle's Python is 3.13, which qdrant-client 1.7.0 does not support: build in a pinned
+  # uv venv on the Studio's Python (pins.env) instead.
+  "$PY" -m pip install -q "uv==$UV_VERSION"
+  UV=("$PY" -m uv)
+  "${UV[@]}" venv -q -p "$PYTHON_VERSION" /tmp/cfi-venv
+  PY=/tmp/cfi-venv/bin/python
+  "${UV[@]}" pip install -q -p "$PY" pyyaml "$(pin fastembed)" "$(pin qdrant-client)" "$(pin fhir-resources)" \
+    "$(pin pydantic)" "$(pin pydantic-settings)" "$(pin huggingface-hub)" "$(pin python-dotenv)"
+  # FastEmbed pulls the CPU onnxruntime; swap in the GPU build of the same version.
+  # 1.30 is a CUDA 13 build; the extras bring its CUDA runtime and cuDNN wheels.
+  ort="$(pin onnxruntime | cut -d= -f3)"
+  "${UV[@]}" pip uninstall -q -p "$PY" onnxruntime || true
+  "${UV[@]}" pip install -q -p "$PY" "onnxruntime-gpu[cuda,cudnn]==$ort"
 fi
 
 # ------------------------------------------------------------ 2. data, Qdrant, embedders
