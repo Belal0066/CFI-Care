@@ -163,10 +163,11 @@ def _clean_patient_name(name: str) -> dict[str, Any]:
     if not filtered:
         filtered = parts
     if not filtered:
-        return {"text": name}
+        return {"text": name.strip()}
+    text = " ".join(parts)
     if len(filtered) == 1:
-        return {"text": name, "family": filtered[0]}
-    return {"text": name, "family": filtered[-1], "given": filtered[:-1]}
+        return {"text": text, "family": filtered[0]}
+    return {"text": text, "family": filtered[-1], "given": filtered[:-1]}
 
 
 _MONTHS = {
@@ -473,8 +474,9 @@ def _validate_resource(resource: dict[str, Any]) -> None:
     if not rtype:
         raise ValueError("Missing resourceType")
     if rtype == "Patient":
-        if "name" not in resource:
-            raise ValueError("Patient.name required")
+        # Patient.name is optional in R5 (0..*), but a name that is present must not be blank.
+        if any(not (n.get("text") or n.get("family") or n.get("given")) for n in resource.get("name", [])):
+            raise ValueError("Patient.name must not be empty")
         if resource.get("gender") not in {None, "male", "female", "other", "unknown"}:
             raise ValueError("Patient.gender must be a valid FHIR code")
     if rtype == "Observation":
@@ -877,8 +879,11 @@ def map_to_fhir(intermediate: IntermediateExtraction, ctx: MappingContext) -> li
             "resourceType": "Patient",
             "id": patient_id,
             "text": _narrative("Patient", patient_name),
-            "name": [_clean_patient_name(patient_name)],
         }
+        # FHIR forbids empty strings: a Patient with no name found gets no name element,
+        # not name[0].text = "" (2 of 9 bundles failed R5 validation on the L4 smoke).
+        if patient_name.strip():
+            patient_resource["name"] = [_clean_patient_name(patient_name)]
         if not patient_name.strip():
             ctx.review_flags.append("patient name not found in the document")
         normalized_gender = _normalize_gender(patient_gender)
@@ -942,4 +947,21 @@ def map_to_fhir(intermediate: IntermediateExtraction, ctx: MappingContext) -> li
     if composition:
         resources.append(composition)
 
-    return resources
+    return [_drop_empty(r) for r in resources]
+
+
+def _drop_empty(value: Any) -> Any:
+    """FHIR forbids empty strings, objects and arrays; remove them at every depth.
+
+    A blank extracted field (Patient.name[0].text = "") made whole bundles fail R5
+    validation on the L4 smoke; this keeps any other blank field from doing the same.
+    """
+    if isinstance(value, dict):
+        out = {k: _drop_empty(v) for k, v in value.items()}
+        return {k: v for k, v in out.items() if v not in ("", None, [], {})}
+    if isinstance(value, list):
+        out = [_drop_empty(v) for v in value]
+        return [v for v in out if v not in ("", None, [], {})]
+    if isinstance(value, str) and not value.strip():
+        return ""
+    return value
