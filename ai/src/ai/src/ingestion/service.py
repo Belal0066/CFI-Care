@@ -85,10 +85,16 @@ class IngestionService:
                 from fastembed import SparseTextEmbedding
                 logger.info("Loading SPLADE Sparse model")
                 # Use a widely supported model (prithivida/Splade_PP_en_v1)
-                cls._sparse_model = SparseTextEmbedding(
-                    model_name="prithivida/Splade_PP_en_v1",
-                    **_pinned_model_kwargs("EMBED_SPARSE_SOURCE_REPO", "EMBED_SPARSE_SOURCE_REVISION"),
-                )
+                kwargs = _pinned_model_kwargs("EMBED_SPARSE_SOURCE_REPO", "EMBED_SPARSE_SOURCE_REVISION")
+                from src.ingestion import splade_pooled
+                if splade_pooled.enabled() and kwargs.get("specific_model_path"):
+                    # Index build on a GPU: pooling inside the graph (same weights and math).
+                    out = os.path.join(os.getenv("EMBED_POOLED_DIR", "/tmp/cfi-splade-pooled"))
+                    kwargs["specific_model_path"] = splade_pooled.pooled_model_dir(kwargs["specific_model_path"], out)
+                    logger.info("SPLADE pooled graph at %s", kwargs["specific_model_path"])
+                cls._sparse_model = SparseTextEmbedding(model_name="prithivida/Splade_PP_en_v1", **kwargs)
+                if splade_pooled.enabled() and kwargs.get("specific_model_path"):
+                    splade_pooled.attach(cls._sparse_model)
             except ImportError:
                 logger.warning("SparseTextEmbedding not available in fastembed version. Skipping sparse vectors.")
                 return None
