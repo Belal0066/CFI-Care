@@ -28,6 +28,11 @@ app_env:
   DOC2FHIR_GATEWAY_PORT: ${services.gateway.port}
   DOC2FHIR_GATEWAY_HOST: 127.0.0.1
   OCR_APP_HOST: 127.0.0.1
+  # The OCR app capped every layout region at 128 output tokens (a low-VRAM setting),
+  # which cut every table after 3-4 rows on the L4 smoke (10 of 133 regions stopped at
+  # the cap; 30% of the report's text survived). vLLM clamps max_tokens to the room left
+  # in its context, so a high cap makes the engine's max_context the only limit.
+  OPTION3_MAX_NEW_TOKENS: "4096"
   OCR_APP_PORT: ${services.ocr_app.port}
   DOC2FHIR_STRUCTURED_PIPELINE_ENABLED: "true"
   # Same pipeline for every DOC2FHIR profile (PLAN-LR M-25): 2048 tokens per

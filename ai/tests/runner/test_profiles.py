@@ -235,3 +235,11 @@ def test_doc2fhir_gemma_extractors_do_not_think():
             continue
         flags = " ".join(eng.flags)
         assert ("--reasoning off" in flags) or ('"enable_thinking": false' in flags), name
+
+
+def test_ocr_app_does_not_cap_region_output_at_128_tokens():
+    """A 128-token cap per layout region cut every table on the L4 smoke (2026-12-12)."""
+    for name in list_profiles():
+        p = load_profile(name)
+        if "ocr_app" in p.services and "ocr_app" not in p.stub_services:
+            assert int(p.app_env.get("OPTION3_MAX_NEW_TOKENS", "128")) >= 2048, name
