@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -36,8 +37,35 @@ def _normalize_spacing(text: str) -> str:
     return text.strip()
 
 
+_ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr\s*>", re.IGNORECASE | re.DOTALL)
+_CELL = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", re.IGNORECASE | re.DOTALL)
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _flatten_html_tables(text: str) -> str:
+    """PaddleOCR-VL writes tables as HTML with a style attribute on every cell.
+
+    Each row becomes one line, cells joined by " | " (empty cells kept, so the value,
+    flag, unit and range columns stay aligned), other tags dropped and entities decoded
+    ("&lt;5" is a censored value). Without this the LLM reads mostly markup and a quote
+    such as "GLUCOSE 91 mg/dL" can never be found in the text it was taken from.
+    """
+    if "<t" not in text.lower():
+        return text
+
+    def row(m: re.Match) -> str:
+        cells = [_TAG.sub(" ", c).strip() for c in _CELL.findall(m.group(1))]
+        return "\n" + " | ".join(cells) + "\n"
+
+    text = _ROW.sub(row, text)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</?(table|thead|tbody|tfoot)\b[^>]*>", "\n", text, flags=re.IGNORECASE)
+    return html.unescape(text)
+
+
 def normalize_ocr_text(raw_text: str) -> str:
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _flatten_html_tables(text)
     text = _fix_hyphenation(text)
     text = _normalize_units(text)
     text = _normalize_spacing(text)
@@ -73,15 +101,17 @@ def _normalize_bbox(bbox: Any) -> dict[str, float] | None:
 
 
 def _find_all(hay: str, needle: str, start: int = 0) -> list[tuple[int, int]]:
-    """Every (start, end) of `needle` in `hay`, tolerant of whitespace differences.
+    """Every (start, end) of `needle` in `hay`, tolerant of whitespace and table-cell separators.
 
     Offsets are always positions in `hay` itself (an earlier version searched a
     whitespace-condensed copy and returned offsets into that copy).
     """
-    tokens = needle.split()
+    # A quote may join cells with spaces ("GLUCOSE 91 mg/dL") or keep the " | " of a
+    # flattened table row; both match the row, empty cells included.
+    tokens = needle.replace("|", " ").split()
     if not tokens:
         return []
-    pattern = re.compile(r"\s+".join(re.escape(t) for t in tokens))
+    pattern = re.compile(r"(?:\s|\|)+".join(re.escape(t) for t in tokens))
     return [(m.start(), m.end()) for m in pattern.finditer(hay, start)]
 
 
