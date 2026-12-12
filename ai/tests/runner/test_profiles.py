@@ -214,3 +214,11 @@ def test_ocr_pipeline_version_must_match_served_model(tmp_path):
     f.write_text(f.read_text().replace("OCR_PIPELINE_VERSION: v1.5", "OCR_PIPELINE_VERSION: v1.8"))
     with pytest.raises(ProfileError, match="different model"):
         load_profile(f)
+
+
+def test_paddleocr_vllm_engines_accept_per_request_processor_kwargs():
+    """PaddleOCR sends mm_processor_kwargs per image; vLLM >= 0.34 rejects them unless trusted (L4 smoke 2026-12-12)."""
+    for name in list_profiles():
+        for role, eng in load_profile(name).engines.items():
+            if eng.engine == "vllm" and eng.model.repo.startswith("PaddlePaddle/PaddleOCR-VL"):
+                assert "--trust-request-mm-kwargs" in eng.flags, f"{name}: engine {role}"

@@ -93,7 +93,7 @@ for step in "${steps[@]}"; do
       ;;
     llama)
       dest="$CFI_HOME/llama.cpp/$LLAMA_CPP_BUILD"
-      if ! stamp_ok "$dest/.cfi-stamp" "$LLAMA_CPP_SHA256"; then
+      if ! stamp_ok "$dest/.cfi-stamp" "$LLAMA_CPP_SHA256 cudart-colocated"; then
         log "llama.cpp $LLAMA_CPP_BUILD (prebuilt CUDA)"
         base="https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_CPP_BUILD"
         fetch_checked "$base/$LLAMA_CPP_TGZ" "$CFI_HOME/downloads/$LLAMA_CPP_TGZ" "$LLAMA_CPP_SHA256"
@@ -103,8 +103,13 @@ for step in "${steps[@]}"; do
         tar -xzf "$CFI_HOME/downloads/$LLAMA_CUDART_TGZ" -C "$dest"
         server="$(find "$dest" -name llama-server -type f | head -1)"
         [[ -n "$server" ]] || { echo "llama-server not found in $LLAMA_CPP_TGZ" >&2; exit 1; }
+        # The cudart archive unpacks into its own folder; libggml-cuda.so looks for libcudart and
+        # libcublas next to it and otherwise falls back to CPU without an error.
+        find "$dest" -path "*cudart-*" -name "lib*.so*" -exec cp -a {} "$(dirname "$server")/" \;
+        if ! LD_LIBRARY_PATH="$(dirname "$server")" ldd "$(dirname "$server")/libggml-cuda.so" | grep -q "not found"; then :; else
+          echo "libggml-cuda.so still has missing libraries" >&2; exit 1; fi
         ln -sfn "$(dirname "$server")" "$CFI_HOME/llama.cpp/current"
-        echo "$LLAMA_CPP_SHA256" > "$dest/.cfi-stamp"
+        echo "$LLAMA_CPP_SHA256 cudart-colocated" > "$dest/.cfi-stamp"
       fi
       ;;
     *) echo "unknown step: $step" >&2; exit 2 ;;
