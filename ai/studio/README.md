@@ -16,9 +16,16 @@ bash ai/studio/download_models.sh doc2fhir_smoke_small_gpu             # LR-S04:
 
 ## On the GPU machine
 
+Two caps, either one ends GPU time: the laptop's `gpu_guard.sh` (it does the switch) and
+`self_cap.sh` inside the Studio (switches itself back at boot time + cap).
+
 ```bash
+# laptop
+bash ai/studio/gpu_guard.sh --name <studio> --machine L4 --minutes 45 --usd 3 --price-per-hour <price>
+# Studio, once it is up on the GPU
+bash ai/studio/self_cap.sh --minutes 45 --usd 3 --price-per-hour <price>   # prints SESSION_TIMEOUT_S
 bash ai/studio/facts.sh                          # driver >= 570 for the CUDA 12.8 builds, NVML, GPU model
-SESSION_TIMEOUT_S=2700 GPU_PRICE_PER_HOUR=<price> bash ai/studio/smoke_doc2fhir.sh doc2fhir_smoke_small_gpu 5
+SESSION_TIMEOUT_S=<printed> GPU_PRICE_PER_HOUR=<price> bash ai/studio/smoke_doc2fhir.sh doc2fhir_smoke_small_gpu 5
 ```
 
 `smoke_doc2fhir.sh` starts the profile (`python -m runner.session up`), sends N dev reports through
