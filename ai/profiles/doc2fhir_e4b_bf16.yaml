@@ -41,4 +41,6 @@ engines:
     gpu_memory_utilization: 0.30
     port: 8070
     health_path: /health
-    flags: [--max-num-seqs, "8", --limit-mm-per-prompt, '{"image":0,"audio":0}', --seed, "0"]
+    # Gemma-4 thinks by default: the answer stayed empty after 300 tokens of reasoning and the
+    # classifier fell back to keywords on every L4 smoke item. The gateway expects JSON content.
+    flags: [--default-chat-template-kwargs, '{"enable_thinking": false}', --max-num-seqs, "8", --limit-mm-per-prompt, '{"image":0,"audio":0}', --seed, "0"]

@@ -47,7 +47,9 @@ engines:
     n_gpu_layers: 48
     port: 8070
     health_path: /health
-    flags: [--parallel, "2", --threads, "8", --temp, "0.7", --top-p, "0.95", --n-predict, "4096",
+    # Gemma-4 thinks by default: the answer stayed empty after 300 tokens of reasoning and the
+    # classifier fell back to keywords on every L4 smoke item. The gateway expects JSON content.
+    flags: [--reasoning, "off", --parallel, "2", --threads, "8", --temp, "0.7", --top-p, "0.95", --n-predict, "4096",
             --cache-type-k, f16, --cache-type-v, f16, --metrics]
 notes:
   - "Never report latency from this profile as RTX 2070 latency unless it ran on an RTX 2070."

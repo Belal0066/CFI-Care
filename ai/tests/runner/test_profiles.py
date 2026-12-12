@@ -222,3 +222,16 @@ def test_paddleocr_vllm_engines_accept_per_request_processor_kwargs():
         for role, eng in load_profile(name).engines.items():
             if eng.engine == "vllm" and eng.model.repo.startswith("PaddlePaddle/PaddleOCR-VL"):
                 assert "--trust-request-mm-kwargs" in eng.flags, f"{name}: engine {role}"
+
+
+def test_doc2fhir_gemma_extractors_do_not_think():
+    """Thinking left the classifier's answer empty on every L4 smoke item (2026-12-12)."""
+    for name in list_profiles():
+        if not name.startswith("doc2fhir_"):
+            continue
+        p = load_profile(name)
+        eng = p.engines.get("extractor")
+        if eng is None or eng.model is None or not eng.model.repo.lower().startswith(("google/gemma-4", "unsloth/gemma-4")):
+            continue
+        flags = " ".join(eng.flags)
+        assert ("--reasoning off" in flags) or ('"enable_thinking": false' in flags), name

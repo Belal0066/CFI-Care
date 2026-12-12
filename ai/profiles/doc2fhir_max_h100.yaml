@@ -41,7 +41,9 @@ engines:
     gpu_memory_utilization: 0.87
     port: 8070
     health_path: /health
-    flags: [--max-num-seqs, "4", --limit-mm-per-prompt, '{"image":0}', --seed, "0"]
+    # Gemma-4 thinks by default: the answer stayed empty after 300 tokens of reasoning and the
+    # classifier fell back to keywords on every L4 smoke item. The gateway expects JSON content.
+    flags: [--default-chat-template-kwargs, '{"enable_thinking": false}', --max-num-seqs, "4", --limit-mm-per-prompt, '{"image":0}', --seed, "0"]
 notes:
   - "Tight fit: ~6.9 GiB KV (~3 sequences at 16K). Check vLLM's 'Available KV cache memory' log line on the first run."
   - "Fallback if KV < 2.1 GiB: google/gemma-4-26B-A4B-it @ 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 (51.61 GB) at 0.85."
