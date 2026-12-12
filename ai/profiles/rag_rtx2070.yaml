@@ -25,6 +25,10 @@ engines:
     n_gpu_layers: -1
     port: 8000
     health_path: /health
-    flags: [--flash-attn, "on"]
+    # One slot owns the whole 16k context, as on the deployed single-user server. With
+    # --parallel left on auto, llama.cpp shares one KV pool between slots, and that
+    # default differs between versions (RAG-A13). Report latency from runs at
+    # eval --concurrency 1: higher concurrency queues behind the single slot.
+    flags: [--flash-attn, "on", --parallel, "1"]
 notes:
   - "Never report latency from this profile as RTX 2070 latency unless it ran on an RTX 2070."

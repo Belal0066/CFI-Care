@@ -94,6 +94,9 @@ def llamacpp_spec(engine: Engine, total_gib: Optional[float] = None, resolve=res
         "--port", str(engine.port),
         "--ctx-size", str(engine.max_context),
         "--n-gpu-layers", str(engine.n_gpu_layers),
+        # Clients send served_name and eval/run.py checks the response's model id against
+        # it; without an alias llama-server names the model after its file path (RAG-A15).
+        "--alias", engine.served_name,
     ]
     argv += engine.flags
     return LaunchSpec(engine.role, argv, _base_env(engine), engine.base_url + engine.health_path, 300)

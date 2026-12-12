@@ -141,6 +141,10 @@ def test_llamacpp_launch_command_uses_local_files():
     assert argv[argv.index("--mmproj") + 1].endswith("/mmproj-F16.gguf")
     assert argv[argv.index("--ctx-size") + 1] == "16384"
     assert argv[argv.index("--n-gpu-layers") + 1] == "-1"
+    # RAG audit A15/A13: the server answers to the name clients send; one slot owns the context.
+    gen = load_profile("rag_rtx2070").engines["generator"]
+    assert argv[argv.index("--alias") + 1] == gen.served_name
+    assert argv[argv.index("--parallel") + 1] == "1"
 
 
 def test_missing_gguf_fails_fast_without_downloading(monkeypatch, tmp_path):
