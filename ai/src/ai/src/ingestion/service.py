@@ -31,16 +31,29 @@ def _pinned_model_kwargs(repo_var: str, revision_var: str) -> Dict[str, Any]:
     FastEmbed fetch the repo's latest revision into /tmp. Unset (the
     deployed app) keeps FastEmbed's own download.
     """
+    kwargs: Dict[str, Any] = _device_kwargs()
     repo, revision = os.getenv(repo_var), os.getenv(revision_var)
     if not repo or not revision:
-        return {}
+        return kwargs
     from huggingface_hub import snapshot_download
 
     # Only the model files are downloaded (README and .gitattributes are not needed).
     path = snapshot_download(repo, revision=revision, local_files_only=True,
                              allow_patterns=["*.onnx", "*.json", "*.txt"])
     logger.info(f"Embedder {repo}@{revision[:12]} from {path}")
-    return {"specific_model_path": path}
+    return {**kwargs, "specific_model_path": path}
+
+
+def _device_kwargs() -> Dict[str, Any]:
+    """EMBED_CUDA_DEVICES="0,1" runs the embedders on those GPUs (needs onnxruntime-gpu).
+
+    Used only to build the index (ai/kaggle/build_rag_index.sh); unset, FastEmbed runs on
+    CPU as before. Queries are always embedded on CPU with the same pinned models.
+    """
+    devices = os.getenv("EMBED_CUDA_DEVICES", "").strip()
+    if not devices:
+        return {}
+    return {"cuda": True, "device_ids": [int(d) for d in devices.split(",") if d.strip()]}
 
 class IngestionService:
     """
