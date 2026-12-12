@@ -90,7 +90,10 @@ def test_up_status_down_leaves_nothing_running(profiles, tmp_path):
     try:
         names = [p["name"] for p in procs]
         assert names[-2:] == ["extractor", "downstream_stub"] or set(names) >= {"extractor", "downstream_stub"}
-        assert all(v.startswith("healthy") for k, v in session.status(run).items())
+        st = session.status(run)
+        # On a GPU machine the session also runs nvidia-smi telemetry, which has no health URL.
+        assert st.pop("telemetry", "running") == "running"
+        assert all(v.startswith("healthy") for v in st.values()), st
         m = json.loads((run / "manifest.json").read_text())
         assert m["profile"] == "doc2fhir_smoke_cpu" and m["git"]["sha"] and m["result_label"] == "smoke-cpu-stub"
     finally:
