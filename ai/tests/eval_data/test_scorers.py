@@ -167,3 +167,45 @@ def test_ocr_is_scored_on_flattened_tables():
     html = "<table><tr><td style='x'>GLUCOSE</td><td>91</td><td></td><td>mg/dL</td><td>70 - 99</td></tr></table>"
     assert ocr_text_for_scoring(html) == "GLUCOSE 91 mg/dL 70 - 99"
     assert ocr_text_for_scoring("Hemoglobin  13.5\ng/dL") == "Hemoglobin 13.5 g/dL"
+
+
+# ------------------------------------------------- review, silent errors, critical values
+
+def _with_state(preds, review):
+    return [dict(p, review=review, state="NEEDS_REVIEW" if review else "COMPLETED") for p in preds]
+
+
+def test_a_wrong_value_delivered_without_review_is_a_silent_error(dev_gold):
+    preds = _with_state(copy.deepcopy(dev_gold), review=False)
+    preds[0]["bundle"] = copy.deepcopy(preds[0]["bundle"])     # items of one report share a bundle
+    _first_obs(preds[0]["bundle"])["valueQuantity"]["value"] += 1000
+    s = sd.score_set("dev", preds)["summary"]["all"]
+    assert (s["silent_errors"], s["items_with_value_error"], s["delivered"]) == (1, 1, len(preds))
+    assert s["review_rate"] == 0.0 and 0 < s["silent_error_rate"] < 1
+
+
+def test_the_same_error_held_for_review_is_not_silent(dev_gold):
+    preds = _with_state(copy.deepcopy(dev_gold), review=False)
+    preds[0]["review"], preds[0]["state"] = True, "NEEDS_REVIEW"
+    preds[0]["bundle"] = copy.deepcopy(preds[0]["bundle"])     # items of one report share a bundle
+    _first_obs(preds[0]["bundle"])["valueQuantity"]["value"] += 1000
+    s = sd.score_set("dev", preds)["summary"]["all"]
+    assert (s["silent_errors"], s["items_with_value_error"]) == (0, 1)
+    assert s["review_rate"] == pytest.approx(1 / len(preds), abs=1e-6)
+
+
+def test_gold_without_review_state_is_never_counted_delivered(dev_gold):
+    s = sd.score_set("dev", dev_gold)["summary"]["all"]
+    assert (s["delivered"], s["silent_errors"], s["items_with_value_error"]) == (0, 0, 0)
+
+
+def test_critical_value_counts_only_with_the_right_value_and_an_abnormal_flag(dev_gold):
+    s = sd.score_set("dev", dev_gold)["summary"]["all"]
+    n = s["critical_n"]
+    assert n > 0 and s["critical_caught"] == n
+    gold = {g["report_id"]: g for g in read_jsonl(ED / "doc2fhir/dev/gold_fields.jsonl")}
+    preds = copy.deepcopy(dev_gold)
+    for p in preds:                                        # strip every abnormal flag
+        for e in p["bundle"]["entry"]:
+            e["resource"].pop("interpretation", None)
+    assert sd.score_set("dev", preds)["summary"]["all"]["critical_caught"] == 0

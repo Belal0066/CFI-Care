@@ -84,6 +84,7 @@ def score_report(gold: dict, pred_obs: list[dict]) -> dict:
     res = {k: 0 for k in FIELD_METRICS}
     res["n_fields"] = len(gold["fields"])
     res["per_tag"] = defaultdict(lambda: [0, 0])
+    res["wrong_values"] = res["critical_n"] = res["critical_caught"] = 0
     for g in gold["fields"]:
         best, best_score = None, -1
         for i, o in enumerate(pred_obs):
@@ -106,6 +107,11 @@ def score_report(gold: dict, pred_obs: list[dict]) -> dict:
             res["comparator_accuracy"] += ok_value and (o["comparator"] or None) == g["comparator"]
             res["date_accuracy"] += o["date"] == g["date"]
         res["field_recall"] += ok_value
+        res["wrong_values"] += best is not None and pred_obs[best]["has_value"] and not ok_value
+        if g.get("critical"):
+            # caught = the right value, flagged abnormal (any non-normal interpretation)
+            res["critical_n"] += 1
+            res["critical_caught"] += ok_value and bool(pred_obs[best]["interp"])
         for tag in g["hard_cases"] or ["none"]:
             res["per_tag"][tag][0] += ok_value
             res["per_tag"][tag][1] += 1
@@ -182,23 +188,29 @@ def score_set(set_name: str, preds: list[dict], data_dir: Path = HERE, only_pred
         ocr = ocr_text_for_scoring(p.get("ocr_text") or "")
         cer = levenshtein(ocr, gt) / max(len(gt), 1)
         wer = levenshtein(ocr.split(), gt.split()) / max(len(gt.split()), 1)
+        value_error = rep["wrong_values"] + rep["extra_values"] + rep["no_value_rows_emitted_with_value"] > 0
+        # Delivered = a bundle that went out without human review. A silent error is a delivered
+        # bundle with at least one wrong or invented value: nobody would see it.
+        delivered = bool(p.get("bundle")) and not p.get("error") and p.get("review") is False
         row = {"id": m["id"], "report_id": m["report_id"], "condition": m["condition"], "locale": m["locale"],
                "has_output": bool(p.get("bundle")), "error": p.get("error"),
+               "held_for_review": bool(p.get("review")), "delivered": delivered,
+               "value_error": value_error, "silent_error": delivered and value_error,
                "bundle_valid": r5.ok(p.get("bundle")), "cer": round(cer, 6), "wer": round(wer, 6),
-               **{k: rep[k] for k in (*FIELD_METRICS, "n_fields", "extra_values", "n_pred_values",
-                                      "correct_values", "no_value_rows_emitted_with_value", "n_no_value_rows")}}
+               **{k: rep[k] for k in (*FIELD_METRICS, "n_fields", "extra_values", "n_pred_values", "correct_values", "no_value_rows_emitted_with_value", "n_no_value_rows", "wrong_values", "critical_n", "critical_caught")}}
         items.append(row)
         for key in ("all", f"condition={m['condition']}", f"locale={m['locale']}"):
             s = slices[key]
             s["items"] += 1
             s["items_with_output"] += row["has_output"]
+            for k in ("held_for_review", "delivered", "value_error", "silent_error"):
+                s[k] += row[k]
             s["bundle_valid"] += row["bundle_valid"]
             s["char_errors"] += levenshtein(ocr, gt)
             s["chars"] += len(gt)
             s["word_errors"] += levenshtein(ocr.split(), gt.split())
             s["words"] += len(gt.split())
-            for k in (*FIELD_METRICS, "n_fields", "extra_values", "n_pred_values", "correct_values",
-                      "no_value_rows_emitted_with_value", "n_no_value_rows"):
+            for k in (*FIELD_METRICS, "n_fields", "extra_values", "n_pred_values", "correct_values", "no_value_rows_emitted_with_value", "n_no_value_rows", "wrong_values", "critical_n", "critical_caught"):
                 s[k] += rep[k]
         for t, (ok, n) in rep["per_tag"].items():
             tags[t][0] += ok
@@ -220,6 +232,13 @@ def score_set(set_name: str, preds: list[dict], data_dir: Path = HERE, only_pred
             "extra_values": int(s["extra_values"]),
             "no_value_rows_emitted_with_value": int(s["no_value_rows_emitted_with_value"]),
             "n_fields": int(n), "n_no_value_rows": int(s["n_no_value_rows"]),
+            "wrong_values": int(s["wrong_values"]),
+            "review_rate": ratio(s["held_for_review"], s["items"]),
+            "items_with_value_error": int(s["value_error"]),
+            # lower is better: share of all items delivered without review with a wrong or invented value
+            "silent_error_rate": ratio(s["silent_error"], s["items"]),
+            "silent_errors": int(s["silent_error"]), "delivered": int(s["delivered"]),
+            "critical_caught": int(s["critical_caught"]), "critical_n": int(s["critical_n"]),
         }
 
     return {"set": set_name, "unknown_prediction_ids": unknown,
