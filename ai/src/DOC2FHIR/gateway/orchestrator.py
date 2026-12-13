@@ -710,6 +710,7 @@ class JobOrchestrator:
                 terminology=terminology,
                 safety_logger=safety_logger,
                 stage_timeout_sec=self.settings.mapper_stage_timeout_sec,
+                ungrounded_policy=self.settings.ungrounded_policy,
             )
 
             output = await asyncio.to_thread(

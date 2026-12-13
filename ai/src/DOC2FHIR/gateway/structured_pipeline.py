@@ -85,7 +85,7 @@ def _ground_extraction_evidence(
     extraction: IntermediateDocument,
     layout_blocks: list[dict[str, Any]],
     clean_text: str,
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], list[tuple[str, Any]]]:
     """
     Overwrites each entity's evidence.start/end/page/bbox with values
     deterministically grounded in the OCR text and layout blocks, in place of
@@ -97,15 +97,21 @@ def _ground_extraction_evidence(
     _locate_unquoted. Small models rarely quote, so without this every job would
     go to review; with it, a value that is not printed next to its name still does.
 
-    Returns (ungrounded, notes): labels of entities whose evidence is missing
-    or cannot be found in the OCR text (these must be reviewed), and notes on
-    entities whose evidence text occurs several times and was placed by document
-    order, plus a count of entities located without a quote.
+    A quoted observation must also have its value inside its quote; if it does not,
+    it is located by name and value like an unquoted one (a model can quote the
+    right row and still report another number).
+
+    Returns (ungrounded, notes, ungrounded_items): labels of entities whose evidence
+    is missing or cannot be found in the OCR text, notes on entities whose evidence
+    text occurs several times and was placed by document order (plus a count of
+    entities located without a quote), and the (field, item) pairs of the
+    ungrounded entities, for the caller's policy (review the job, or drop them).
     Entities of one type are listed in document order, so each starts searching
     after the previous one and never reuses an occurrence another entity claimed.
     """
     ungrounded: list[str] = []
     ambiguous: list[str] = []
+    bad: list[tuple[str, Any]] = []
     located = 0
     for field_name in ("conditions", "medications", "observations", "allergies", "procedures"):
         claimed: set[int] = set()
@@ -118,6 +124,7 @@ def _ground_extraction_evidence(
                 if found is None:
                     what = "name and value" if field_name == "observations" and _value_of(item) else "name"
                     ungrounded.append(f"{label}: no evidence quoted, and its {what} not found on one OCR line")
+                    bad.append((field_name, item))
                     continue
                 item.evidence, rows = found
                 cursor = item.evidence.start
@@ -131,6 +138,22 @@ def _ground_extraction_evidence(
             )
             if grounded is None:
                 ungrounded.append(f"{label}: evidence {evidence.text[:40]!r} not found in the OCR text")
+                bad.append((field_name, item))
+                continue
+            value = _value_of(item) if field_name == "observations" else ""
+            vpat = _value_pattern(value) if value else None
+            name_pat = _term_pattern(str(getattr(item, "name", None) or ""))
+            if vpat is not None and (name_pat is None or _row_match(
+                    clean_text[grounded["start"]:grounded["end"]], name_pat, value, vpat) is None):
+                claimed.discard(grounded["start"])
+                found = _locate_unquoted(item, field_name, layout_blocks, clean_text, cursor, claimed)
+                if found is None:
+                    ungrounded.append(f"{label}: value {value!r} is not in its quote, nor on one OCR line with its name")
+                    bad.append((field_name, item))
+                    continue
+                item.evidence, _ = found
+                cursor = item.evidence.start
+                ambiguous.append(f"{label}: value not in its quote; located by name and value")
                 continue
             evidence.start = grounded["start"]
             evidence.end = grounded["end"]
@@ -143,7 +166,7 @@ def _ground_extraction_evidence(
                 ambiguous.append(f"{label}: evidence text occurs {grounded['occurrences']} times")
     if located:
         ambiguous.append(f"{located} item(s) had no evidence quote and were located in the OCR text by name and value")
-    return ungrounded, ambiguous
+    return ungrounded, ambiguous, bad
 
 
 def _value_of(item: Any) -> str:
@@ -172,6 +195,24 @@ def _value_pattern(value: str) -> re.Pattern[str] | None:
     return re.compile(r"(?<![\w.,])" + body + r"(?!\w|[.,]\d)", re.IGNORECASE)
 
 
+def _row_match(text: str, name_pat: re.Pattern[str], value: str,
+               value_pat: re.Pattern[str] | None) -> tuple[int, int] | None:
+    """(start, end) in `text` from the name to its value, or None. A numeric value must be the
+    first number after the name, so a number from the reference range or another column of the
+    row does not count."""
+    n = name_pat.search(text)
+    if n is None:
+        return None
+    if value_pat is None:
+        return n.start(), n.end()
+    if any(c.isdigit() for c in value):
+        d = _FIRST_NUMBER.search(text, n.end())
+        v = value_pat.match(text, d.start()) if d else None
+    else:
+        v = value_pat.search(text, n.end())
+    return None if v is None else (min(n.start(), v.start()), max(n.end(), v.end()))
+
+
 def _locate_unquoted(
     item: Any,
     field_name: str,
@@ -198,20 +239,9 @@ def _locate_unquoted(
     value_pat = _value_pattern(value) if value else None
     rows: list[tuple[int, int]] = []
     for line in re.finditer(r"[^\n]+", clean_text):
-        n = name_pat.search(line.group())
-        if n is None:
-            continue
-        span = (n.start(), n.end())
-        if value_pat is not None:
-            if any(c.isdigit() for c in value):
-                d = _FIRST_NUMBER.search(line.group(), n.end())
-                v = value_pat.match(line.group(), d.start()) if d else None
-            else:
-                v = value_pat.search(line.group(), n.end())
-            if v is None:
-                continue
-            span = (min(n.start(), v.start()), max(n.end(), v.end()))
-        rows.append((line.start() + span[0], line.start() + span[1]))
+        span = _row_match(line.group(), name_pat, value, value_pat)
+        if span is not None:
+            rows.append((line.start() + span[0], line.start() + span[1]))
     free = [r for r in rows if r[0] not in claimed]
     if not free:
         return None
@@ -284,7 +314,11 @@ class StructuredPipeline:
         terminology: TerminologyClient,
         safety_logger: SafetyLogger,
         stage_timeout_sec: float | None = None,
+        ungrounded_policy: str = "review",
     ):
+        if ungrounded_policy not in ("review", "drop"):
+            raise ValueError(f"ungrounded_policy must be 'review' or 'drop', not {ungrounded_policy!r}")
+        self.ungrounded_policy = ungrounded_policy
         self.stage_timeout_sec = stage_timeout_sec
         self.classifier = classifier
         self.extractor = extractor
@@ -349,8 +383,14 @@ class StructuredPipeline:
         review_reasons.extend(getattr(self.extractor, "last_review_reasons", []) or [])
         notes = list(getattr(self.classifier, "last_notes", []) or []) + list(getattr(self.extractor, "last_notes", []) or [])
 
-        ungrounded, ambiguous = _ground_extraction_evidence(extraction, normalized.layout_blocks, normalized.clean_text)
-        if ungrounded:
+        ungrounded, ambiguous, bad = _ground_extraction_evidence(extraction, normalized.layout_blocks, normalized.clean_text)
+        if ungrounded and self.ungrounded_policy == "drop":
+            # Items not found in the document are removed before mapping; the job is not
+            # held for them. Each removal is kept as a note for the reviewer and provenance.
+            for field_name, item in bad:
+                getattr(extraction, field_name).remove(item)
+            notes.append(f"dropped {len(ungrounded)} item(s) not found in the OCR text: " + "; ".join(ungrounded[:3]))
+        elif ungrounded:
             review_reasons.append(
                 f"{len(ungrounded)} extracted item(s) are not grounded in the OCR text: " + "; ".join(ungrounded[:3])
             )

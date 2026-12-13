@@ -454,3 +454,38 @@ def test_attached_binary_and_document_reference_ids_are_idempotent(tmp_path):
     a, b = attach(), attach()
     ids = lambda bun: [(e["resource"]["resourceType"], e["resource"]["id"], e["fullUrl"]) for e in bun["entry"]]  # noqa: E731
     assert ids(a) == ids(b)
+
+
+# ------------------------------------------------------------- quote check and the ungrounded policy
+
+def test_quoted_row_with_another_value_is_relocated_or_flagged(tmp_path):
+    ext = copy.deepcopy(LAB_EXTRACTION)
+    ext["observations"][0]["value"] = "12"                       # quotes the Hb row, reports another number
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path)
+    assert any("Hemoglobin" in r and "not in its quote" in r for r in out.review_reasons)
+
+    ext = copy.deepcopy(LAB_EXTRACTION)
+    ext["observations"][1]["evidence"] = ev("WBC")               # quote without the value: found on the WBC line
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path)
+    assert out.review_reasons == []
+    assert any("value not in its quote; located by name and value" in w for w in out.warnings)
+
+
+def test_drop_policy_removes_ungrounded_items_and_keeps_the_job(tmp_path):
+    ext = copy.deepcopy(LAB_EXTRACTION)
+    ext["observations"].append({"name": "Platelet Count", "value": "250", "confidence": 0.9})   # not in the document
+    pipe = make_pipeline(FakeLLM(ext))
+    pipe.ungrounded_policy = "drop"
+    out = _run(pipe, tmp_path)
+    assert out.review_reasons == [] and out.review_required is False
+    assert [o["name"] for o in out.extraction["observations"]] == ["Hemoglobin", "WBC"]
+    obs = [e["resource"] for e in out.bundle["entry"] if e["resource"]["resourceType"] == "Observation"]
+    assert len(obs) == 2
+    assert any("dropped 1 item(s)" in w and "Platelet Count" in w for w in out.warnings)
+
+
+def test_review_policy_is_the_default_and_unknown_policies_are_refused():
+    from gateway.structured_pipeline import StructuredPipeline
+    assert make_pipeline(FakeLLM(LAB_EXTRACTION)).ungrounded_policy == "review"
+    with pytest.raises(ValueError):
+        StructuredPipeline(None, None, None, None, None, ungrounded_policy="ignore")

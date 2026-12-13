@@ -43,6 +43,9 @@ class GatewaySettings:
     # Context available to ONE LLM request: llama.cpp --ctx-size divided by --parallel
     # (the committed example config is 4096 / 2). Prompt plus completion must fit in it.
     llm_context_tokens: int = 2048
+    # Structured path: items not found in the OCR text either hold the job for review
+    # ("review") or are removed before mapping and noted ("drop").
+    ungrounded_policy: str = "review"
     structured_output_mode: str = "auto"
     structured_model_name: str = "default"
     classifier_model_name: str = "default"
@@ -93,6 +96,7 @@ class GatewaySettings:
             fhir_version=os.getenv("DOC2FHIR_FHIR_VERSION", cls.fhir_version),
             structured_pipeline_enabled=os.getenv("DOC2FHIR_STRUCTURED_PIPELINE_ENABLED", "true").lower() == "true",
             llm_context_tokens=int(os.getenv("DOC2FHIR_LLM_CONTEXT_TOKENS", str(cls.llm_context_tokens))),
+            ungrounded_policy=os.getenv("DOC2FHIR_UNGROUNDED_POLICY", cls.ungrounded_policy),
             structured_output_mode=os.getenv("DOC2FHIR_STRUCTURED_OUTPUT_MODE", cls.structured_output_mode),
             structured_model_name=os.getenv("DOC2FHIR_STRUCTURED_MODEL_NAME", cls.structured_model_name),
             classifier_model_name=os.getenv("DOC2FHIR_CLASSIFIER_MODEL_NAME", cls.classifier_model_name),
@@ -144,6 +148,7 @@ class GatewaySettings:
             "fhir_version": self.fhir_version,
             "structured_pipeline_enabled": self.structured_pipeline_enabled,
             "llm_context_tokens": self.llm_context_tokens,
+            "ungrounded_policy": self.ungrounded_policy,
             "structured_output_mode": self.structured_output_mode,
             "structured_model_name": self.structured_model_name,
             "classifier_model_name": self.classifier_model_name,
