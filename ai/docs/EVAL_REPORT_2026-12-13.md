@@ -15,7 +15,7 @@
 - **Critical values caught: 12 of 16** (8/8 on scans, 4/8 on photos).
 - **Three quarters of all value errors start in the LLM step**, and one cause alone (reading an earlier visit's column in cumulative reports) is 57% of them. Section 5.
 - **Speed and cost:** median 46.4 s per page on one NVIDIA L4; the LLM is 86% of that. The whole L4 session cost about $4.64 at list price, under the $7 cap.
-- **OCR baseline:** on the same pages, Tesseract 5.3.4 (default settings) has a lower character error rate than PaddleOCR-VL on clean scans (0.092 vs 0.223) and a much higher one on photos (0.478 vs 0.258). Section 4.3.
+- **OCR baseline:** on the same 200 pages, PaddleOCR-VL's text was missing 3 of 2,880 current result values on clean scans and 96 (3.3%) on photos, against 35 (1.2%) and 1,813 (63%) for Tesseract 5.3.4 at default settings. On whole-page character error rate Tesseract looks better on clean scans (0.092 vs 0.223) because PaddleOCR-VL's layout step leaves out footers and page furniture. Section 4.3.
 - **Clinical RAG index:** built from the MIMIC-IV FHIR demo, complete and verified: 927,665 points from 927,109 resources, 0 failed, 20 shards with matching checksums. **The RAG system itself was not evaluated in this session.**
 
 ## 2. What was run, and how
@@ -24,7 +24,7 @@
 
 The protocol was recorded at 04:20 UTC, before any test item ran (work log decision M-36):
 
-1. **Speed and gate fixes** were set from an exploratory run and code reading, then confirmed on one **dev pass**: 20 dev items (`20261213T041305Z`), F1 0.877, R5 valid 100%, review 60%, silent 1/20, critical 3/3, median 43.7 s/page, cost $0.28.
+1. **Speed and gate fixes** were set from an exploratory run and code reading, then confirmed on one **dev pass**: 20 dev items: 10 clean scans and 10 photos from 20 different reports (`20261213T041305Z`). They are the first 20, by report ID, of the 29 dev reports that come as a clean scan or a photo (`run_doc2fhir.py --limit 20`; each dev report has one picture condition). The other 9 and the dev PDFs and noisy scans were not run, F1 0.877, R5 valid 100%, review 60%, silent 1/20, critical 3/3, median 43.7 s/page, cost $0.28.
 2. **Ungrounded-item policy** chosen on the dev pass by a fixed rule (lower silent-error rate, then lower review rate, then the safe default). Replayed on the saved dev outputs: "review" gave silent 1/20, "drop" gave 4/20, so **"review"** (the existing default; no code change).
 3. **Which conditions to test** was decided by dev speed: median ≤ ~45 s/page means clean scans plus photos (200 items); 45-90 s means photos only; above 90 s, stop. Dev median was 43.7 s, so **`test_primary` scan_clean + photo**.
 4. **Freeze** at `e355141`, then run the test set **once**, with no changes afterwards. Budget $7 for the whole L4 session.
@@ -87,17 +87,32 @@ Why documents were held (a document can have several reasons): patient name not 
 
 ### 4.3 OCR baseline: Tesseract 5.3.4, default settings, same pages
 
+**Whole page**, as the scorer measures it (pooled over the 100 pages per condition):
+
 | | PaddleOCR-VL CER | Tesseract CER | PaddleOCR-VL WER | Tesseract WER |
 |---|---|---|---|---|
 | All | 0.241 | 0.285 | 0.273 | 0.390 |
 | Clean scan | 0.223 | **0.092** | 0.245 | **0.174** |
 | Photo | **0.258** | 0.478 | **0.300** | 0.605 |
 
-- Same scorer, same 200 pages, Tesseract `eng`, no preprocessing.
-- **On clean scans Tesseract's text is closer to the printed page.** This is not only reading order: ignoring word order, the median share of printed words missing is 8% for Tesseract and 15% for PaddleOCR-VL.
-- **On photos PaddleOCR-VL is far more robust.** Median missing words: 17% vs 47%. Tesseract returned no text for 3 photos.
-- PaddleOCR-VL also returns tables as tables, which keeps each test, value, unit and range on one row; the extraction step relies on that. That benefit is not measured by CER.
+**Where the missing words are.** Printed words missing from the OCR text (multiset difference against the gold transcript), split by region of the page:
+
+| Region of the printed page | Words | PaddleOCR-VL scan | Tesseract scan | PaddleOCR-VL photo | Tesseract photo |
+|---|---|---|---|---|---|
+| Header (before the first result row) | 5,741 | 12.6% | 2.5% | 23.2% | 40.8% |
+| **Result rows** | 19,118 | **3.8%** | **11.2%** | **8.5%** | **56.9%** |
+| Other lines inside the table (section titles, column headers) | 2,426 | 35.4% | 4.2% | 38.3% | 42.7% |
+| Footer and notes | 2,809 | 74.6% | 4.6% | 75.5% | 50.4% |
+| **Current result values absent from the OCR text** | 2,880 | **3 (0.1%)** | **35 (1.2%)** | **96 (3.3%)** | **1,813 (63%)** |
+
+- **What PaddleOCR-VL loses is mostly page furniture**, not results. Its most-missed words are the corpus's "SYNTHETIC TEST DOCUMENT, not a real patient" footer, "Page 1 of 1" and laboratory names. Its layout step leaves those regions out. On the result rows it misses fewer words than Tesseract on both conditions. The whole-page CER therefore ranks the engines the wrong way round for this task on clean scans.
+- **Region rule, defined after the run, on the test set:** a printed line is a *result row* if it contains the printed name of any gold field of that report (current, earlier-date or no-value) and a digit. Lines before the first result row are the header, lines after the last are footer and notes, and the rest are other lines inside the table. It was written to explain the numbers above, not to tune anything, and no system setting depends on it.
+- **"Absent from the OCR text" is a ceiling, not an accuracy.** A value whose printed text appears in the OCR output can still be attached to the wrong row or read in the wrong column. The claim this supports is "the OCR lost at most X% of current result values".
+- **Text normalisation does not change the picture.** With Unicode NFKC and dash folding applied to both sides (so the micro sign, Greek mu and the dash variants compare equal), whole-page CER moves from 0.223 to 0.221 (PaddleOCR-VL, scan), 0.258 to 0.257 (photo), 0.092 to 0.091 (Tesseract, scan) and 0.478 to 0.477 (photo); result-row words missing move from 3.8% to 3.1%, 8.5% to 7.7%, 11.2% to 10.2% and 56.9% to 56.3%; absent values do not change. The tables above are before normalisation, matching the scorer.
+- Same 200 pages, same gold, Tesseract `eng` with default settings and no preprocessing. A tuned Tesseract (page segmentation mode, upscaling, deskew) would likely do better, especially on scans; that was not tried.
+- PaddleOCR-VL also returns tables as tables, which keeps each test, value, unit and range on one row; the extraction step relies on that.
 - Tesseract ran on the Studio's 4-core CPU. It was restarted partway with a different thread setting, so **its speed is not reported**.
+- Reproduce: `ai/eval-data/analysis/ocr_regions.py` (output `~/cfi/runs/ocr_norm_comparison.json`).
 
 ### 4.4 Recall by hard case (lowest first)
 
@@ -125,14 +140,17 @@ Each error row was given one cause by `analyze.py` (read-only; mirrors the score
 
 (Unit rows overlap with value rows; the table counts error rows per cause.)
 
-- **About 75% of the value errors start in the LLM step or the schema it fills** (683 of 906).
+- **About 75% of the value errors start in the LLM step or the schema it fills** (683 of 906): earlier-date column 519, skipped rows 67, censored values 57, a number taken from a header, footnote or range 25, misread values 8, invented values 4, and rows emitted without a value 3. Of the rest, 169 start in the OCR, 53 in code mapping, and 1 has no clear cause.
 - **The earlier-date column alone is 57%.** Many labs print today's results next to the previous visits'. The extractor takes the first number after the test name, which is the oldest column. The grounding check (added in `acda5c7`) accepts "the first number after the name" too, so it confirms the wrong value. Example: `lrc-1-03454`, both scan and photo delivered with 24 of 25 values from an older visit, 6 of them changing between normal and abnormal (WBC 10.7 delivered as 12.9, flagged High).
 - **Photos fail differently:** OCR-side causes (dropped values, misread names and values) are almost all on photos.
+- **But most of the photo gap is not values the OCR lost.** The OCR lost at most 3.3% of current photo values (section 4.3), while photo F1 is 0.783 against 0.926 for scans; the earlier-date column alone has 394 photo rows against 125 scan rows. The rest of the gap arises in extraction, or in table structure the value-presence check cannot see (a value present but on the wrong row or column). Either way it argues for the LLM-stage fixes before photo preprocessing.
 
 ### 5.2 The LLM stage
 
 - 86% of page time (median 43.7 of 50.6 s per job).
 - Extraction writes a median 2,302 output tokens per page (p90 3,988) at about 60 tokens/s; writing is 98% of LLM time (9,013 s writing vs 198 s reading input over 603 calls).
+- **The 603 calls**, joined to jobs by time (199 jobs made exactly 3 calls: classify, extract, summarise): 400 classification and summary calls; 200 first extraction calls; and 3 more extraction calls from one job (`lrc-1-02374:photo`), whose first answer hit the 6,144-token cap and was split. Grouped by answer length, 192 extraction answers are over 600 tokens, 9 are 200 to 600 tokens (three short reports of 2 or 3 rows, each as scan and photo; two photos where few rows were extracted, 6 of 41 and 0 of 25; and the last part of the split job) and 2 are under 200 tokens.
+- **Three jobs extracted no results at all** although their OCR text was normal (CER 0.24 to 0.31): `lrc-1-00949:photo`, `lrc-1-03329:scan_clean`, `lrc-1-03936:photo`. All three were held for review.
 - **Only 5.3% of what it writes is the result value.** Evidence quotes and offsets are 33.8%, reference ranges 20.9%, per-row dates 8.2%, confidence 6.4%.
 - **Confidence carries no signal:** 1.0 on 5,752 of 5,765 rows. The low-confidence gate rule fired 4 times, all false alarms.
 
@@ -165,7 +183,7 @@ These would need choosing on dev data and confirming on a fresh test set before 
 - Per page (the scorer's measure): median 46.4 s, p90 62.6 s, max 178.2 s. One job at a time; throughput under concurrency is UNMEASURED.
 - **GPU** (23,229 samples, every 0.5 s, 04:39 to 07:52 UTC): memory a constant 7,647 of 23,034 MiB; utilisation median 91% (mean 80%); power median 72 W, max 78 W.
 - **Startup:** OCR server 64 s, extractor 6 s, gateway 2 s.
-- **Cost:** test run $2.58; dev pass $0.28. The whole L4 session (02:05 to 07:53 UTC, 5.8 h, including setup, both exploratory runs, the dev pass and the test run) is about **$4.64 at $0.80/h list price**, computed from machine times, not from an invoice. Per page, about $0.011.
+- **Cost:** test run $2.58; dev pass $0.28. The whole L4 session (02:05 to 07:53 UTC, 5.8 h, including setup, both exploratory runs, the dev pass and the test run) is about **$4.64 at $0.80/h list price**, computed from machine times, not from an invoice. Per page: **$0.013 by wall clock** ($2.58 for the test run / 200 pages, including startup and idle time); $0.011 counting processing time only.
 
 ## 8. Clinical RAG index
 
@@ -184,26 +202,28 @@ These would need choosing on dev data and confirming on a fresh test set before 
 
 ## 9. Defects found during the evaluation
 
+Numbered as in `doc2fhir-engineering-upgrades.md`, section 5. The earlier-date column is a failure cause, not a code defect: it is cause 3.1 in that document.
+
 | ID | Defect | Seen as |
 |---|---|---|
-| D1 | Earlier-date column read as current; the quote check accepts it | 519 wrong rows, 6 documents delivered wrong |
-| D2 | Post-delivery `AttributeError` on the Node path | 104 of 104 delivered jobs |
-| D3 | Images labelled `application/pdf` in the Binary | 148 of 148 images |
+| D1 | Post-delivery `AttributeError` on the Node path | 104 of 104 delivered jobs |
+| D2 | Images labelled `application/pdf` in the Binary | 148 of 148 images; the 52 real PDFs are labelled correctly |
+| D3 | Reference ranges carry no unit | 0 of 5,580 |
 | D4 | Gold `birthDate` derived from age, disagrees with printed DOB | 122 of 200 items |
-| D5 | Reference ranges carry no unit | 0 of 5,580 |
+| D5 | The scorer's unit check is string-exact against UCUM | "×10 ^9/L" and "10*9/L" count as different |
 | D6 | Kaggle notebook's progress loop never ends: `alive()` counts the finished build (an unreaped zombie) as running | cell 4 kept looping after the build ended; cell 5 had to be run by hand |
 
 None of these is fixed; the code stays frozen at `e355141` for this report.
 
 ## 10. Remaining issues, in priority order
 
-1. The earlier-date column (D1): the largest single cause and the main source of silent errors on clean scans.
+1. Failure cause 3.1, the earlier-date column: the largest single cause and the main source of silent errors on clean scans.
 2. Silent errors on photos (16%) and critical values on photos (4/8).
 3. Censored values ("< 0.5", "> 90") have no place in the schema: recall 0.32.
-4. Units not written as UCUM, and no units on reference ranges.
+4. Units not written as UCUM, and no units on reference ranges (D3).
 5. Patient date of birth and sex extraction.
 6. The review gate: 50 false alarms out of 96 holds, and a confidence signal that is always 1.0.
-7. The post-delivery exception (D2) and the Binary content type (D3).
+7. The post-delivery exception (D1) and the Binary content type (D2).
 8. Not yet measured: noisy scans, PDFs, the locale set, concurrency, and the whole Clinical RAG evaluation.
 
 Proposed fixes and their reasoning: `doc2fhir-engineering-upgrades.md`.
@@ -211,12 +231,13 @@ Proposed fixes and their reasoning: `doc2fhir-engineering-upgrades.md`.
 ## 11. What the evidence supports saying
 
 Supported, with the conditions attached:
-- "Converted 200 held-out synthetic lab report images (clean scans and phone photos) to FHIR R5 with 100% schema validity and field F1 0.855 (0.926 on clean scans), on one L4 GPU at about 46 s and $0.011 per page."
+- "Converted 200 held-out synthetic lab report images (clean scans and phone photos) to FHIR R5 with 100% schema validity and field F1 0.855 (0.926 on clean scans), on one L4 GPU at a median 46 s and $0.013 per page (wall clock)."
 - "Measured and root-caused silent errors (9.5%); found that one LLM failure mode causes 57% of value errors."
+- "On the same 200 pages, PaddleOCR-VL's text was missing 3 of 2,880 current result values on clean scans and 96 (3.3%) on photos, against 35 (1.2%) and 1,813 (63%) for Tesseract 5.3.4 at default settings." (A ceiling on values lost, not a read-accuracy figure.)
 - "Built a 927,665-point hybrid (dense + sparse) index of the MIMIC-IV FHIR demo on Kaggle T4s, with checksum-verified shards."
 
 Not supported:
-- That PaddleOCR-VL has a lower OCR error rate than Tesseract in general (true on photos only).
+- That PaddleOCR-VL has a lower whole-page error rate than Tesseract (on clean scans it does not), or anything against a tuned Tesseract.
 - Any claim about noisy scans, PDFs, non-English locales, or Clinical RAG answer quality.
 - Accuracy on real patient documents: the corpus is synthetic.
 
@@ -229,6 +250,7 @@ On the Lightning Studio (`/teamspace/studios/this_studio`):
 | Test run (predictions, gateway logs, runtime outputs, `manifest.json`, `gpu.csv`, `engine_metrics/`) | `~/cfi/runs/20261213T043903Z-doc2fhir_smoke_small_gpu-test_primary100/` |
 | Final scores | same folder, `scores_final_only_predicted.json` |
 | Dev pass | `~/cfi/runs/20261213T041305Z-doc2fhir_smoke_small_gpu-dev20/` |
+| OCR region and normalisation comparison | `~/cfi/runs/ocr_norm_comparison.json` (script `ai/eval-data/analysis/ocr_regions.py`) |
 | Tesseract outputs and scores | `~/cfi/runs/tesseract_test_primary100.jsonl`, `.scores.json` (per condition: `tess_scan_clean.jsonl`, `tess_photo.jsonl`) |
 | RAG index shards and manifests | `~/cfi/kaggle_shards/` (3.8 GB) |
 

@@ -32,7 +32,7 @@ Deployment measured here: a single NVIDIA L4 (24 GB) running both models, one re
 ### 1.2 How it was evaluated
 
 - **Data:** a synthetic lab-report corpus with fictional patients and frozen gold answers (fields, printed text, FHIR). The held-out test set `test_primary` has 100 reports. Each report is run twice: as a clean scan and as a phone photo, giving 200 items. Rows carry "hard case" tags such as `prior_date_column`, `censored_value` and `critical_value`.
-- **Protocol:** design decisions were made on a separate 20-report dev set. The code was then frozen and tagged, and the test set is run once. None of the proposals below may be tuned on the test set: each must be built and measured on dev, then frozen again before any new test run.
+- **Protocol:** design decisions were confirmed on 20 dev items (10 scans, 10 photos, 20 reports; the first 20 by report ID of the 29 dev reports that come as a scan or photo). The code was then frozen and tagged, and the test set was run once. **Disclosure:** two exploratory runs before the freeze used 34 `test_primary` reports, and what they showed (every job held; some invented values) shaped the speed and gate changes. None of their numbers is reported, but those changes were not designed blind to those reports. The 9 unrun dev items and the dev PDFs and noisy scans are still unused, but they are far too few to choose gate thresholds; that still needs its own calibration split. None of the proposals below may be tuned on the test set: each must be built and measured on dev, then frozen again before any new test run.
 - **Scorer:** `ai/eval-data/score_doc2fhir.py`. A gold row counts as right when a FHIR Observation with the same analyte (LOINC code or printed name) carries the same number.
 - **Root-cause labels:** produced by a separate read-only analysis script (see section 7). Each gold row is matched the same way the scorer matches it. The label then comes from checking the OCR text: is the right value on the OCR line with the test name? Is the predicted value an earlier-date column of the same test? Is the right number present under a different name? These labels are heuristics. Every class below was confirmed by reading example items, which are listed by id.
 
@@ -44,6 +44,8 @@ Deployment measured here: a single NVIDIA L4 (24 GB) running both models, one re
 | FHIR R5 JSON-schema valid | 100% | 100% | 100% |
 | OCR character error rate vs printed text (PaddleOCR-VL) | 0.241 | 0.223 | 0.258 |
 | Same metric, Tesseract 5.3.4 default settings, same pages | 0.285 | 0.092 | 0.478 |
+| Current result values absent from the OCR text (ceiling on values lost), PaddleOCR-VL | 99 of 5,760 | 3 of 2,880 | 96 (3.3%) |
+| Same, Tesseract 5.3.4 default settings | 1,848 of 5,760 | 35 (1.2%) | 1,813 (63%) |
 | Sent to human review | 48% | 44% | 52% |
 | **Silent errors** (delivered without review, with a wrong, extra or invented value) | **19 (9.5%)** | 3 (3%) | 16 (16%) |
 | Critical values caught (right value and flagged abnormal) | 12/16 | 8/8 | 4/8 |
@@ -61,7 +63,7 @@ Deployment measured here: a single NVIDIA L4 (24 GB) running both models, one re
 
 **Latency by stage** (from gateway log timestamps, median / p90): OCR 6.7 / 10.5 s, LLM stages (classify, extract, ground, map, validate) 43.7 / 76.3 s, delivery 0.02 s, whole job 50.6 / 86.6 s.
 
-**Cost:** the L4 costs $0.80/h, so a 50.6 s page is about $0.011, of which the LLM stage is about $0.0097. The whole L4 session (setup, a 20-report dev pass, an earlier exploratory run and this test run) ran from 02:05 to 07:53 UTC: 5.80 h, about $4.64 at list price.
+**Cost:** the test run cost $2.58 for 200 pages, **$0.013 per page by wall clock**. Counting processing time only, a 50.6 s page at $0.80/h is about $0.011, of which the LLM stage is about $0.0097. The whole L4 session (setup, the 20-item dev pass, two exploratory runs and this test run) ran from 02:05 to 07:53 UTC: 5.80 h, about $4.64 at list price.
 
 ---
 
@@ -85,10 +87,11 @@ All wrong, missing and extra values (906 rows), plus unit and flag problems on r
 | OCR layout split the name from its value | OCR | 18 | 10 | 17 / 1 | 5 / 4 |
 | LLM misread a value that the OCR had right | LLM | 8 | 7 | 4 / 4 | 2 / 2 |
 | Value not in the OCR at all (invented) | LLM | 4 | 1 | 4 / 0 | 0 / 0 |
-| Critical value not flagged abnormal | LLM / mapping | 1 | 1 | 1 / 0 | 0 / 0 |
+| Row emitted without a value | LLM | 3 | 3 | 1 / 2 | 1 / 1 |
+| Critical value not flagged abnormal (a flag problem, not one of the 906) | LLM / mapping | 1 | 1 | 1 / 0 | 0 / 0 |
 
 Summary:
-- **The LLM stage, or the schema it is forced into, causes about 75% of the wrong, missing and extra values** (683 of 906): the date-column error, censored values, skipped rows, extra, misread and invented values.
+- **The LLM stage, or the schema it is forced into, causes about 75% of the wrong, missing and extra values** (683 of 906): 519 + 67 + 57 + 25 + 8 + 4 + 3 from the rows marked LLM above. Of the rest, 169 start in the OCR, 53 in code mapping, and 1 has no clear cause. Unit rows are counted separately: they are unit problems on rows whose value may be right.
 - **One error class, the date column, is 57% of all value errors on its own** (519 of 906).
 - OCR problems are concentrated in a few photos (4 jobs account for all 57 dropped values).
 - The LLM stage is also 86% of the time and cost per page (section 3.2).
@@ -148,6 +151,9 @@ The current result is the column under the collection date (26/03/26). The pipel
 |---|---|---|---|---|
 | Extraction | 192 | 1,304 | **2,302 / 3,988** | **38.5 s / 67.4 s** |
 | Classification and summary (short answers) | 402 | | 83 / 98 | 1.3 s / 1.6 s |
+| 200 to 600 output tokens | 9 | | 336 / 561 | 6.2 s / 10.0 s |
+
+Joined to jobs by time (199 of 200 jobs made exactly 3 calls: classify, extract, summarise), the 603 calls are 400 classification and summary calls, 200 first extraction calls, and 3 more from one job (`lrc-1-02374:photo`) whose first answer hit the 6,144-token cap and was split. Grouped by length, 2 extraction answers fall under 200 tokens (counted with the short calls above) and 9 fall between 200 and 600: three short reports of 2 or 3 rows (each as scan and photo), two photos where few rows were extracted (6 of 41, 0 of 25), and the last part of the split job. Three jobs extracted no results at all although their OCR text was normal; all three were held.
 
 98% of LLM time is spent **writing** output, at about 60 tokens/s (Gemma-4 E4B Q4_K_M on the L4). Reading input takes 198 s in total, against 9,013 s spent writing. The time per page grows linearly with the number of rows extracted. So speed depends on how much the model writes per row, not on prompt length.
 
@@ -270,23 +276,25 @@ Fix: C3 in section 3.4, and copy the UCUM unit into `referenceRange.low` and `re
 
 ### 4.3 Photo OCR
 
-Photo F1 is 0.775 against 0.920 for clean scans, and the photo CER is 0.262 against 0.223. Dropped values are concentrated in a few photos: 57 rows in 4 jobs, e.g. `lrc-1-01271:photo` and `lrc-1-01410:photo`. Misread values affect 29 rows in 12 jobs.
+Photo F1 is 0.783 against 0.926 for clean scans, and the photo CER is 0.258 against 0.223. Dropped values are concentrated in a few photos: 57 rows in 4 jobs, e.g. `lrc-1-01271:photo` and `lrc-1-01410:photo`. Misread values affect 38 rows in 16 jobs.
+
+**But the OCR is not where most of the photo gap is.** The OCR text was missing at most 3.3% of current photo values (96 of 2,880; 3 of 2,880 on scans), and only 8.5% of the words in photo result rows (3.8% on scans). Most of what PaddleOCR-VL misses on any page is page furniture: footers, page numbers, laboratory names. The rest of the F1 gap arises in extraction, or in table structure a value-presence check cannot see.
 
 **Proposed experiment:** page dewarping, deskew and contrast normalisation before OCR, and a higher input resolution for photos. Measure CER and recall per condition, against the Tesseract baseline on the same pages.
 
-**Outcome uncertain, effort medium to high.** Recommended after the LLM-stage fixes, because the LLM-stage errors are larger and cheaper to fix.
+**Outcome uncertain, effort medium to high.** Recommended after the LLM-stage fixes, because the LLM-stage errors are larger and cheaper to fix, and because the OCR loses few photo values (above).
 
 ### 4.4 Review-gate false alarms
 
-41 of 79 held jobs had no value error. Reasons logged for held jobs (a job can have several):
+50 of 96 held jobs had no value error. Reasons logged for held jobs (a job can have several):
 
 | Reason | Held jobs | Of which false alarms |
 |---|---|---|
-| Patient name not found in the document | 44 | 22 |
-| Items not grounded in the OCR text | 39 | 14 |
-| Ambiguous date (day/month order) | 17 | 13 |
-| Low-confidence extraction | 3 | 3 |
-| Other (unrecognised date format, nameless observation) | 9 | 3 |
+| Patient name not found in the document | 51 | 25 |
+| Items not grounded in the OCR text | 46 | 15 |
+| Ambiguous date (day/month order) | 25 | 19 |
+| Low-confidence extraction | 4 | 4 |
+| Other (unrecognised date format, nameless observation) | 10 | 3 |
 
 **Root causes.**
 - The name check requires the extracted patient name verbatim in the OCR text. The OCR often misspells names: "Frankel" for "Frankie", "WEKLOWAY" for "WEXLOWAY".
@@ -302,11 +310,12 @@ Photo F1 is 0.775 against 0.920 for clean scans, and the photo CER is 0.262 agai
 
 | # | Defect | Evidence | Effect | Fix |
 |---|---|---|---|---|
-| D1 | **Every delivered job raises an exception after delivery.** `gateway/orchestrator.py:424` (and 406) reads `downstream_result.created_resources`. Only the HAPI FHIR adapter's result has that field; the Node.js adapter's `DownstreamResponse` (`gateway/adapters/downstream.py:26`) does not. | 84 of 84 delivered jobs log `AttributeError: 'DownstreamResponse' object has no attribute 'created_resources'` right after `Downstream delivery completed (200)`. The callback is then sent with `status=FAILED`. | The bundle **is** delivered, but the backend is told the job failed. The job's stage timings are never saved, because they are written after that line. Evaluation scores are unaffected. | `getattr(downstream_result, "created_resources", [])` at both sites, plus an integration test on the Node.js path. |
-| D2 | **Binary `contentType` is wrong for image uploads.** | 122 of 122 image uploads (JPEG/PNG) are labelled `application/pdf` in the Bundle's Binary. The 41 multi-page reports uploaded as real PDFs are labelled correctly. | A FHIR client would open a photo as a PDF. | Set `contentType` from the upload's detected MIME type. |
-| D3 | **Reference ranges have no unit.** | 0 of 4,509. | Ranges cannot be compared safely. | See 4.2. |
+| D1 | **Every delivered job raises an exception after delivery.** `gateway/orchestrator.py:424` (and 406) reads `downstream_result.created_resources`. Only the HAPI FHIR adapter's result has that field; the Node.js adapter's `DownstreamResponse` (`gateway/adapters/downstream.py:26`) does not. | 104 of 104 delivered jobs log `AttributeError: 'DownstreamResponse' object has no attribute 'created_resources'` right after `Downstream delivery completed (200)`. The callback is then sent with `status=FAILED`. | The bundle **is** delivered, but the backend is told the job failed. The job's stage timings are never saved, because they are written after that line. Evaluation scores are unaffected. | `getattr(downstream_result, "created_resources", [])` at both sites, plus an integration test on the Node.js path. |
+| D2 | **Binary `contentType` is wrong for image uploads.** | 148 of 148 image uploads (JPEG/PNG) are labelled `application/pdf` in the Bundle's Binary. The 52 multi-page reports uploaded as real PDFs are labelled correctly. | A FHIR client would open a photo as a PDF. | Set `contentType` from the upload's detected MIME type. |
+| D3 | **Reference ranges have no unit.** | 0 of 5,580. | Ranges cannot be compared safely. | See 4.2. |
 | D4 | **Gold data: `birthDate` disagrees with the printed date of birth.** | 122 of 200 items: the gold FHIR birth year differs from the year printed on the report. It appears to be derived from the printed age. | No current metric uses it. It would corrupt a demographics metric (C6). | Fix in the next gold-data version; keep the frozen set unchanged. |
 | D5 | **The scorer's unit check is string-exact against UCUM.** | "×10 ^9/L" and "10*9/L" count as different. | "Unit accuracy" measures UCUM conformance, not whether the unit is semantically right. Both are worth reporting. | Report two numbers: semantic unit accuracy and UCUM conformance. |
+| D6 | **Kaggle notebook's progress loop never ends.** | Cell 4's `alive()` checks `os.kill(pid, 0)` and `/proc/<pid>`, both true for the finished build, which the kernel never reaped (a zombie). | Cell 5 (the result) never runs on its own. | Use `build.poll()`, or treat process state `Z` as finished. |
 
 ---
 
@@ -322,7 +331,7 @@ Photo F1 is 0.775 against 0.920 for clean scans, and the photo CER is 0.262 agai
 
 **Expected outcome of steps 1 to 3 (to be measured, not promised):**
 - They address the date-column, censored-value, skipped-row, unit and name-mapping classes: the large majority of value errors.
-- They address 14 of the 16 silent errors through the gate signals.
+- They address 16 of the 19 silent errors through the gate signals (counted on the test outputs; indicative only).
 - They cut LLM writing time by roughly half (estimate in 3.2).
 
 **Open questions for reviewers.**
