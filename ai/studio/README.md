@@ -72,3 +72,7 @@ delivery stub, sends one dev item, and requires a valid R5 bundle with Observati
   After the run: clean end -> switch to CPU (queue entry renamed `.done-<time>` if finished);
   fast failure -> one retry; second fast failure -> GPU kept for debugging until the cap.
   Log: `~/cfi/boot.log`. Remove with `install_boot_hook.sh --remove`.
+  Timing (seen 2026-12-13, CPU -> L4 switch): Lightning runs `on_start.sh` on a machine switch too,
+  but only at the end of its `RUN_ON_START` phase, about 3.5 min after the services start (about
+  5 min after boot). Wait for `boot.log` before starting anything by hand; a second `on_boot.sh`
+  steps aside (lock), and the cap counts from machine boot, so the delay is inside the $3.

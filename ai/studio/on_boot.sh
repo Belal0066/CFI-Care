@@ -19,7 +19,8 @@ QDIR="$CFI_HOME/queue"
 Q="$QDIR/doc2fhir.env"
 mkdir -p "$QDIR"
 exec 9>"$QDIR/.lock"
-flock -n 9 || { echo "$(date -Is) another on_boot is running"; exit 0; }
+flock -n 9 || { echo "$(date -Is) another on_boot is running (pid $(cat "$QDIR/.pid" 2>/dev/null), since $(stat -c %y "$QDIR/.pid" 2>/dev/null | cut -c1-19)): leaving it"; exit 0; }
+echo $$ > "$QDIR/.pid"
 say() { echo "$(date -Is) $*"; }
 push() { (cd "$REPO/ai" && python3 -m ops.notify "$@" > /dev/null 2>&1) || true; }
 

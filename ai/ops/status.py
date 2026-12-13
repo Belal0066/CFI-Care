@@ -24,7 +24,7 @@ RAG_SCOPED_TOTAL = 927_109   # resources in scope for the MIMIC demo index (buil
 CPU_FREE_S = 4 * 3600
 
 REMOTE = r'''
-import glob, json, os, subprocess
+import glob, json, os, subprocess, time
 r = {}
 try:
     r["gpu"] = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.used,utilization.gpu",
@@ -50,6 +50,13 @@ r["has_scores"] = bool(run and os.path.exists(run + "/scores.json"))
 pg = lambda pat: subprocess.run(["pgrep", "-f", pat], capture_output=True, text=True).stdout.split()
 r["smoke_running"] = bool(pg("smoke_doc2fhir.sh"))
 r["cap_watchdog"] = bool(pg("cap reached"))
+boot_epoch = time.time() - r["uptime_s"]
+try:
+    lines = open(home + "/boot.log").read().strip().splitlines()
+    since = [l for l in lines if l[:19] >= time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(boot_epoch))]
+    r["boot_hook"] = since[-1][:160] if since else "not run yet on this boot (Lightning runs it 3-5 min after boot)"
+except Exception:
+    r["boot_hook"] = "no boot.log"
 try:
     r["cap_line"] = open(home + "/self_cap.log").read().strip().splitlines()[-1][:160]
 except Exception:
@@ -135,7 +142,9 @@ def hm(s: float) -> str:
 
 def pct(st: dict) -> str:
     d, t = st.get("done"), st.get("total")
-    return f"{d}/{t} ({100 * d / t:.0f}%)" if d is not None and t else f"{d}/?"
+    if d is None:
+        return "no items yet"
+    return f"{d}/{t} ({100 * d / t:.0f}%)" if t else f"{d}/?"
 
 
 def job_line(st: dict) -> str:
@@ -170,6 +179,8 @@ def render(s: dict, k: dict, b: dict) -> str:
         else:
             paid = "now PAID (over 4 h): stop it when idle" if up > CPU_FREE_S else f"free for {hm(CPU_FREE_S - up)} more"
             out.append(f"Studio   CPU, up {hm(up)}, {paid}")
+        if s.get("gpu") and s.get("boot_hook"):
+            out.append(f"         boot hook: {s['boot_hook']}")
         out.append(f"         cap watchdog {'armed' if s.get('cap_watchdog') else 'not running'}"
                    f"{'; smoke run active' if s.get('smoke_running') else ''}")
         if s.get("run"):
