@@ -23,10 +23,12 @@ UP_S=$(cut -d. -f1 /proc/uptime)
 LEFT_S=$(( CAP_S - UP_S ))
 (( LEFT_S > 900 )) || { echo "only ${LEFT_S}s left of the ${CAP_S}s cap: switching back now" >&2; LEFT_S=0; }
 LOG="$HOME/cfi/self_cap.log"
+AI="$(cd "$(dirname "$0")/.." && pwd)"
 echo "$(date -Is) cap ${CAP_S}s, machine up ${UP_S}s, switch to CPU in ${LEFT_S}s" | tee -a "$LOG"
 nohup bash -c "
   sleep $LEFT_S
   echo \"\$(date -Is) cap reached: switching to CPU\" >> '$LOG'
+  (cd '$AI' && python3 -m ops.notify --priority high 'Studio' 'GPU cap reached: switching to CPU') >> '$LOG' 2>&1
   python3 -c 'from lightning_sdk import Studio, Machine; Studio().switch_machine(Machine.CPU)' >> '$LOG' 2>&1 \
     || python3 -c 'from lightning_sdk import Studio; Studio().stop()' >> '$LOG' 2>&1
 " > /dev/null 2>&1 &

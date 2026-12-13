@@ -10,6 +10,8 @@
 #      DETACH=1 re-runs this script in its own session (setsid), so it survives the shell or
 #      Claude process that started it; the log goes to $CFI_HOME/runs/latest-smoke.log.
 # Always: brings everything down on exit (also on Ctrl-C or timeout) and checks the GPU is released.
+# Status: $RUN_DIR/status.json (phase, done/total, rate, ETA, cost) and the link $CFI_HOME/runs/latest;
+#      phone pushes (ai/ops/notify.py) at 25/50/75% and on finished, stopped or failed.
 # Output: $CFI_HOME/runs/<run_id>/{manifest.json,gpu.csv,logs/,doc2fhir_dev.jsonl,scores.json,summary.json}
 set -euo pipefail
 if [[ "${DETACH:-0}" == "1" ]]; then
@@ -31,10 +33,18 @@ PY="$CFI_HOME/venvs/app/bin/python"
 SET="${SET:-dev}"   # dev, test_primary or test_generalisation
 RUN_DIR="$CFI_HOME/runs/$(date -u +%Y%m%dT%H%M%SZ)-$PROFILE-$SET$REPORTS"
 mkdir -p "$RUN_DIR"
+ln -sfn "$RUN_DIR" "$CFI_HOME/runs/latest"
 cd "$REPO/ai"
+STATUS="$RUN_DIR/status.json"
+CUT=0   # 1 when the item run was cut short (cap or Ctrl-C)
+st() { python3 -m ops.jobstatus "$STATUS" --job doc2fhir "$@" > /dev/null 2>&1 || true; }
+st --phase starting --note "$SET, $REPORTS reports${CONDITIONS:+, $CONDITIONS}"
 
 cleanup() {
   local code=$?
+  if (( code == 0 && CUT == 0 )); then st --phase finished
+  elif (( code == 0 || code == 130 )); then st --phase stopped
+  else st --phase failed --error "exit $code"; fi
   echo "== down (exit $code)"
   "$PY" -m runner.session down --run-dir "$RUN_DIR" || echo "WARNING: GPU not released, see $RUN_DIR/manifest.json"
   [[ -f "$RUN_DIR/doc2fhir_dev.jsonl" && -f "$RUN_DIR/manifest.json" ]] && \
@@ -49,13 +59,14 @@ echo "== files (sha256-checked; no-op when present)"
 echo "== up $PROFILE -> $RUN_DIR"
 timeout --signal=INT "$(left 240)" "$PY" -m runner.session up "$PROFILE" --run-dir "$RUN_DIR"
 python3 -m runner.profile_run "$RUN_DIR" > "$RUN_DIR/profile_run.log" 2>&1 &   # stops with the session
-echo "== run $REPORTS dev reports${CONDITIONS:+ ($CONDITIONS only)} ($(left 180)s left before the cap; 180s kept for scoring and shutdown)"
+echo "== run $REPORTS $SET reports${CONDITIONS:+ ($CONDITIONS only)} ($(left 180)s left before the cap; 180s kept for scoring and shutdown)"
 timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set "$SET" --limit "$REPORTS" ${CONDITIONS:+--conditions "$CONDITIONS"} \
-  --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "run stopped early (exit $?); partial results kept"
+  --out "$RUN_DIR/doc2fhir_dev.jsonl" --status "$STATUS" || { echo "run stopped early (exit $?); partial results kept"; CUT=1; }
 if [[ -n "${TOPUP:-}" && "$(left 180)" -gt 60 ]]; then
   echo "== top-up ${TOPUP%%:*}, first ${TOPUP##*:} reports ($(left 180)s left)"
   timeout --signal=INT "$(left 180)" "$PY" eval-data/run_doc2fhir.py --set "$SET" --conditions "${TOPUP%%:*}" \
-    --limit "${TOPUP##*:}" --out "$RUN_DIR/doc2fhir_dev.jsonl" || echo "top-up stopped early (exit $?); partial results kept"
+    --limit "${TOPUP##*:}" --out "$RUN_DIR/doc2fhir_dev.jsonl" || { echo "top-up stopped early (exit $?); partial results kept"; CUT=1; }
 fi
 echo "== score"
+st --phase scoring
 "$PY" eval-data/score_doc2fhir.py --set "$SET" --pred "$RUN_DIR/doc2fhir_dev.jsonl" --only-predicted --out "$RUN_DIR/scores.json"

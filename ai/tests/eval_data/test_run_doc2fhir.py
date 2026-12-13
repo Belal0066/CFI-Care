@@ -93,3 +93,24 @@ def test_missing_file_is_an_error_row_not_a_crash(tmp_path):
 def test_ids_sent_to_the_gateway_are_valid_fhir_ids():
     import re
     assert all(re.fullmatch(r"[A-Za-z0-9\-.]{1,64}", rd.fhir_id(m["id"])) for m in MANIFEST)
+
+
+def test_main_keeps_status_json_current_and_resumes(tmp_path, monkeypatch):
+    reports = sorted({m["report_id"] for m in MANIFEST})[:2]
+    items = [m for m in MANIFEST if m["report_id"] in reports]
+    for it in items:
+        fake_files(tmp_path, it)
+    fresh = [gateway()[0] for _ in range(2)]          # one mock client per run (made before patching)
+    monkeypatch.setattr(rd.httpx, "Client", lambda **kw: fresh.pop(0))
+    monkeypatch.setenv("GPU_PRICE_PER_HOUR", "0.8")
+    sent = []
+    import ops.notify
+    monkeypatch.setattr(ops.notify, "send", lambda *a, **k: sent.append(a[1]) or True)
+    out, st = tmp_path / "rows.jsonl", tmp_path / "status.json"
+    argv = ["--set", "dev", "--limit", "2", "--files", str(tmp_path), "--out", str(out), "--status", str(st), "--poll", "0"]
+    assert rd.main(argv) == 0
+    s = json.loads(st.read_text())
+    assert s["job"] == "doc2fhir" and s["done"] == s["total"] == len(items) and s["failed"] == 0
+    assert isinstance(s["cost_usd"], float) and s["rate_per_min"] > 0
+    assert {"25% done", "50% done", "75% done"} <= set(sent)
+    assert rd.main(argv) == 0 and len(read_jsonl(out)) == len(items)   # second run: nothing left to do

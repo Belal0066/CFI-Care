@@ -23,6 +23,8 @@ from pathlib import Path
 import httpx
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from ops.jobstatus import JobStatus  # noqa: E402
 TERMINAL = {"COMPLETED", "NEEDS_REVIEW", "FAILED"}
 
 
@@ -106,6 +108,7 @@ def main(argv=None) -> int:
     ap.add_argument("--conditions", default="", help="comma list to restrict, e.g. scan_clean,pdf")
     ap.add_argument("--item-timeout", type=float, default=900)
     ap.add_argument("--poll", type=float, default=1.0)
+    ap.add_argument("--status", type=Path, help="status.json to keep current (phase, done/total, ETA)")
     args = ap.parse_args(argv)
 
     items = read_jsonl(HERE / "doc2fhir" / args.set / "manifest.jsonl")
@@ -118,12 +121,20 @@ def main(argv=None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     done = {r["id"] for r in read_jsonl(args.out)} if args.out.exists() else set()
     todo = [i for i in items if i["id"] not in done]
-    print(f"{len(items)} items, {len(done & {i['id'] for i in items})} done, {len(todo)} to run", flush=True)
+    already = len(items) - len(todo)
+    print(f"{len(items)} items, {already} done, {len(todo)} to run", flush=True)
+    status = JobStatus(args.status, "doc2fhir", total=len(items), already_done=already) if args.status else None
+    failed = 0
     with httpx.Client(base_url=args.gateway, timeout=60) as client, args.out.open("a", encoding="utf-8") as out:
         for n, item in enumerate(todo, 1):
             row = run_item(client, item, args.files, args.item_timeout, args.poll)
             out.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
             out.flush()
+            failed += bool(row["error"])
+            if status:
+                # the error text can quote document content: keep only its first words
+                status.update(already + n, failed=failed,
+                              error=row["error"].split(":")[0][:80] if row["error"] else None)
             print(f"[{n}/{len(todo)}] {item['id']} {row['state']} {row['wall_sec']}s"
                   f"{' ERROR ' + row['error'][:120] if row['error'] else ''}", flush=True)
     return 0
