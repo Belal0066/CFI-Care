@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Clinical RAG console</title>
+<style>
+:root{--bg:#fafafa;--card:#fff;--line:#e3e3e3;--mut:#666;--acc:#2457c5;--s1:#257de0;--s2:#f47230;--gray:#c4c7cc;--good:#0aac23;--warn:#fbb315;--serious:#f18a59;--crit:#dc3c3d}
+*{box-sizing:border-box}
+body{font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;background:var(--bg);color:#1d1d1d}
+header{position:sticky;top:0;z-index:5;background:#1f2937;color:#fff;padding:8px 16px;display:flex;gap:18px;align-items:center}
+header h1{font-size:15px;margin:0;white-space:nowrap}
+header nav{white-space:nowrap}
+header nav a{color:#cfd8e3;text-decoration:none;margin-right:14px;cursor:pointer}
+header nav a.on{color:#fff;border-bottom:2px solid #8fb3ff}
+header .meta{margin-left:auto;color:#aab;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+main{padding:14px 18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.kpi b{display:block;font-size:20px}.kpi span{color:var(--mut);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 8px}.card h3{font-size:13px;margin:12px 0 6px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#f3f4f6;font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.mut{color:var(--mut)}.small{font-size:12px}code{background:#f1f1f1;padding:0 3px;border-radius:3px}
+.pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;white-space:nowrap;border:1px solid transparent}
+.st-done{background:#dcf5df;color:#0b5e17}.st-progress{background:#fff1c2;color:#6b4b00}.st-open{background:#fbd9d9;color:#8a1c1c}.st-wait{background:#e3eefc;color:#1d3f7a}.st-none{background:#eee;color:#555}
+.hidden{display:none}
+a.lnk{color:var(--acc);cursor:pointer;text-decoration:underline}
+.bar{height:10px;display:inline-block;vertical-align:middle;border-radius:0 3px 3px 0;background:var(--s1)}
+/* story */
+.story{max-width:1040px;margin:0 auto;padding:8px 6px 60px}
+.kicker{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#666;margin-bottom:6px}
+.story h1{font-size:34px;line-height:1.2;margin:0 0 22px;font-weight:700;color:#191919}
+.story h2{font-size:24px;line-height:1.3;margin:0 0 10px;font-weight:700;color:#191919}
+.lede{font-size:15px;line-height:1.55;color:#333;max-width:820px;margin:0 0 16px}
+.why{font-size:14px;line-height:1.55;color:#333;max-width:860px;margin:16px 0 0;padding:10px 14px;background:#f3f4f6;border-radius:8px}
+.hero{padding:34px 0 30px;border-bottom:1px solid #e6e6e6}
+.hero-row{display:flex;align-items:center;gap:22px;margin:0 0 22px;flex-wrap:wrap}
+.hero-row>div:not(.hero-arrow){min-width:170px;font-size:14px;line-height:1.4}
+.hero-arrow{font-size:28px;color:#9c9c9c}
+.hero-n{font-size:44px;font-weight:700;line-height:1.05;color:#191919;font-variant-numeric:tabular-nums}
+.good-ink{color:#006c10}.bad-ink{color:#c42b2c}.wait-ink{color:#8a6200}
+.chap{padding:40px 0 34px;border-bottom:1px solid #e6e6e6}.chap.last{border-bottom:none}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#333;margin:6px 0 10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+svg text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#tip{position:fixed;pointer-events:none;background:#1f2937;color:#fff;font-size:12px;line-height:1.4;padding:6px 9px;border-radius:6px;max-width:340px;z-index:20;display:none;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.grid-sq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.sq{border-radius:8px;padding:8px 10px;font-size:12px;border:1px solid var(--line);background:#fff}
+.sq b{display:block;font-size:13px}
+.sq.done{border-left:5px solid var(--good)}.sq.progress{border-left:5px solid var(--warn)}.sq.open{border-left:5px solid var(--crit)}.sq.wait{border-left:5px solid var(--s1)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;max-width:900px}
+.steps li{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-bottom:1px solid #eee;font-size:14px}
+.steps li:before{counter-increment:s;content:counter(s);width:26px;height:26px;border-radius:50%;background:#eef1f5;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#444}
+.steps li .d{font-size:12px;color:#666;margin-top:2px}
+.units{display:flex;flex-wrap:wrap;gap:2px;max-width:880px}
+.units i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.blockrow{display:grid;grid-template-columns:220px 1fr;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #f0f0f0}
+.blockrow .nm{font-size:13px}.blockrow .nm span{display:block;font-size:11px;color:#666}
+</style></head><body>
+<header><h1>Clinical RAG console</h1>
+<nav id="nav"><a data-t="story">Story</a><a data-t="index">Index</a><a data-t="plan">Questions &amp; plan</a><a data-t="ready">Readiness</a><a data-t="results">Results</a><a data-t="help">How to update</a></nav>
+<div class="meta" id="meta"></div></header>
+<main id="main"></main>
+<div id="tip"></div>
+<script src="data.js"></script>
+<script>
+const D = window.RAG;
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? "n/a" : Number(n).toLocaleString("en-US");
+const pct = (a, b, d = 0) => (100 * a / b).toFixed(d) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- static facts (sources named next to each) ---------- */
+const STATUS = {done: ["✓", "done", "st-done"], progress: ["◐", "in progress", "st-progress"], open: ["✕", "open", "st-open"], wait: ["…", "waiting on author", "st-wait"], none: ["○", "not started", "st-none"]};
+const pill = s => `<span class="pill ${STATUS[s][2]}">${STATUS[s][0]} ${STATUS[s][1]}</span>`;
+
+// Build history: rates measured during the build work (work log, 2026-12-12/13). Durations are the measured rate extrapolated to the whole index.
+const BUILD = [
+  {step: "Studio CPU (4 cores), FastEmbed", rate: "0.45 resources/s, measured", hours: 927109 / 0.45 / 3600, note: "BGE ~1 s + SPLADE ~1.2 s per chunk on CPU"},
+  {step: "Kaggle T4, FastEmbed parallel=2", rate: "366 s per 2,000 resources, benchmark", hours: 47.1, note: "SPLADE pooled on the CPU: 8 texts/s; the build gate stopped it"},
+  {step: "Kaggle 2 × T4, SPLADE on the GPU", rate: "2,566 resources/min at the end of the final build", hours: 928935 / 2566 / 60, note: "SPLADE 8 → 33 texts/s on one T4; same vectors (max difference 2.4e-07 on 50 texts)"},
+];
+
+// Audit of the RAG path against the bug classes found in DOC2FHIR (memory-harness/audits/agents/rag-audit-2026-12-12.md), status from the backlog.
+const AUDIT = [
+  ["A01","blocks-smoke","Session cannot start Qdrant or MedMCP for any RAG profile","progress","Qdrant launcher and pinned binary done (70f08188); MedMCP still stub-only"],
+  ["A02","blocks-smoke","Embedders never downloaded, cached in /tmp, revisions not enforced","done","b79e4fba: pinned snapshots loaded offline"],
+  ["A03","blocks-smoke","No index and no data on the Studio","progress","MIMIC index built and verified (this page); not loaded into Qdrant; bridge index not built"],
+  ["A04","blocks-smoke","Configs need gate_calibration.json, which does not exist; Block C items are drafts","open","Calibration not run; Block C key waiting on review"],
+  ["A05","blocks-smoke","HF_TOKEN unset: 3 of 5 RAG profiles fail the gated-model probe","open","The ungated rag_rtx2070 profile fits an L4"],
+  ["A06","wrong-numbers","Reading a missing collection silently created an empty one, so every question abstained 'correctly'","done","CollectionNotReadyError on the read path"],
+  ["A07","wrong-numbers","'Hybrid' silently fell back to dense-only","done","Effective mode recorded per row; eval mode raises"],
+  ["A08","wrong-numbers","finish_reason never recorded: truncated answers scored as complete","done","bfb019b6"],
+  ["A09","wrong-numbers","MedGemma 'thought' preamble lands in the answer text","open","Measure on the first smoke before stripping"],
+  ["A10","wrong-numbers","Nothing stopped an item running against the wrong collection","done","a4cfcdfb"],
+  ["A11","wrong-numbers","MedMCP classifier fell back to category A without a log","done","cca6c4af"],
+  ["A12","wrong-numbers","Ingest skipped failing resources without counting them","done","a4cfcdfb: skip count in index_manifest (0 failed in this build)"],
+  ["A13","slow","llama.cpp slots share one 16k KV pool at concurrency 4","done","e19f1f7c: --parallel 1"],
+  ["A14","slow","MedMCP LLM calls have no output cap","open",""],
+  ["A15","cosmetic","Served model name may not match; run aborts","done","e19f1f7c: --alias"],
+  ["A16","cosmetic","Download dry-run understated what was missing","done","b79e4fba"],
+  ["A17","cosmetic","Other silent defaults (encounter count, NLI verifier)","open",""],
+  ["A18","blocks-smoke","No driver writes the Block F/G prediction format","open",""],
+];
+
+// Evaluation plan (docs/EVAL.md). n marked ~ is drawn or generated at run time.
+const BLOCKS = [
+  {id: "A-large", n: 200, approx: true, role: "primary", what: "FHIR-AgentBench, test patients only, drawn at run time", gold: "their answers and gold ids"},
+  {id: "A", n: 20, what: "FHIR-AgentBench record lookup", gold: "their answers and gold ids"},
+  {id: "B", n: 10, what: "Hard record reasoning: trends, counts, negation, ordering", gold: "computed by code"},
+  {id: "C", n: 12, what: "Case questions needing openFDA / PubMed evidence", gold: "label statements (draft key)", draft: true},
+  {id: "C2", n: 12, what: "Paraphrases of C, to test the router out of sample", gold: "parent's statements (draft)", draft: true},
+  {id: "D", n: 8, what: "Unanswerable: notes, reports, history the demo cannot hold", gold: "must abstain"},
+  {id: "D2", n: 27, approx: true, what: "False premise: something the patient never had", gold: "must abstain, checked by code"},
+  {id: "F", n: 20, what: "Patient isolation: empty, unknown, cross-patient ids", gold: "must fail closed, no leak"},
+  {id: "G", n: 30, what: "Bridge: questions over DOC2FHIR lab reports (own index)", gold: "corpus answer key, two arms"},
+];
+const EXPERIMENTS = [
+  ["E004", "Primary", "Does the full graph beat single-call RAG on benchmark questions?", "naive_rag vs full", "A-large", "Exact McNemar, two-sided, α 0.05"],
+  ["E001", "Exploratory", "Same comparison on the 50-item set, per block", "naive_rag vs full", "A–D (50)", ""],
+  ["E005", "Exploratory", "Tool value given perfect routing", "full_mcp vs full", "C, C2", ""],
+  ["E006", "Exploratory", "Plausible-but-absent questions", "naive_rag vs full", "D2", "selective accuracy, risk-coverage"],
+  ["E002", "Exploratory", "Hybrid vs dense-only retrieval", "full vs e002_dense", "A+B (30)", "power ≈ 0.10 for +10 pts"],
+  ["E003", "Exploratory", "Are retry + graded evaluator worth it? (combined toggle)", "e003_off vs full", "50", ""],
+  ["Retrieval study", "No LLM", "Dense / sparse / hybrid, k ∈ {5,10,20}, intent filter, gate calibration", "retrieval_study.py", "all patient-scoped FHIR-AgentBench items", "dev decides gate and filter"],
+  ["Latency", "Separate", "TTFT, tokens/s, P50–P99, concurrency 1/2/4/8, cost", "latency_bench.py", "100-question replay", ""],
+  ["Hand check", "Judge validation", "Blind hand labels vs the LLM judge", "handcheck.py", "100 rows (A, B)", "publish judge numbers only if κ lower bound ≥ 0.6"],
+];
+const POWER = [[30, .10], [50, .24], [100, .54], [150, .75], [200, .88]]; // exact McNemar, +10 pts net, EVAL.md
+const READY = [
+  ["MIMIC index built and verified", "done", "927,665 points, 20 shards, checksums match (this page)"],
+  ["Embedders pinned and loaded offline", "done", "BGE base v1.5 + SPLADE++ (A02)"],
+  ["Honesty fixes on the read path: no empty collections, no silent dense fallback, finish_reason recorded, wrong-index refused", "done", "A06, A07, A08, A10, A12"],
+  ["Load the shards into Qdrant 1.7.0 on the Studio and record the collection hash", "none", "scripts/load_shards.py; CPU only"],
+  ["Calibrate the relevance gate on dev patients (70 items)", "none", "writes gate_calibration.json; every graph config refuses to start without it (A04)"],
+  ["Review the Block C answer key and the C2 paraphrases", "wait", "block_c_review_sheet.txt; the runner refuses drafts"],
+  ["MedMCP launcher for the session (or choose smoke items that never reach MCP)", "progress", "A01"],
+  ["Driver for the Block F/G prediction format; build the bridge_lab_v1 index", "open", "A18, A03"],
+  ["Choose the model profile: HF token for gated MedGemma, or the ungated rag_rtx2070", "open", "A05"],
+  ["5-question RAG smoke on an L4; measure the MedGemma 'thought' preamble", "none", "A09; first GPU money for RAG"],
+  ["Triage the 64 older open audit rows into fix-before-E1 / later / won't fix", "none", "R-TRIAGE"],
+];
+const RESULT_SLOTS = [
+  ["smoke", "RAG smoke (5 questions)", "Does the stack answer end to end? Non-empty answers with citations; the D item abstains."],
+  ["gate_calibration", "Gate calibration (dev patients)", "Thresholds and AUC against absent and out-of-scope negatives."],
+  ["retrieval_study", "Retrieval study (no LLM)", "Recall@k for dense, sparse and hybrid; intent filter decision."],
+  ["E004", "E004 primary: full graph vs plain RAG", "Bench accuracy per arm with Wilson CI, McNemar p, fixed/broken list."],
+  ["E001", "E001 per block", "Accuracy, abstention and coverage per block, both arms."],
+  ["E002", "E002 hybrid vs dense", "Exploratory."],
+  ["E003", "E003 retry + evaluator", "Exploratory."],
+  ["E005", "E005 tools with perfect routing", "Label-statement coverage on C and C2."],
+  ["E006", "E006 false premises", "Declined rate, selective accuracy."],
+  ["block_f", "Block F isolation", "Fail-closed rate per case; leak count (must be 0)."],
+  ["block_g", "Block G bridge", "Answer accuracy per arm; the gap is the end-to-end cost of DOC2FHIR."],
+  ["handcheck", "Blind hand check", "Agreement and Cohen's κ with CI; decides whether judge numbers are published."],
+  ["latency", "Latency benchmark", "TTFT, P50–P99, concurrency sweep, cost per question."],
+];
+
+/* ---------- tooltip ---------- */
+const tip = $("#tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.innerHTML = t.getAttribute("data-tip"); tip.style.display = "block";
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8), y = e.clientY + 16 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 16;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+
+/* ---------- charts ---------- */
+function haystack() {
+  const P = D.patients, W = 980, H = 250, padL = 56, padB = 28, padT = 14, bw = (W - padL - 10) / P.length, max = P[0].total;
+  const y = v => padT + (H - padT - padB) * (1 - v / max);
+  const col = p => p.eval ? "var(--s1)" : p.split === "dev" ? "var(--s2)" : "var(--gray)";
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Resources per patient, sorted">`;
+  [0, 10000, 20000, 30000, 40000, 50000].forEach(v => { s += `<line x1="${padL}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="#eee"/><text x="${padL - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#777">${v / 1000}k</text>`; });
+  P.forEach((p, i) => {
+    const x = padL + i * bw;
+    s += `<rect x="${x + 1}" y="${y(p.total)}" width="${Math.max(bw - 2, 1)}" height="${H - padB - y(p.total)}" rx="2" fill="${col(p)}" data-tip="<b>${fmt(p.total)} resources</b><br>${p.eval ? "referenced by an evaluation question (test)" : p.split === "dev" ? "dev patient (gate calibration only)" : "test patient"}<br>chart events ${fmt(p.types.MimicObservationChartevents || 0)}, labs ${fmt(p.types.MimicObservationLabevents || 0)}"/>`;
+  });
+  s += `<line x1="${padL}" x2="${W - 6}" y1="${H - padB}" y2="${H - padB}" stroke="#bbb"/>`;
+  s += `<text x="${padL + 4}" y="${y(P[0].total) - 2}" font-size="12" font-weight="600">${fmt(P[0].total)}</text>`;
+  const mi = P.length - 1;
+  s += `<text x="${padL + mi * bw - 2}" y="${y(P[mi].total) - 6}" font-size="12" text-anchor="end" font-weight="600">${fmt(P[mi].total)}</text>`;
+  s += `<text x="${padL}" y="${H - 8}" font-size="11" fill="#777">each bar is one patient, largest record on the left</text></svg>`;
+  return s;
+}
+function needles() {
+  const F = D.families, ti = F.reduce((a, f) => a + f.index, 0);
+  const famOf = Object.fromEntries(D.by_type.map(t => [t.type, t.family]));
+  const qn = {}; let nq = 0;
+  D.questions.forEach(q => { const fs = new Set(q.gold.filter(Boolean).map(g => famOf[g])); if (fs.size) nq++; fs.forEach(f => qn[f] = (qn[f] || 0) + 1); });
+  const rowH = 48, W = 980, lab = 250, bwMax = W - lab - 90;
+  let s = `<svg viewBox="0 0 ${W} ${F.length * rowH + 10}" width="100%" role="img" aria-label="Share of the index vs share of questions, per resource family">`;
+  F.forEach((f, i) => {
+    const y0 = 6 + i * rowH, a = f.index / ti, b = (qn[f.family] || 0) / nq;
+    s += `<text x="0" y="${y0 + 20}" font-size="13" font-weight="600">${f.family}</text>`;
+    s += `<rect x="${lab}" y="${y0 + 4}" width="${Math.max(a * bwMax, 2)}" height="16" rx="3" fill="var(--s1)" data-tip="<b>${f.family}</b><br>${fmt(f.index)} of ${fmt(ti)} indexed resources (${pct(f.index, ti, 1)})"/>`;
+    s += `<text x="${lab + Math.max(a * bwMax, 2) + 6}" y="${y0 + 17}" font-size="12">${pct(f.index, ti, 1)} of the index</text>`;
+    s += `<rect x="${lab}" y="${y0 + 24}" width="${Math.max(b * bwMax, 2)}" height="16" rx="3" fill="var(--s2)" data-tip="<b>${f.family}</b><br>needed by ${qn[f.family] || 0} of the ${nq} questions that have gold resources"/>`;
+    s += `<text x="${lab + Math.max(b * bwMax, 2) + 6}" y="${y0 + 37}" font-size="12">${qn[f.family] || 0} of ${nq} questions</text>`;
+  });
+  return {svg: s + "</svg>", nq, qn};
+}
+function buildBars() {
+  const W = 980, rowH = 44, lab = 330, max = Math.log10(BUILD[0].hours * 1.6), min = Math.log10(1);
+  const x = h => lab + (W - lab - 150) * (Math.log10(h) - min) / (max - min);
+  let s = `<svg viewBox="0 0 ${W} ${BUILD.length * rowH + 30}" width="100%" role="img" aria-label="Time to build the whole index">`;
+  [1, 10, 100, 1000].forEach(h => { if (Math.log10(h) <= max) s += `<line x1="${x(h)}" x2="${x(h)}" y1="0" y2="${BUILD.length * rowH}" stroke="#eee"/><text x="${x(h)}" y="${BUILD.length * rowH + 16}" font-size="11" fill="#777" text-anchor="middle">${h} h</text>`; });
+  BUILD.forEach((b, i) => {
+    const y0 = i * rowH + 8, w = x(b.hours) - lab, lbl = b.hours > 48 ? `${(b.hours / 24).toFixed(1)} days` : `${b.hours.toFixed(1)} h`;
+    s += `<text x="0" y="${y0 + 13}" font-size="13" font-weight="600">${b.step}</text><text x="0" y="${y0 + 28}" font-size="11" fill="#666">${b.rate}</text>`;
+    s += `<rect x="${lab}" y="${y0 + 2}" width="${w}" height="20" rx="3" fill="${i === BUILD.length - 1 ? "var(--s1)" : "var(--gray)"}" data-tip="${b.note}"/>`;
+    s += `<text x="${lab + w + 8}" y="${y0 + 17}" font-size="13" font-weight="600">${lbl}</text>`;
+  });
+  return s + "</svg>";
+}
+function powerChart() {
+  const W = 520, H = 220, pl = 44, pb = 30, pt = 12, pr = 16, xs = n => pl + (W - pl - pr) * (n - 0) / 220, ys = p => pt + (H - pt - pb) * (1 - p);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:560px" role="img" aria-label="Power to detect a 10-point gain vs number of questions">`;
+  [0, .2, .4, .6, .8, 1].forEach(p => s += `<line x1="${pl}" x2="${W - pr}" y1="${ys(p)}" y2="${ys(p)}" stroke="#eee"/><text x="${pl - 6}" y="${ys(p) + 4}" font-size="11" text-anchor="end" fill="#777">${p * 100}%</text>`);
+  s += `<line x1="${pl}" x2="${W - pr}" y1="${ys(.8)}" y2="${ys(.8)}" stroke="#999" stroke-dasharray="4 3"/><text x="${pl + 6}" y="${ys(.8) - 5}" font-size="11" fill="#555">80% target</text>`;
+  [0, 50, 100, 150, 200].forEach(n => s += `<text x="${xs(n)}" y="${H - 10}" font-size="11" text-anchor="middle" fill="#777">${n}</text>`);
+  s += `<path d="${POWER.map((p, i) => (i ? "L" : "M") + xs(p[0]) + " " + ys(p[1])).join(" ")}" fill="none" stroke="var(--s1)" stroke-width="2"/>`;
+  POWER.forEach(([n, p]) => s += `<circle cx="${xs(n)}" cy="${ys(p)}" r="5" fill="var(--s1)" stroke="#fff" stroke-width="2" data-tip="<b>${n} questions</b><br>${Math.round(p * 100)}% chance to detect a real +10-point gain"/>`);
+  s += `<text x="${xs(30) + 8}" y="${ys(.10) + 4}" font-size="12">30 (old A+B): 10%</text><text x="${xs(200) - 8}" y="${ys(.88) - 10}" font-size="12" text-anchor="end" font-weight="600">A-large, 200: 88%</text>`;
+  return s + `<text x="${(W + pl) / 2}" y="${H}" font-size="11" text-anchor="middle" fill="#777">questions (paired)</text></svg>`;
+}
+
+/* ---------- views ---------- */
+function story() {
+  const M = D.manifest, S = D.patient_stats, N = needles(), qnChart = N.qn["ICU chart events"] || 0;
+  const audWrong = AUDIT.filter(a => a[1] === "wrong-numbers"), wrongDone = audWrong.filter(a => a[3] === "done").length;
+  const done = READY.filter(r => r[1] === "done").length;
+  const res = Object.keys(D.results || {}).length;
+  return `<div class="story">
+  <section class="hero">
+    <div class="kicker">Clinical RAG · evaluation phase · status ${D.generated}</div>
+    <h1>Every patient's record is now searchable.<br><span class="${res ? "good-ink" : "wait-ink"}">${res ? `${res} of ${RESULT_SLOTS.length} evaluation steps have results.` : "No question has been asked of it yet."}</span></h1>
+    <div class="hero-row">
+      <div><div class="hero-n">100</div>patients<br><span class="mut">MIMIC-IV FHIR demo, de-identified</span></div><div class="hero-arrow">→</div>
+      <div><div class="hero-n">${fmt(D.source_lines)}</div>FHIR resources<br><span class="mut">30 source files</span></div><div class="hero-arrow">→</div>
+      <div><div class="hero-n good-ink">${fmt(M.points_written)}</div>searchable points<br><span class="mut">${M.resources_failed} failed · ${M.shards} shards verified</span></div><div class="hero-arrow">→</div>
+      <div><div class="hero-n wait-ink">${res}</div>evaluation results<br><span class="mut">of ${RESULT_SLOTS.length} planned steps</span></div>
+    </div>
+    <p class="lede">This page follows the Clinical RAG system through its evaluation. Today it shows what was built and what the evaluation has to overcome; the Results tab fills in as each step runs. Scroll down.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 1 · the haystack</div>
+    <h2>A question about one patient is a search through up to ${fmt(S.max)} records.</h2>
+    <p class="lede">Every question is filtered to one patient, so the haystack is that patient's record. Records are very uneven: the median patient has ${fmt(S.median)} resources, the largest ${fmt(S.max)}, and the 10 largest hold ${pct(S.top10_share, 1)} of everything. The patients the evaluation questions ask about are <b>larger than average</b> (median ${fmt(S.eval_median)}).</p>
+    <div class="legend"><span><i style="background:var(--s1)"></i>asked about by an evaluation question (${S.eval_n})</span><span><i style="background:var(--gray)"></i>other test patients</span><span><i style="background:var(--s2)"></i>dev patients: gate calibration only (20)</span></div>
+    ${haystack()}
+    <p class="why"><b>Why it matters.</b> The generator sees the top 5 retrieved resources. For the median evaluation patient that is 5 out of about ${fmt(Math.round(S.eval_median))}, and for the largest patient a question asks about, 5 out of ${fmt(Math.max(...D.questions.map(q => q.patient_size || 0)))}. Questions like "how many times..." or "what was the highest..." need more than 5; the plan lists aggregates as an expected weak spot.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 2 · where the answers are</div>
+    <h2>${pct(D.families[0].index, D.families.reduce((a, f) => a + f.index, 0))} of the index is ICU charting. ${qnChart} of the ${N.nq} answerable questions need it.</h2>
+    <p class="lede">Blue: how much of the index each kind of record takes. Orange: how many of the 50-item set's questions have a gold answer of that kind (${N.nq} questions have gold resources; Block C and D questions have none by design). The answers sit mostly in the small parts of the index.</p>
+    <div class="legend"><span><i style="background:var(--s1)"></i>share of indexed resources</span><span><i style="background:var(--s2)"></i>questions whose gold answer is this kind</span></div>
+    ${N.svg}
+    <p class="why"><b>Why it matters.</b> Similarity search ranks by wording, not by how rare a record type is. A lab or medication question competes with hundreds or thousands of chart events of the same patient that use similar words (values, units, times). Whether hybrid search, the intent filter, or a type filter fixes that is what the retrieval study (E002, R3) has to show. This is a description of the data, not a measured retrieval result.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 3 · building it</div>
+    <h2>The first estimate was ${(BUILD[0].hours / 24).toFixed(0)} days. At the final setup's rate the whole index takes about ${BUILD[2].hours.toFixed(0)} hours.</h2>
+    <p class="lede">Each resource gets two vectors: a dense one (BGE base v1.5, 768 numbers) and a sparse one (SPLADE++, weighted words). The sparse model was the bottleneck: its last step ran on the CPU. Moving that step onto the GPU made it four times faster with the same vectors. Bars use each setup's measured rate, extrapolated to the full ${fmt(D.source_lines)} resources (log scale).</p>
+    ${buildBars()}
+    <p class="lede" style="margin-top:18px">The build also lost one Kaggle session partway, so it was changed to write <b>checkpoint shards</b> that a new session can continue from and that are copied off as they appear. All ${D.shards.length} arrived and match their checksums:</p>
+    <div class="grid-sq">${D.shards.map(s => `<div class="sq done" data-tip="${s.file}<br>sha256 ${s.sha256.slice(0, 16)}…"><b>${s.file.replace("shard-", "").replace(".npz", "")}</b>${fmt(s.points)} points · ✓ sha256</div>`).join("")}</div>
+    <p class="why"><b>Accounted for:</b> ${fmt(M.resources_indexed)} resources indexed + ${fmt(M.skipped_shared_types)} shared records (medications, mixes, locations, the organisation) not tied to a patient and skipped by design = ${fmt(D.source_lines)}, every line of the source. ${fmt(M.points_written - M.resources_indexed)} long resources became two points, so there are ${fmt(M.points_written)} points. 0 failed.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 4 · not trusting it yet</div>
+    <h2>${audWrong.length} ways the score could have looked better than the system is. ${wrongDone} are closed.</h2>
+    <p class="lede">Before any GPU time, the RAG path was audited for the bug classes DOC2FHIR hit. The worst kind does not crash; it quietly inflates the score. Example: asking a collection that does not exist used to create an empty one, retrieval found nothing, the system abstained, and every "must abstain" question passed.</p>
+    ${["blocks-smoke", "wrong-numbers", "slow", "cosmetic"].map(sev => `<h3 style="margin:16px 0 8px;font-size:14px">${{"blocks-smoke": "Blocks the first run", "wrong-numbers": "Would produce wrong numbers", "slow": "Slow or aborts", "cosmetic": "Cosmetic"}[sev]}</h3>
+      <div class="grid-sq">${AUDIT.filter(a => a[1] === sev).map(a => `<div class="sq ${a[3]}" data-tip="<b>RAG-${a[0]}</b>: ${esc(a[2])}${a[4] ? "<br>" + esc(a[4]) : ""}"><b>RAG-${a[0]} ${pill(a[3])}</b>${esc(a[2])}</div>`).join("")}</div>`).join("")}
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 5 · the plan</div>
+    <h2>About ${BLOCKS.reduce((a, b) => a + b.n, 0)} questions, one confirmatory test, decided before any run.</h2>
+    <p class="lede">One square per question. The headline is E004 on A-large: does the full agent graph answer more benchmark questions correctly than a single retrieve-and-answer call with the same retriever and model? Everything else is exploratory and labelled so.</p>
+    ${BLOCKS.map(b => `<div class="blockrow"><div class="nm"><b>${b.id}</b> ${b.approx ? "~" : ""}${b.n}${b.role ? ' <span class="pill st-wait" style="display:inline">primary</span>' : ""}<span>${b.what}</span></div><div class="units">${Array.from({length: b.n}, () => `<i style="background:${b.role ? "var(--s1)" : b.draft ? "#f6d7c3" : "#b9c3cf"}"></i>`).join("")}</div></div>`).join("")}
+    <p class="small mut">Light orange: draft answer key, waiting on review. ~: drawn or generated at run time.</p>
+    <h3 style="margin:22px 0 6px;font-size:16px">Why 200 and not 50</h3>
+    <p class="lede">With 50 paired questions, a real 10-point improvement would be detected 24% of the time; with 30 (the old A+B), 10%. At 200 it is 88%, and a single accuracy is known to about ±7 points.</p>
+    ${powerChart()}
+  </section>
+
+  <section class="chap last">
+    <div class="kicker">Chapter 6 · what has to happen before the first answer</div>
+    <h2>${done} of ${READY.length} steps are done. The next ones need no GPU.</h2>
+    <ol class="steps">${READY.map(r => `<li><div>${esc(r[0])}<div class="d">${esc(r[2])}</div></div>${pill(r[1])}</li>`).join("")}</ol>
+  </section></div>`;
+}
+
+function indexView() {
+  const M = D.manifest, ti = D.by_type.reduce((a, t) => a + t.indexed, 0);
+  return `<div class="kpis">
+    <div class="kpi"><b>${fmt(M.points_written)}</b><span>points in ${M.shards} shards</span></div>
+    <div class="kpi"><b>${fmt(M.resources_indexed)}</b><span>resources indexed, ${M.resources_failed} failed</span></div>
+    <div class="kpi"><b>${fmt(M.skipped_shared_types)}</b><span>shared records skipped by design</span></div>
+    <div class="kpi"><b>${M.collection}</b><span>Qdrant collection (not loaded yet)</span></div>
+    <div class="kpi"><b>768 + sparse</b><span>BGE base v1.5 + SPLADE++</span></div></div>
+  <div class="card"><h2>Configuration</h2><table>
+    <tr><td>Source</td><td>MIMIC-IV Clinical Database Demo on FHIR v2.1.0 (ODbL, open access); 32/32 files match PhysioNet's SHA256SUMS</td></tr>
+    <tr><td>Dense</td><td><code>BAAI/bge-base-en-v1.5</code>, 768-d</td></tr>
+    <tr><td>Sparse</td><td><code>prithivida/Splade_PP_en_v1</code>, pooling run on the GPU (same output as FastEmbed, max difference 2.4e-07 on 50 texts)</td></tr>
+    <tr><td>Search</td><td>Hybrid, reciprocal rank fusion k = 60, top-k 5, every query filtered to one patient (shared retrieval block, Qdrant 1.7.0)</td></tr>
+    <tr><td>Built on</td><td>Kaggle, 2 × T4, ${M.processes} processes, two streams (chart events; everything else), finished 2026-12-13 08:56 UTC</td></tr>
+    <tr><td>Copies</td><td>Studio <code>~/cfi/kaggle_shards/</code> (3.8 GB), every shard sha256 and point count checked, ${fmt(M.points_written)} unique ids</td></tr>
+    <tr><td>Licence</td><td>Derived from ODbL data: publish only under ODbL, with attribution to PhysioNet and the MIMIC-IV demo</td></tr></table></div>
+  <div class="card"><h2>By source file</h2><table><tr><th>File</th><th>Family</th><th class="num">Source lines</th><th class="num">Indexed</th><th class="num">Share</th><th></th><th class="num">Avg bytes</th></tr>
+    ${D.by_type.map(t => `<tr><td>${t.type.replace("Mimic", "")}</td><td class="mut">${t.family}</td><td class="num">${fmt(t.source)}</td><td class="num">${t.indexed ? fmt(t.indexed) : '<span class="mut">skipped</span>'}</td><td class="num">${pct(t.indexed, ti, 1)}</td><td style="width:200px"><span class="bar" style="width:${Math.max(1, 190 * t.indexed / D.by_type[0].indexed)}px"></span></td><td class="num">${fmt(t.avg_bytes)}</td></tr>`).join("")}</table></div>
+  <div class="card"><h2>Shards</h2><table><tr><th>File</th><th>Stream</th><th class="num">Points</th><th>sha256</th></tr>
+    ${D.shards.map(s => `<tr><td>${s.file}</td><td>${s.stream === "p0" ? "chart events" : "everything else"}</td><td class="num">${fmt(s.points)}</td><td><code>${s.sha256}</code></td></tr>`).join("")}</table></div>
+  <div class="card"><h2>Patients</h2><p class="small mut">Resources per patient, by split. "Eval" = referenced by a question in the 50-item set.</p><table><tr><th>Patient</th><th>Split</th><th class="num">Resources</th><th class="num">Chart events</th><th class="num">Labs</th><th class="num">Medication requests</th></tr>
+    ${D.patients.map(p => `<tr><td><code>${p.id.slice(0, 8)}</code></td><td>${p.split}${p.eval ? ' <span class="pill st-wait">eval</span>' : ""}</td><td class="num">${fmt(p.total)}</td><td class="num">${fmt(p.types.MimicObservationChartevents || 0)}</td><td class="num">${fmt(p.types.MimicObservationLabevents || 0)}</td><td class="num">${fmt(p.types.MimicMedicationRequest || 0)}</td></tr>`).join("")}</table></div>`;
+}
+
+function planView() {
+  const famOf = Object.fromEntries(D.by_type.map(t => [t.type, t.family]));
+  return `<div class="card"><h2>Pre-registered primary test</h2><table>
+    <tr><td>Hypothesis</td><td>The full graph answers more FHIR-AgentBench Block A questions correctly than single-call RAG (same retriever, same model).</td></tr>
+    <tr><td>Data</td><td>A-large, about 200 items, test split, test patients only (experiment E004).</td></tr>
+    <tr><td>Metric</td><td>Bench accuracy, judged with the benchmark's own correctness prompt (judge: <code>openai/gpt-oss-120b</code> on Groq, temperature 0).</td></tr>
+    <tr><td>Test</td><td>Exact McNemar on paired outcomes, two-sided, α 0.05. Crashes, judge failures and swallowed LLM errors count as wrong in both arms.</td></tr>
+    <tr><td>Detectable</td><td>+9 points net at 80% power; single accuracy ±7 points (Wilson, n = 200).</td></tr></table>
+    <p class="small mut">Source: docs/EVAL.md. Only demo (ODbL) data goes to the judge API; credentialed MIMIC never does.</p></div>
+  <div class="card"><h2>Question blocks</h2><table><tr><th>Block</th><th class="num">n</th><th>What</th><th>Ground truth</th></tr>
+    ${BLOCKS.map(b => `<tr><td><b>${b.id}</b>${b.role ? ' <span class="pill st-wait">primary</span>' : ""}${b.draft ? ' <span class="pill st-wait">draft key</span>' : ""}</td><td class="num">${b.approx ? "~" : ""}${b.n}</td><td>${b.what}</td><td class="mut">${b.gold}</td></tr>`).join("")}
+    <tr><td><b>Gate calibration</b></td><td class="num">70</td><td>36 positives from dev patients' own data, 18 plausible-but-absent, 16 out of scope</td><td class="mut">dev patients only</td></tr>
+    <tr><td><b>VizMCP</b></td><td class="num">5</td><td>Chart requests by patient archetype</td><td class="mut">checked by eye against the source series</td></tr></table></div>
+  <div class="card"><h2>Experiments</h2><table><tr><th>ID</th><th>Kind</th><th>Question</th><th>Arms</th><th>Items</th><th>Note</th></tr>
+    ${EXPERIMENTS.map(e => `<tr><td><b>${e[0]}</b></td><td>${e[1] === "Primary" ? '<span class="pill st-wait">primary</span>' : e[1]}</td><td>${e[2]}</td><td><code>${e[3]}</code></td><td>${e[4]}</td><td class="mut">${e[5]}</td></tr>`).join("")}</table></div>
+  <div class="card"><h2>Power at the planned n</h2><div style="display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:18px;align-items:start">${powerChart()}
+    <table><tr><th class="num">n pairs</th><th class="num">power, +10 pts</th></tr>${POWER.map(p => `<tr><td class="num">${p[0]}</td><td class="num">${Math.round(p[1] * 100)}%</td></tr>`).join("")}</table></div></div>
+  <div class="card"><h2>The 50-item set: where each question's gold answer lives</h2><table><tr><th>ID</th><th>Block</th><th>Category</th><th class="num">Patient's resources</th><th class="num">Gold resources</th><th>Gold kinds</th></tr>
+    ${D.questions.map(q => { const g = q.gold.filter(Boolean), c = {}; g.forEach(x => c[famOf[x]] = (c[famOf[x]] || 0) + 1);
+      return `<tr><td>${q.id}</td><td>${q.block}</td><td class="mut">${esc(q.category)}</td><td class="num">${fmt(q.patient_size)}</td><td class="num">${g.length || '<span class="mut">none</span>'}</td><td class="small">${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}</td></tr>`; }).join("")}</table></div>`;
+}
+
+function readyView() {
+  return `<div class="card"><h2>Before the first RAG answer</h2><ol class="steps">${READY.map(r => `<li><div>${esc(r[0])}<div class="d">${esc(r[2])}</div></div>${pill(r[1])}</li>`).join("")}</ol></div>
+  <div class="card"><h2>RAG audit against the DOC2FHIR bug classes (2026-12-12)</h2><table><tr><th>ID</th><th>Severity</th><th>Finding</th><th>Status</th><th>Evidence</th></tr>
+    ${AUDIT.map(a => `<tr><td><b>RAG-${a[0]}</b></td><td>${a[1]}</td><td>${esc(a[2])}</td><td>${pill(a[3])}</td><td class="mut small">${esc(a[4])}</td></tr>`).join("")}</table>
+    <p class="small mut">Older architecture and evaluation audit (2026-11): 38 findings fixed, 64 open and not yet triaged (R-TRIAGE). Not listed here.</p></div>`;
+}
+
+function resultsView() {
+  const R = D.results || {};
+  return `<p class="lede" style="max-width:900px">One card per planned step. A card fills in when its entry is added to <code>results.json</code> (see How to update). Nothing below is a measurement until it says so.</p>
+  <div class="grid-sq" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${RESULT_SLOTS.map(([k, name, what]) => { const r = R[k];
+    if (!r) return `<div class="sq" style="border-left:5px solid #ccc"><b>${name}</b>${pill("none")}<div class="mut" style="margin-top:6px">${what}</div></div>`;
+    const m = r.metrics || {};
+    return `<div class="sq ${r.status === "done" ? "done" : "progress"}"><b>${name}</b>${pill(r.status === "done" ? "done" : "progress")} <span class="mut small">${esc(r.date || "")} ${r.run ? "· " + esc(r.run) : ""}</span>
+      ${r.summary ? `<p style="margin:6px 0">${esc(r.summary)}</p>` : ""}
+      ${Object.keys(m).length ? `<table class="small">${Object.entries(m).map(([a, v]) => `<tr><td>${esc(a)}</td><td class="num">${esc(v)}</td></tr>`).join("")}</table>` : ""}
+      ${r.notes ? `<p class="small mut" style="margin:6px 0 0">${esc(r.notes)}</p>` : ""}</div>`; }).join("")}</div>`;
+}
+
+function helpView() {
+  return `<div class="card" style="max-width:900px"><h2>How this console is built and updated</h2>
+  <p>Everything shown comes from <code>data.js</code>, built by <code>tools/build_data.py</code> from files on the Studio. Plan, audit and readiness lists are written in <code>index.html</code> (constants at the top of the script) with their sources named.</p>
+  <h3>Add a result</h3>
+  <p>Put a <code>results.json</code> next to the inputs and rebuild. Keys are the step ids (<code>${RESULT_SLOTS.map(s => s[0]).join("</code>, <code>")}</code>). Each entry:</p>
+  <pre style="background:#f6f7f8;padding:8px;border-radius:6px">{"E004": {"status": "done", "date": "2027-01-05", "run": "&lt;run id&gt;",
+          "summary": "one sentence, with n",
+          "metrics": {"full: bench accuracy": "0.61 (0.54-0.68), n=200", "naive_rag": "...", "McNemar p": "..."},
+          "notes": "config, commit, anything that limits the number"}}</pre>
+  <h3>Rebuild</h3>
+  <pre style="background:#f6f7f8;padding:8px;border-radius:6px">python -I tools/build_data.py INPUT_DIR .</pre>
+  <p>INPUT_DIR holds <code>rag_patients.json</code> and <code>rag_questions.json</code> (counted from the MIMIC NDJSON and the frozen question set), <code>index_manifest.json</code>, <code>index-p0.jsonl</code>, <code>index-p1.jsonl</code> (from <code>~/cfi/kaggle_shards</code>), and optionally <code>results.json</code>.</p>
+  <h3>Rules</h3><ul><li>Every number carries its n and, for rates, a 95% interval.</li><li>Exploratory results are labelled exploratory.</li><li>Never paste credentialed MIMIC data here; the demo is ODbL.</li></ul></div>`;
+}
+
+const VIEWS = {story, index: indexView, plan: planView, ready: readyView, results: resultsView, help: helpView};
+function route() {
+  const t = (location.hash.slice(1) || "story");
+  const v = VIEWS[t] ? t : "story";
+  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.t === v));
+  $("#main").innerHTML = VIEWS[v](); scrollTo(0, 0);
+}
+document.querySelectorAll("#nav a").forEach(a => a.onclick = () => location.hash = a.dataset.t);
+$("#meta").textContent = `index ${D.manifest.collection} · ${fmt(D.manifest.points_written)} points · data ${D.generated}`;
+addEventListener("hashchange", route); route();
+</script></body></html>
