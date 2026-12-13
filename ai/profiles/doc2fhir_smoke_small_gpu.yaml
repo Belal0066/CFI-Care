@@ -29,7 +29,7 @@ engines:
     health_path: /health
     # PaddleOCR sends mm_processor_kwargs per image; vLLM >= 0.34 rejects them without this.
     # Safe: the server listens on 127.0.0.1 and its only client is the OCR app.
-    flags: [--trust-remote-code, --trust-request-mm-kwargs, --max-num-batched-tokens, "1024", --max-num-seqs, "1", --enforce-eager, --api-server-count, "1"]
+    flags: [--trust-remote-code, --trust-request-mm-kwargs, --max-num-batched-tokens, "2048", --max-num-seqs, "1", --enforce-eager, --api-server-count, "1"]
     env:
       PYTORCH_CUDA_ALLOC_CONF: max_split_size_mb:64,garbage_collection_threshold:0.8
   extractor:
