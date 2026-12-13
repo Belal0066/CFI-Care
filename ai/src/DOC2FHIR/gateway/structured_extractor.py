@@ -89,6 +89,10 @@ CHARS_PER_TOKEN = 3
 PROMPT_OVERHEAD_TOKENS = 450  # system message + instructions + chat template
 OUTPUT_RESERVE_TOKENS = 1000
 MIN_OUTPUT_TOKENS = 256
+# Upper bound on one extraction answer. Only binds when the context has room: with a 2048-token
+# request context the room is smaller anyway. 2400 cut off reports with ~45 tests in an
+# 8192-token context, which then cost a wasted call plus a split.
+MAX_EXTRACTION_OUTPUT_TOKENS = 6144
 MAX_SPLIT_DEPTH = 4  # a truncated chunk is halved up to 4 times (1/16 of it) before failing
 MIN_SPLIT_CHARS = 150  # about two flattened table rows
 
@@ -236,7 +240,7 @@ class StructuredExtractor:
                 {"role": "user", "content": user_content},
             ],
             "temperature": 0.0,
-            "max_tokens": self._max_tokens(user_content, 2400),
+            "max_tokens": self._max_tokens(user_content, MAX_EXTRACTION_OUTPUT_TOKENS),
         }
 
         if self.output_mode in {"json_schema", "auto"}:
