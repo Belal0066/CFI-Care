@@ -7,6 +7,9 @@ result_label: smoke-cpu-stub
 target_gpu: none
 uses: [doc2fhir_services]
 stub_services: [ocr_app]
+app_env:
+  # Context of ONE extractor request (llama.cpp --ctx-size / --parallel); sets the chunk size.
+  DOC2FHIR_LLM_CONTEXT_TOKENS: "2048"
 engines:
   extractor:
     engine: stub

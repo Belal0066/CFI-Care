@@ -12,6 +12,8 @@ app_env:
   # PaddleOCR's default pipeline is newer (v1.8): it would load another layout model and
   # ask vLLM for PaddleOCR-VL-1.8-0.9B. Must match engines.ocr.model.served_name.
   OCR_PIPELINE_VERSION: v1.5
+  # Context of ONE extractor request (llama.cpp --ctx-size / --parallel); sets the chunk size.
+  DOC2FHIR_LLM_CONTEXT_TOKENS: "2048"
 engines:
   ocr:
     engine: vllm

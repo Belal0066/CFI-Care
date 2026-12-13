@@ -39,7 +39,6 @@ app_env:
   # Same pipeline for every DOC2FHIR profile (PLAN-LR M-25): 2048 tokens per
   # extractor request, the deployed per-slot context (llama.cpp ctx 4096,
   # parallel 2). Only the models change between profiles.
-  DOC2FHIR_LLM_CONTEXT_TOKENS: "2048"
   DOC2FHIR_GATEWAY_GPU_MAX_CONCURRENCY: "1"
   DOC2FHIR_DOWNSTREAM_TYPE: nodejs
   DOC2FHIR_DOWNSTREAM_DOCFHIR_URL: ${services.downstream_stub.url}/v1/docfhir/

@@ -46,9 +46,24 @@ def test_rag_profiles_share_one_retrieval_stack():
 
 
 def test_doc2fhir_profiles_share_the_pipeline_settings():
-    keys = ("DOC2FHIR_LLM_CONTEXT_TOKENS", "DOC2FHIR_STRUCTURED_PIPELINE_ENABLED", "DOC2FHIR_GATEWAY_GPU_MAX_CONCURRENCY")
+    keys = ("DOC2FHIR_STRUCTURED_PIPELINE_ENABLED", "DOC2FHIR_GATEWAY_GPU_MAX_CONCURRENCY")
     values = {tuple(load_profile(n).resolved_env()[k] for k in keys) for n in list_profiles() if n.startswith("doc2fhir_")}
-    assert values == {("2048", "true", "1")}
+    assert values == {("true", "1")}
+
+
+def _request_context(engine) -> int:
+    """Context of one request: llama.cpp splits --ctx-size across --parallel slots."""
+    flags = [str(f) for f in (engine.flags or [])]
+    slots = int(flags[flags.index("--parallel") + 1]) if engine.engine == "llamacpp" and "--parallel" in flags else 1
+    return engine.max_context // slots
+
+
+def test_doc2fhir_chunk_budget_fits_one_extractor_request():
+    for n in list_profiles():
+        if n.startswith("doc2fhir_"):
+            prof = load_profile(n)
+            budget = int(prof.resolved_env()["DOC2FHIR_LLM_CONTEXT_TOKENS"])
+            assert budget <= _request_context(prof.engines["extractor"]), n
 
 
 def test_rtx2070_profiles_are_labelled_as_config_emulation():
@@ -56,9 +71,14 @@ def test_rtx2070_profiles_are_labelled_as_config_emulation():
         assert load_profile(name).result_label == "rtx2070-config-on-H100"
 
 
-def test_small_gpu_smoke_runs_the_deployed_doc2fhir_engines():
+def test_small_gpu_smoke_runs_the_deployed_doc2fhir_models():
+    # Same weights, revisions, quantisation and ports as the deployed profile. Only the serving
+    # settings differ (2026-12-13 speed fix on the L4: one 8192-token extractor slot instead of
+    # 2 x 2048, CUDA graphs on for OCR), so L4 numbers are for the same models, not the same flags.
     smoke, deployed = load_profile("doc2fhir_smoke_small_gpu"), load_profile("doc2fhir_rtx2070")
-    assert {r: e.model_dump() for r, e in smoke.engines.items()} == {r: e.model_dump() for r, e in deployed.engines.items()}
+    serving = {"max_context", "flags"}
+    assert {r: e.model_dump(exclude=serving) for r, e in smoke.engines.items()} == \
+           {r: e.model_dump(exclude=serving) for r, e in deployed.engines.items()}
 
 
 def _write(tmp_path, name, data, shared_from=AI / "profiles/_shared"):

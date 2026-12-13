@@ -12,6 +12,10 @@ app_env:
   # PaddleOCR's default pipeline is newer (v1.8): it would load another layout model and
   # ask vLLM for PaddleOCR-VL-1.8-0.9B. Must match engines.ocr.model.served_name.
   OCR_PIPELINE_VERSION: v1.5
+  # One 8192-token request (--parallel 1): a whole lab report fits one call. With 2 x 2048 the
+  # report was cut into ~6 chunks that each re-generated the JSON skeleton: ~8 calls and
+  # ~4,900 output tokens per page, 82 s median extraction on the 2026-12-13 L4 run.
+  DOC2FHIR_LLM_CONTEXT_TOKENS: "8192"
 engines:
   ocr:
     engine: vllm
@@ -29,7 +33,7 @@ engines:
     health_path: /health
     # PaddleOCR sends mm_processor_kwargs per image; vLLM >= 0.34 rejects them without this.
     # Safe: the server listens on 127.0.0.1 and its only client is the OCR app.
-    flags: [--trust-remote-code, --trust-request-mm-kwargs, --max-num-batched-tokens, "2048", --max-num-seqs, "1", --enforce-eager, --api-server-count, "1"]
+    flags: [--trust-remote-code, --trust-request-mm-kwargs, --max-num-batched-tokens, "2048", --max-num-seqs, "1", --api-server-count, "1"]
     env:
       PYTORCH_CUDA_ALLOC_CONF: max_split_size_mb:64,garbage_collection_threshold:0.8
   extractor:
@@ -42,13 +46,13 @@ engines:
         gemma-4-E4B-it-Q4_K_M.gguf: 85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87
       disk_gb: 4.98
     precision: Q4_K_M
-    max_context: 4096
+    max_context: 8192
     n_gpu_layers: 48
     port: 8070
     health_path: /health
     # Gemma-4 thinks by default: the answer stayed empty after 300 tokens of reasoning and the
     # classifier fell back to keywords on every L4 smoke item. The gateway expects JSON content.
-    flags: [--reasoning, "off", --parallel, "2", --threads, "8", --temp, "0.7", --top-p, "0.95", --n-predict, "4096",
+    flags: [--reasoning, "off", --parallel, "1", --threads, "8", --temp, "0.7", --top-p, "0.95", --n-predict, "4096",
             --cache-type-k, f16, --cache-type-v, f16, --metrics]
 notes:
   - "Never report latency from this profile as RTX 2070 latency unless it ran on an RTX 2070."
