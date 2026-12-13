@@ -100,6 +100,7 @@ const AUDIT = [
   ["A16","cosmetic","Download dry-run understated what was missing","done","b79e4fba"],
   ["A17","cosmetic","Other silent defaults (encounter count, NLI verifier)","open",""],
   ["A18","blocks-smoke","No driver writes the Block F/G prediction format","open",""],
+  ["L1","wrong-numbers","load_shards.py compares the shards with Qdrant's approximate point count, so it fails a correct load while optimisation runs","open","found 2026-12-13: approximate 1,105,577 vs exact 927,665; use count(exact=True)"],
 ];
 
 // Evaluation plan (docs/EVAL.md). n marked ~ is drawn or generated at run time.
@@ -130,7 +131,10 @@ const READY = [
   ["MIMIC index built and verified", "done", "927,665 points, 20 shards, checksums match (this page)"],
   ["Embedders pinned and loaded offline", "done", "BGE base v1.5 + SPLADE++ (A02)"],
   ["Honesty fixes on the read path: no empty collections, no silent dense fallback, finish_reason recorded, wrong-index refused", "done", "A06, A07, A08, A10, A12"],
-  ["Load the shards into Qdrant 1.7.0 on the Studio and record the collection hash", "none", "scripts/load_shards.py; CPU only"],
+  ["Load the shards into Qdrant 1.7.0 on the Studio", "done", "2026-12-13, 20/20 shards checksum-verified on load; exact count 927,665 = shards' unique ids; about 550 points/s on 4 CPU cores"],
+  ["Check patient isolation on the loaded index (dev patients)", "done", "12 hybrid searches over 3 dev patients: every hit belonged to the filtered patient; the same queries under another dev patient leaked 0 times. Not a retrieval-quality test"],
+  ["Back up the loaded collection (Qdrant snapshot)", "done", "2026-12-13 10:39 UTC, 6.05 GB, sha256 b4186b39…2482c, in ~/cfi/qdrant/snapshots on the Studio disk: protects against a damaged collection, not against losing the Studio"],
+  ["Keep a copy of the snapshot off the Studio", "none", "the Kaggle copy is gone once that session stops; ODbL applies to any copy that is shared"],
   ["Calibrate the relevance gate on dev patients (70 items)", "none", "writes gate_calibration.json; every graph config refuses to start without it (A04)"],
   ["Review the Block C answer key and the C2 paraphrases", "wait", "block_c_review_sheet.txt; the runner refuses drafts"],
   ["MedMCP launcher for the session (or choose smoke items that never reach MCP)", "progress", "A01"],
@@ -277,7 +281,7 @@ function story() {
     <h2>${audWrong.length} ways the score could have looked better than the system is. ${wrongDone} are closed.</h2>
     <p class="lede">Before any GPU time, the RAG path was audited for the bug classes DOC2FHIR hit. The worst kind does not crash; it quietly inflates the score. Example: asking a collection that does not exist used to create an empty one, retrieval found nothing, the system abstained, and every "must abstain" question passed.</p>
     ${["blocks-smoke", "wrong-numbers", "slow", "cosmetic"].map(sev => `<h3 style="margin:16px 0 8px;font-size:14px">${{"blocks-smoke": "Blocks the first run", "wrong-numbers": "Would produce wrong numbers", "slow": "Slow or aborts", "cosmetic": "Cosmetic"}[sev]}</h3>
-      <div class="grid-sq">${AUDIT.filter(a => a[1] === sev).map(a => `<div class="sq ${a[3]}" data-tip="<b>RAG-${a[0]}</b>: ${esc(a[2])}${a[4] ? "<br>" + esc(a[4]) : ""}"><b>RAG-${a[0]} ${pill(a[3])}</b>${esc(a[2])}</div>`).join("")}</div>`).join("")}
+      <div class="grid-sq">${AUDIT.filter(a => a[1] === sev).map(a => `<div class="sq ${a[3]}" data-tip="<b>${a[0]}</b>: ${esc(a[2])}${a[4] ? "<br>" + esc(a[4]) : ""}"><b>${a[0].startsWith("L") ? a[0] : "RAG-" + a[0]} ${pill(a[3])}</b>${esc(a[2])}</div>`).join("")}</div>`).join("")}
   </section>
 
   <section class="chap">
@@ -304,7 +308,7 @@ function indexView() {
     <div class="kpi"><b>${fmt(M.points_written)}</b><span>points in ${M.shards} shards</span></div>
     <div class="kpi"><b>${fmt(M.resources_indexed)}</b><span>resources indexed, ${M.resources_failed} failed</span></div>
     <div class="kpi"><b>${fmt(M.skipped_shared_types)}</b><span>shared records skipped by design</span></div>
-    <div class="kpi"><b>${M.collection}</b><span>Qdrant collection (not loaded yet)</span></div>
+    <div class="kpi"><b>${M.collection}</b><span>Qdrant collection, loaded on the Studio</span></div>
     <div class="kpi"><b>768 + sparse</b><span>BGE base v1.5 + SPLADE++</span></div></div>
   <div class="card"><h2>Configuration</h2><table>
     <tr><td>Source</td><td>MIMIC-IV Clinical Database Demo on FHIR v2.1.0 (ODbL, open access); 32/32 files match PhysioNet's SHA256SUMS</td></tr>
@@ -313,6 +317,7 @@ function indexView() {
     <tr><td>Search</td><td>Hybrid, reciprocal rank fusion k = 60, top-k 5, every query filtered to one patient (shared retrieval block, Qdrant 1.7.0)</td></tr>
     <tr><td>Built on</td><td>Kaggle, 2 × T4, ${M.processes} processes, two streams (chart events; everything else), finished 2026-12-13 08:56 UTC</td></tr>
     <tr><td>Copies</td><td>Studio <code>~/cfi/kaggle_shards/</code> (3.8 GB), every shard sha256 and point count checked, ${fmt(M.points_written)} unique ids</td></tr>
+    <tr><td>Loaded</td><td>Qdrant 1.7.0 on the Studio (<code>~/cfi/qdrant/storage</code>, port 6333), 2026-12-13; exact count 927,665. The loader's own final check compares with Qdrant's approximate count, which reads high (1,105,577) while segments are still being optimised: a false alarm, logged as a loader defect</td></tr>
     <tr><td>Licence</td><td>Derived from ODbL data: publish only under ODbL, with attribution to PhysioNet and the MIMIC-IV demo</td></tr></table></div>
   <div class="card"><h2>By source file</h2><table><tr><th>File</th><th>Family</th><th class="num">Source lines</th><th class="num">Indexed</th><th class="num">Share</th><th></th><th class="num">Avg bytes</th></tr>
     ${D.by_type.map(t => `<tr><td>${t.type.replace("Mimic", "")}</td><td class="mut">${t.family}</td><td class="num">${fmt(t.source)}</td><td class="num">${t.indexed ? fmt(t.indexed) : '<span class="mut">skipped</span>'}</td><td class="num">${pct(t.indexed, ti, 1)}</td><td style="width:200px"><span class="bar" style="width:${Math.max(1, 190 * t.indexed / D.by_type[0].indexed)}px"></span></td><td class="num">${fmt(t.avg_bytes)}</td></tr>`).join("")}</table></div>
@@ -347,7 +352,7 @@ function planView() {
 function readyView() {
   return `<div class="card"><h2>Before the first RAG answer</h2><ol class="steps">${READY.map(r => `<li><div>${esc(r[0])}<div class="d">${esc(r[2])}</div></div>${pill(r[1])}</li>`).join("")}</ol></div>
   <div class="card"><h2>RAG audit against the DOC2FHIR bug classes (2026-12-12)</h2><table><tr><th>ID</th><th>Severity</th><th>Finding</th><th>Status</th><th>Evidence</th></tr>
-    ${AUDIT.map(a => `<tr><td><b>RAG-${a[0]}</b></td><td>${a[1]}</td><td>${esc(a[2])}</td><td>${pill(a[3])}</td><td class="mut small">${esc(a[4])}</td></tr>`).join("")}</table>
+    ${AUDIT.map(a => `<tr><td><b>${a[0].startsWith("L") ? a[0] : "RAG-" + a[0]}</b></td><td>${a[1]}</td><td>${esc(a[2])}</td><td>${pill(a[3])}</td><td class="mut small">${esc(a[4])}</td></tr>`).join("")}</table>
     <p class="small mut">Older architecture and evaluation audit (2026-11): 38 findings fixed, 64 open and not yet triaged (R-TRIAGE). Not listed here.</p></div>`;
 }
 
