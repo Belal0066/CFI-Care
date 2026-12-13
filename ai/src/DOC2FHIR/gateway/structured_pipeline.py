@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 from .doc_classifier import DocumentTypeClassifier
 from .fhir_mapper import MappingContext, map_to_fhir
 from .fhir_validator import FhirValidator
-from .intermediate_schema import IntermediateDocument
+from .intermediate_schema import EvidenceSpan, IntermediateDocument
 from .ocr_normalizer import ground_evidence_span, normalize_ocr_output
 from .provenance_builder import build_provenance
 from .reference_resolver import ReferenceResolver
@@ -91,14 +92,21 @@ def _ground_extraction_evidence(
     whatever the LLM reported (it cannot know real offsets). evidence.text,
     the LLM's own quote, is left untouched.
 
-    Returns (ungrounded, ambiguous): labels of entities whose evidence is missing
-    or cannot be found in the OCR text (these must be reviewed), and entities
-    whose evidence text occurs several times and was placed by document order.
+    An entity the LLM gave no quote for is located deterministically instead: the
+    first OCR line holding both its name and (for an observation) its value, see
+    _locate_unquoted. Small models rarely quote, so without this every job would
+    go to review; with it, a value that is not printed next to its name still does.
+
+    Returns (ungrounded, notes): labels of entities whose evidence is missing
+    or cannot be found in the OCR text (these must be reviewed), and notes on
+    entities whose evidence text occurs several times and was placed by document
+    order, plus a count of entities located without a quote.
     Entities of one type are listed in document order, so each starts searching
     after the previous one and never reuses an occurrence another entity claimed.
     """
     ungrounded: list[str] = []
     ambiguous: list[str] = []
+    located = 0
     for field_name in ("conditions", "medications", "observations", "allergies", "procedures"):
         claimed: set[int] = set()
         cursor = 0
@@ -106,7 +114,16 @@ def _ground_extraction_evidence(
             label = f"{field_name[:-1]} {getattr(item, 'name', None) or getattr(item, 'text', None)!r}"
             evidence = getattr(item, "evidence", None)
             if evidence is None or not (evidence.text or "").strip():
-                ungrounded.append(f"{label}: no evidence quoted")
+                found = _locate_unquoted(item, field_name, layout_blocks, clean_text, cursor, claimed)
+                if found is None:
+                    what = "name and value" if field_name == "observations" and _value_of(item) else "name"
+                    ungrounded.append(f"{label}: no evidence quoted, and its {what} not found on one OCR line")
+                    continue
+                item.evidence, rows = found
+                cursor = item.evidence.start
+                located += 1
+                if rows > 1:
+                    ambiguous.append(f"{label}: located by name and value; {rows} matching lines, placed by document order")
                 continue
             grounded = ground_evidence_span(
                 evidence.text, layout_blocks, clean_text,
@@ -124,7 +141,88 @@ def _ground_extraction_evidence(
                 evidence.bbox = grounded["bbox"]
             if grounded["ambiguous"]:
                 ambiguous.append(f"{label}: evidence text occurs {grounded['occurrences']} times")
+    if located:
+        ambiguous.append(f"{located} item(s) had no evidence quote and were located in the OCR text by name and value")
     return ungrounded, ambiguous
+
+
+def _value_of(item: Any) -> str:
+    return str(getattr(item, "value", None) or "").strip()
+
+
+def _term_pattern(term: str) -> re.Pattern[str] | None:
+    """A whole-word, case-insensitive match of `term`, tolerant of whitespace and table-cell separators."""
+    tokens = term.replace("|", " ").split()
+    if not tokens:
+        return None
+    return re.compile(r"(?<!\w)" + r"(?:\s|\|)+".join(re.escape(t) for t in tokens) + r"(?!\w)", re.IGNORECASE)
+
+
+_FIRST_NUMBER = re.compile(r"\d")
+_COMPARATORS = "<>≤≥= "
+
+
+def _value_pattern(value: str) -> re.Pattern[str] | None:
+    """A whole-number match of a printed value: '4.5' also matches '4,5', and '5.1' never matches inside '15.12'.
+    A leading comparator ('<0.5') is left out, since OCR often splits it off."""
+    tokens = (value.lstrip(_COMPARATORS) if any(c.isdigit() for c in value) else value).split()
+    if not tokens:
+        return None
+    body = r"\s+".join("".join("[.,]" if ch in ".," else re.escape(ch) for ch in t) for t in tokens)
+    return re.compile(r"(?<![\w.,])" + body + r"(?!\w|[.,]\d)", re.IGNORECASE)
+
+
+def _locate_unquoted(
+    item: Any,
+    field_name: str,
+    layout_blocks: list[dict[str, Any]],
+    clean_text: str,
+    cursor: int,
+    claimed: set[int],
+) -> tuple[EvidenceSpan, int] | None:
+    """
+    Finds evidence for an entity the LLM did not quote: an OCR line holding the
+    entity's name and, for an observation with a value, that value too. A numeric
+    value must be the first number after the name, so a value taken from the
+    reference range or another column of the row is not accepted. The span
+    runs from the first to the last of the two on that line. Lines already
+    claimed by an earlier entity are skipped, and the first remaining line at or
+    after `cursor` wins (entities are listed in document order). Returns the
+    evidence and the number of matching lines, or None when no line matches.
+    """
+    name = getattr(item, "name", None) or getattr(item, "text", None) or ""
+    name_pat = _term_pattern(str(name))
+    if name_pat is None:
+        return None
+    value = _value_of(item) if field_name == "observations" else ""
+    value_pat = _value_pattern(value) if value else None
+    rows: list[tuple[int, int]] = []
+    for line in re.finditer(r"[^\n]+", clean_text):
+        n = name_pat.search(line.group())
+        if n is None:
+            continue
+        span = (n.start(), n.end())
+        if value_pat is not None:
+            if any(c.isdigit() for c in value):
+                d = _FIRST_NUMBER.search(line.group(), n.end())
+                v = value_pat.match(line.group(), d.start()) if d else None
+            else:
+                v = value_pat.search(line.group(), n.end())
+            if v is None:
+                continue
+            span = (min(n.start(), v.start()), max(n.end(), v.end()))
+        rows.append((line.start() + span[0], line.start() + span[1]))
+    free = [r for r in rows if r[0] not in claimed]
+    if not free:
+        return None
+    start, end = ([r for r in free if r[0] >= cursor] or free)[0]
+    grounded = ground_evidence_span(clean_text[start:end], layout_blocks, clean_text, start_hint=start, claimed=claimed)
+    if grounded is None or grounded["start"] != start:   # cannot happen: the span was cut from clean_text
+        claimed.add(start)
+        grounded = {"start": start, "end": end, "page": None, "bbox": None}
+    evidence = EvidenceSpan(text=clean_text[start:end], start=grounded["start"], end=grounded["end"],
+                            page=grounded["page"], bbox=grounded["bbox"])
+    return evidence, len(rows)
 
 
 def _extract_ids(resources: list[dict[str, Any]]) -> tuple[str | None, str | None]:

@@ -271,11 +271,66 @@ def test_ungrounded_evidence_is_flagged(tmp_path):
     assert any("not grounded" in r and "Hemoglobin" in r for r in out.review_reasons)
 
 
-def test_missing_evidence_is_flagged(tmp_path):
+def test_missing_evidence_with_a_made_up_value_is_flagged(tmp_path):
     ext = copy.deepcopy(LAB_EXTRACTION)
     del ext["observations"][1]["evidence"]
+    ext["observations"][1]["value"] = "9.9"                      # not what the document prints
     out = _run(make_pipeline(FakeLLM(ext)), tmp_path)
-    assert any("no evidence quoted" in r for r in out.review_reasons)
+    assert out.review_required
+    assert any("no evidence quoted" in r and "WBC" in r for r in out.review_reasons)
+
+
+def test_missing_evidence_is_located_by_name_and_value(tmp_path):
+    ext = copy.deepcopy(LAB_EXTRACTION)
+    for o in ext["observations"]:
+        del o["evidence"]
+    ext["observations"][1]["value"] = "4.5"                      # the document prints 4,5
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path)
+    assert out.review_reasons == [] and out.review_required is False
+    hb, wbc = out.extraction["observations"]
+    assert LAB_TEXT[hb["evidence"]["start"]:hb["evidence"]["end"]] == "Hemoglobin 13.5"
+    assert LAB_TEXT[wbc["evidence"]["start"]:wbc["evidence"]["end"]] == "WBC 4,5"
+    assert any("2 item(s) had no evidence quote" in w for w in out.warnings)
+
+
+def test_located_value_must_be_a_whole_number_on_the_name_line(tmp_path):
+    text = "Patient: J R\nGlucose 15.12 mmol/L\nNote 5.1\n"
+    ext = {"document_type": "lab_report", "patient": {"name": "J R"},
+           "observations": [{"name": "Glucose", "value": "5.1", "confidence": 0.9}]}
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path, text=text)
+    assert any("Glucose" in r and "not found on one OCR line" in r for r in out.review_reasons)
+
+
+def test_located_value_is_the_first_number_after_the_name(tmp_path):
+    text = "Patient: J R\nTSH | 1.34 mIU/L | (0.40 - 4.00)\nFerritin | < 5 ug/L\n"
+    ext = {"document_type": "lab_report", "patient": {"name": "J R"},
+           "observations": [{"name": "TSH", "value": "0.40", "confidence": 0.9},     # the range, not the result
+                            {"name": "Ferritin", "value": "<5", "confidence": 0.9}]}
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path, text=text)
+    assert any("TSH" in r for r in out.review_reasons)
+    assert not any("Ferritin" in r for r in out.review_reasons)
+    assert out.extraction["observations"][1]["evidence"]["start"] == text.index("Ferritin")
+
+
+def test_unquoted_repeated_rows_are_placed_in_document_order(tmp_path):
+    text = "Patient: J R\nGlucose 5.5 mmol/L\nOther\nGlucose 5.5 mmol/L\n"
+    ext = {"document_type": "lab_report", "patient": {"name": "J R"},
+           "observations": [{"name": "Glucose", "value": "5.5", "confidence": 0.9}] * 2}
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path, text=text)
+    first, second = (o["evidence"]["start"] for o in out.extraction["observations"])
+    assert (first, second) == (text.index("Glucose"), text.rindex("Glucose"))
+    assert any("2 matching lines" in w for w in out.warnings)
+
+
+def test_unquoted_condition_is_located_by_its_text(tmp_path):
+    text = "Discharge summary\nPatient: J R\nHypertension, on treatment\n"
+    ext = {"document_type": "discharge_summary", "patient": {"name": "J R"},
+           "conditions": [{"text": "hypertension", "confidence": 0.9}, {"text": "Asthma", "confidence": 0.9}]}
+    out = _run(make_pipeline(FakeLLM(ext)), tmp_path, text=text)
+    htn, asthma = out.extraction["conditions"]
+    assert htn["evidence"]["start"] == text.index("Hypertension")
+    assert asthma.get("evidence") is None
+    assert any("Asthma" in r and "its name not found" in r for r in out.review_reasons)
 
 
 def test_classifier_fallback_sends_to_review(tmp_path):
