@@ -100,6 +100,7 @@ const AUDIT = [
   ["A16","cosmetic","Download dry-run understated what was missing","done","b79e4fba"],
   ["A17","cosmetic","Other silent defaults (encounter count, NLI verifier)","open",""],
   ["A18","blocks-smoke","No driver writes the Block F/G prediction format","open",""],
+  ["L2","wrong-numbers","retrieval_study.py compares hybrid with and without the intent filter, but the global intent_filter_enabled flag (default false) silently disables the filter, so both arms are identical","open","found 2026-12-13: 0 of 2,223 rankings changed; re-run with INTENT_FILTER_ENABLED=true changed 621; the study should set the flag for its filter arm"],
   ["L1","wrong-numbers","load_shards.py compares the shards with Qdrant's approximate point count, so it fails a correct load while optimisation runs","open","found 2026-12-13: approximate 1,105,577 vs exact 927,665; use count(exact=True)"],
 ];
 
@@ -137,7 +138,7 @@ const READY = [
   ["Keep a copy of the snapshot off the Studio", "done", "2026-12-13, private Hugging Face dataset; README carries the ODbL licence and attribution; remote sha256 matches the local file"],
   ["Pin the FHIR-AgentBench copy the questions come from", "done", "commit bbb42909, CSV sha256 e2045692…; all 20 frozen Block A items present with the same patients; 2,931 questions"],
   ["Build the gate calibration set on dev patients", "done", "67 questions: 36 answerable, 15 plausible but absent, 16 out of scope"],
-  ["Run the retrieval study (no LLM) and score the gate on dev patients", "progress", "started 10:48 UTC on the frozen code (e355141): 2,223 questions with gold resources (463 dev, 1,760 test), 5 search setups each, 2.48 s per question over the first 50; writes gate_calibration.json (A04)"],
+  ["Run the retrieval study (no LLM) and score the gate on dev patients", "done", "2026-12-13 on the frozen code (e355141): 2,223 questions (463 dev, 1,760 test), 1.55 s per question; re-run with the filter enabled (L2); gate_calibration.json written: thresholds 0.6378 / 0.5786, intent filter off (A04 calibration part closed). See Results"],
   ["Review the Block C answer key and the C2 paraphrases", "wait", "block_c_review_sheet.txt; the runner refuses drafts"],
   ["MedMCP launcher for the session (or choose smoke items that never reach MCP)", "progress", "A01"],
   ["Driver for the Block F/G prediction format; build the bridge_lab_v1 index", "open", "A18, A03"],

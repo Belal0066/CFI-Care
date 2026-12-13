@@ -1,0 +1,16 @@
+{
+ "gate_calibration": {"status": "done", "date": "2026-12-13", "run": "eval-v1/retrieval_study (code e355141)",
+  "summary": "Dense-cosine relevance gate calibrated on 67 dev-patient questions (36 answerable, 15 plausible but absent, 16 out of scope), by the rule fixed before the data were seen.",
+  "metrics": {"AUC, all negatives": "0.847", "AUC, plausible but absent": "0.807", "AUC, out of scope": "0.884",
+   "gate threshold": "0.6378", "ambiguous threshold": "0.5786",
+   "negatives passed at gate (CI)": "3/31 · 10% [3-25]", "answerable passed at gate (CI)": "21/36 · 58% [42-73]",
+   "answerable above ambiguous band": "35/36 · 97% [86-99]", "negatives above ambiguous band": "14/31 · 45% [29-62]"},
+  "notes": "Dev patients only; 67 items, so the intervals are wide. Cosine under a patient filter detects 'unrelated' better than 'answer absent' (0.884 vs 0.807). At the gate threshold 42% of answerable questions fall below it; the ambiguous band between 0.5786 and 0.6378 is what keeps them. Thresholds were identical in the filter-on re-run."},
+ "retrieval_study": {"status": "done", "date": "2026-12-13", "run": "eval-v1/retrieval_study_filter_on (code e355141, INTENT_FILTER_ENABLED=true)",
+  "summary": "No-LLM retrieval study over the 2,223 FHIR-AgentBench questions that have gold resources (463 dev, 1,760 test); FHIR-AgentBench commit bbb42909. Test numbers, 95% bootstrap intervals.",
+  "metrics": {"dense recall@5": "0.265 (0.245-0.285)", "sparse recall@5": "0.392 (0.370-0.414)", "hybrid recall@5": "0.393 (0.371-0.416)",
+   "hybrid + intent filter recall@5": "0.401 (0.379-0.423)", "hybrid recall@20": "0.580 (0.558-0.602)", "hybrid MRR@10": "0.356 (0.338-0.376)",
+   "intent filter on dev (decides)": "gain -0.007 (-0.022 to +0.007): OFF", "hybrid full recall@5 by gold type": "Patient 0.97, Encounter 0.67, Procedure 0.59, MedicationRequest 0.27, Observation 0.24, Condition 0.03 (n=29)",
+   "questions needing 6+ resources": "full recall@5 = 0 (320 of 1,760)", "pre-fix gating: empty context": "1,728/1,760 = 98.2%"},
+  "notes": "Sparse and hybrid both beat dense (Fisher test); hybrid vs sparse is not significant. The first run left the filter off through the global intent_filter_enabled flag, so its filter arm equalled hybrid (finding L2); this re-run enabled it by environment variable only. Dense and sparse rankings were identical in both runs on all 2,223 questions, hybrid on 2,222. Test-split filter numbers are descriptive; the decision uses dev only."}
+}
