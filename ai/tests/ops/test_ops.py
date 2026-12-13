@@ -161,3 +161,14 @@ def test_status_view_cpu_gpu_and_kaggle_lines(monkeypatch):
     assert "PAID" in text and "7 items written" in text and "500/1000 (50%)" in text and "ETA 05:20 UTC" in text
     s_gpu = dict(s_cpu, gpu="NVIDIA L4, 300 MiB, 5 %", uptime_s=3600)
     assert "about $0.80 since boot" in status.render(s_gpu, {"error": "skipped"}, b)
+
+
+def test_watcher_reports_a_shard_build_stopped_at_its_time_limit(monkeypatch, tmp_path):
+    pushes = []
+    monkeypatch.setattr(watch, "push", lambda w, t, m, p="default": pushes.append(m))
+    work = kaggle_work(tmp_path, 999999)
+    (work / "rag_index").mkdir()
+    (work / "rag_index/PARTIAL").write_text("2026-12-13T12:00:00Z")
+    assert watch.main(["--work", str(work), "--interval", "0"]) == 0
+    assert json.loads((work / "build_status.json").read_text())["phase"] == "partial"
+    assert pushes == ["stopped at the time limit; shards saved: start a new version to continue"]

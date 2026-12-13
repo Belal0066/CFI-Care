@@ -18,6 +18,15 @@
 #
 # Env: FORCE=1 builds even if the benchmark projects more than MAX_HOURS (default 11);
 #      LIMIT=N indexes only N resources (a dry run of the whole path).
+#      SHARDS=1: checkpoint mode. No Qdrant here: each process writes its points to shard files in
+#        $WORK/shards (src/ingestion/shards.py), resumes from its last finished shard, and stops at a
+#        shard boundary after STOP_AFTER_H hours (default 11.3, under Kaggle's 12 h), so a "Save &
+#        Run All" version always ends cleanly with its shards saved as output. SHARDS_FROM=<dir of a
+#        previous version's shards> (e.g. /kaggle/input/<notebook>/shards) continues that build.
+#        Done: $OUT/SHA256SUMS; stopped at the time limit: $OUT/PARTIAL (rerun to continue).
+#        Load on the Studio: scripts/load_shards.py --shard-dir <copy of shards>.
+#        SHARD_SIZE=<points per shard> (default 50000, about 230 MB each); shards close between
+#        batches of BATCH_SIZE resources (default 512).
 #      Local CPU dry run (no GPU, no pip): PYTHON=<venv python> SKIP_PIP=1 CPU_OK=1 LIMIT=50
 #      KAGGLE_WORKING=<scratch dir> bash ai/kaggle/build_rag_index.sh
 set -euo pipefail
@@ -34,6 +43,10 @@ MAX_HOURS="${MAX_HOURS:-11}"
 COLLECTION="mimic_demo_fhir"
 PY="${PYTHON:-python3}"
 log() { printf '[build %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+SHARDS="${SHARDS:-0}"
+SHARD_DIR="$WORK/shards"
+if [[ "$SHARDS" == 1 ]]; then INTO="shards"; else INTO="Qdrant"; fi
+T_START=$(date +%s)
 
 # shellcheck source=../studio/pins.env
 source "$REPO/ai/studio/pins.env"
@@ -73,7 +86,7 @@ if [[ ! -f "$DATA/.verified" ]]; then
   touch "$DATA/.verified"
 fi
 
-if [[ ! -x "$QDIR/qdrant" ]]; then
+if [[ "$SHARDS" != 1 && ! -x "$QDIR/qdrant" ]]; then
   log "Qdrant $QDRANT_VERSION"
   wget -q -O "$QDIR/$QDRANT_TGZ" "https://github.com/qdrant/qdrant/releases/download/v$QDRANT_VERSION/$QDRANT_TGZ"
   echo "$QDRANT_SHA256  $QDIR/$QDRANT_TGZ" | sha256sum -c --quiet
@@ -101,12 +114,14 @@ EOF
 export HF_HUB_OFFLINE=1
 
 # ------------------------------------------------------------ 3. Qdrant + GPU check
+if [[ "$SHARDS" != 1 ]]; then
 QDRANT__STORAGE__STORAGE_PATH="$QDIR/storage" QDRANT__STORAGE__SNAPSHOTS_PATH="$QDIR/snapshots" \
 QDRANT__SERVICE__HOST=127.0.0.1 QDRANT__SERVICE__HTTP_PORT=6333 QDRANT__SERVICE__GRPC_PORT=6334 \
 QDRANT__TELEMETRY_DISABLED=true nohup "$QDIR/qdrant" > "$QDIR/qdrant.log" 2>&1 &
 QPID=$!
 trap 'kill $QPID 2>/dev/null || true' EXIT
 until curl -sf http://127.0.0.1:6333/readyz > /dev/null; do sleep 1; done
+fi
 
 ngpu="$(nvidia-smi -L 2>/dev/null | wc -l || true)"
 if [[ "$ngpu" -gt 0 ]]; then
@@ -137,26 +152,41 @@ EOF
 # Batch 32: SPLADE's token-by-vocabulary logits still live inside the graph, and batch 64 ran
 # out of memory on a 15 GB T4. No --parallel: FastEmbed's workers restart on every call.
 INGEST=("$PY" "$REPO/ai/src/ai/scripts/ingest_fhir_ndjson.py" --fhir-dir "$DATA/fhir"
-        --embed-batch-size 32 --batch-size 512)
+        --embed-batch-size 32 --batch-size "${BATCH_SIZE:-512}")
 
 # ------------------------------------------------------------ 4. benchmark, then build
 if [[ -z "${LIMIT:-}" ]]; then
-  log "benchmark: 2000 resources on one GPU into a scratch collection"
+  log "benchmark: 2000 resources on one GPU into scratch $INTO"
   t0=$(date +%s)
+  if [[ "$SHARDS" == 1 ]]; then
+    rm -rf /tmp/cfi-bench-shards
+    "${INGEST[@]}" --limit 2000 --shard-dir /tmp/cfi-bench-shards \
+      --progress-file "$WORK/bench_progress.json" --manifest "$WORK/bench_manifest.json" > "$WORK/bench.log" 2>&1
+    rm -rf /tmp/cfi-bench-shards
+  else
   QDRANT_COLLECTION_NAME=bench_scratch "${INGEST[@]}" --limit 2000 --recreate \
     --progress-file "$WORK/bench_progress.json" --manifest "$WORK/bench_manifest.json" > "$WORK/bench.log" 2>&1
+  fi
   t1=$(date +%s)
-  curl -sf -X DELETE http://127.0.0.1:6333/collections/bench_scratch > /dev/null
+  [[ "$SHARDS" == 1 ]] || curl -sf -X DELETE http://127.0.0.1:6333/collections/bench_scratch > /dev/null
   hours=$("$PY" -c "print(round(927109 * ($t1 - $t0) / 2000 / 3600 / $ngpu, 1))")
   log "benchmark: 2000 resources in $((t1 - t0)) s on one GPU -> about $hours h for the 927,109 scoped resources on $ngpu"
   echo "{\"bench_resources\": 2000, \"bench_sec\": $((t1 - t0)), \"gpus\": $ngpu, \"projected_hours\": $hours}" > "$OUT/benchmark.json"
-  if [[ "${FORCE:-0}" != 1 ]] && "$PY" -c "import sys; sys.exit(0 if $hours > $MAX_HOURS else 1)"; then
+  # Shard mode resumes across sessions, so a long projection is not a reason to stop.
+  if [[ "${FORCE:-0}" != 1 && "$SHARDS" != 1 ]] && "$PY" -c "import sys; sys.exit(0 if $hours > $MAX_HOURS else 1)"; then
     log "projected $hours h > MAX_HOURS=$MAX_HOURS (one Kaggle session is 12 h); stopping. FORCE=1 to run anyway."
     exit 3
   fi
 fi
 
-log "build $COLLECTION (all patients) on ${#gpus[@]} process(es)"
+log "build $COLLECTION (all patients) on ${#gpus[@]} process(es), into $INTO"
+if [[ "$SHARDS" == 1 ]]; then
+  mkdir -p "$SHARD_DIR"
+  if [[ -n "${SHARDS_FROM:-}" ]] && ! compgen -G "$SHARD_DIR/index-p*.jsonl" > /dev/null; then
+    log "continuing the shards in $SHARDS_FROM"
+    cp -r "$SHARDS_FROM"/. "$SHARD_DIR"/
+  fi
+else
 QDRANT_COLLECTION_NAME="$COLLECTION" "$PY" - <<'PYEOF'
 from src.shared.db_clients import qdrant_client
 c = qdrant_client.connect(create_if_missing=True)
@@ -164,7 +194,13 @@ c.delete_collection(qdrant_client.collection_name)
 qdrant_client._ensure_collection()
 qdrant_client.ensure_payload_indexes()
 PYEOF
+fi
 # Split the files into one group per process, balanced by compressed size (largest first).
+if [[ "$SHARDS" == 1 && -f "$SHARD_DIR/plan.json" ]]; then
+  # A resumed build must give every process the same files as before.
+  mapfile -t groups < <("$PY" -c "import json,sys; [print(','.join(g)) for g in json.load(open(sys.argv[1]))['groups']]" "$SHARD_DIR/plan.json")
+  [[ "${#groups[@]}" == "${#gpus[@]}" ]] || { echo "plan.json has ${#groups[@]} processes, this machine ${#gpus[@]} GPUs" >&2; exit 4; }
+else
 mapfile -t groups < <("$PY" - "$DATA/fhir" "${#gpus[@]}" <<'PYEOF'
 import os, sys
 d, n = sys.argv[1], int(sys.argv[2])
@@ -178,24 +214,75 @@ for g in groups:
     print(",".join(g))
 PYEOF
 )
+  if [[ "$SHARDS" == 1 ]]; then
+    "$PY" -c "import json,sys; json.dump({'groups': [g.split(',') for g in sys.argv[2:]]}, open(sys.argv[1], 'w'), indent=2)" \
+      "$SHARD_DIR/plan.json" "${groups[@]}"
+  fi
+fi
+SHARD_ARGS=()
 pids=()
 for i in "${!gpus[@]}"; do
+  if [[ "$SHARDS" == 1 ]]; then
+    stop_s=$(( $("$PY" -c "print(int(float('${STOP_AFTER_H:-11.3}') * 3600))") - ($(date +%s) - T_START) ))
+    SHARD_ARGS=(--shard-dir "$SHARD_DIR" --shard-proc "$i" --resume --stop-after-sec "$stop_s"
+                --shard-size "${SHARD_SIZE:-50000}")
+  fi
   log "process $i (GPU ${gpus[$i]:-cpu}): ${groups[$i]}"
   EMBED_CUDA_DEVICES="${gpus[$i]}" QDRANT_COLLECTION_NAME="$COLLECTION" "${INGEST[@]}" --allow-skips \
     --only-files "${groups[$i]}" ${LIMIT:+--limit "$LIMIT"} \
-    --progress-file "$WORK/build_progress_$i.json" --manifest "$WORK/build_manifest_$i.json" \
+    --progress-file "$WORK/build_progress_$i.json" --manifest "$WORK/build_manifest_$i.json" "${SHARD_ARGS[@]}" \
     > "$WORK/build_$i.log" 2>&1 &
   pids+=($!)
 done
-( while sleep 600; do for i in "${!gpus[@]}"; do
-    grep -E "indexed total" "$WORK/build_$i.log" | tail -1 | sed "s/^/[process $i] /"; done; done ) &
+# On TERM the loop also ends its sleep, so no stray child keeps this script's output open.
+( trap 'kill $! 2>/dev/null; exit 0' TERM
+  while true; do sleep 600 & wait $!
+    for i in "${!gpus[@]}"; do
+      grep -E "indexed total" "$WORK/build_$i.log" | tail -1 | sed "s/^/[process $i] /"; done; done ) &
 progress_pid=$!
 status=0
+partial=0
 for i in "${!pids[@]}"; do
-  wait "${pids[$i]}" || { s=$?; log "process $i exited $s (see $WORK/build_$i.log)"; status=$s; }
+  if wait "${pids[$i]}"; then continue; else s=$?; fi
+  if [[ "$SHARDS" == 1 && $s -eq 75 ]]; then
+    log "process $i stopped at a shard boundary (time limit); a rerun resumes it"; partial=1
+  else
+    log "process $i exited $s (see $WORK/build_$i.log)"; status=$s
+  fi
 done
 kill $progress_pid 2>/dev/null || true
 [[ $status -eq 0 ]] || exit "$status"
+
+if [[ "$SHARDS" == 1 ]]; then
+  # Shard mode output: the shards themselves ($WORK/shards) plus a summed manifest.
+  "$PY" - "$OUT/index_manifest.json" "$WORK" "${#gpus[@]}" "$SHARD_DIR" "$partial" <<'PYEOF'
+import json, sys
+out, work, n, shard_dir, partial = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5] == "1"
+parts = [json.load(open(f"{work}/build_manifest_{i}.json")) for i in range(n)]
+idx = [json.loads(l) for i in range(n) for l in open(f"{shard_dir}/index-p{i}.jsonl") if l.strip()]
+m = {"collection": "mimic_demo_fhir", "mode": "shards", "partial": partial,
+     "resources_indexed": sum(p["resources_indexed"] for p in parts),
+     "points_written": sum(p["points_written"] for p in parts),
+     "resources_failed": sum(p["resources_failed"] for p in parts),
+     "failed": [f for p in parts for f in p["failed"]][:1000],
+     "skipped_shared_types": sum(p["skipped_shared_types"] for p in parts),
+     "shards": len(idx), "shard_points": sum(e["points"] for e in idx),
+     "files": sorted(f for p in parts for f in p["files"]), "sparse": all(p["sparse"] for p in parts),
+     "limit": parts[0]["limit"], "processes": n}
+json.dump(m, open(out, "w"), indent=2)
+print(f"{'PARTIAL: ' if partial else ''}{m['shards']} shards, {m['shard_points']} points from {m['resources_indexed']} resources")
+PYEOF
+  cp "$DATA/LICENSE.txt" "$OUT/LICENSE-ODbL.txt"
+  if [[ $partial == 1 ]]; then
+    date -u +%FT%TZ > "$OUT/PARTIAL"
+    log "stopped at the time limit: shards kept in $SHARD_DIR; run again with SHARDS_FROM=<these shards> to continue"
+    exit 0
+  fi
+  rm -f "$OUT/PARTIAL"
+  (cd "$WORK" && sha256sum rag_index/index_manifest.json shards/plan.json shards/index-p*.jsonl > "$OUT/SHA256SUMS")
+  log "done: $SHARD_DIR (load on the Studio with scripts/load_shards.py)"; cat "$OUT/SHA256SUMS"
+  exit 0
+fi
 
 # One snapshot of the whole collection, and one manifest summing the per-process ones.
 QDRANT_COLLECTION_NAME="$COLLECTION" "$PY" - "$OUT/index_manifest.json" "$WORK" "${#gpus[@]}" <<'PYEOF'

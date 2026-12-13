@@ -113,8 +113,9 @@ def main(argv=None) -> int:
         if done != last_done:
             last_move, last_done = now, done
         finished = (work / "rag_index" / "SHA256SUMS").exists()
+        partial = (work / "rag_index" / "PARTIAL").exists()   # shard mode, stopped at its time limit
         running = alive(work)
-        phase = "finished" if finished else "running" if running else "stopped"
+        phase = "finished" if finished else "running" if running else "partial" if partial else "stopped"
         rate = (done - d0) / (now - t0) * 60 if done > d0 else None
         left = (total - done) if total else None
         status = {
@@ -134,6 +135,9 @@ def main(argv=None) -> int:
                 sent.add(f"{m}%")
         if phase == "finished":
             push(work, title, "finished: copy the index to the Studio before the session ends", "high")
+            return 0
+        if phase == "partial":
+            push(work, title, "stopped at the time limit; shards saved: start a new version to continue")
             return 0
         if phase == "stopped":
             push(work, title, "stopped without finishing", "high")

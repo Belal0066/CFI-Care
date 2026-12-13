@@ -17,6 +17,11 @@ Loader-level normalisation, applied before indexing:
     are not indexed: every agent query is filtered to one patient, so they
     could never be retrieved.
 
+Checkpoint shards (long builds, e.g. Kaggle): --shard-dir DIR writes the points to shard files
+(src/ingestion/shards.py) instead of Qdrant; --resume then continues after the last finished
+shard; --stop-after-sec ends cleanly at a shard boundary (exit 75 = partial, resumable).
+Load shards into Qdrant with scripts/load_shards.py.
+
 Usage (inside the eval runner image, Qdrant reachable via QDRANT_HOST):
     python scripts/ingest_fhir_ndjson.py --fhir-dir /data/mimic/fhir \
         --recreate --batch-size 256 --parallel 0 --no-raw --resume
@@ -34,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.ingestion.service import IngestionService  # noqa: E402
+from src.ingestion.shards import ShardWriter, resume_state  # noqa: E402
 from src.shared.db_clients import qdrant_client  # noqa: E402
 
 logger = logging.getLogger("ingest_fhir_ndjson")
@@ -99,7 +105,10 @@ def resolve_references(res: dict, med_names: dict[str, str]) -> dict:
     return res
 
 
-def main() -> int:
+PARTIAL_EXIT = 75   # stopped early at a shard boundary; rerun with --resume to continue
+
+
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fhir-dir", required=True, help="Directory of *.ndjson(.gz) files")
     ap.add_argument("--patients", help="Comma-separated Patient ids, or a file with one id per line; default all")
@@ -118,7 +127,12 @@ def main() -> int:
     ap.add_argument("--dense-only", action="store_true",
                     help="Build without SPLADE vectors (otherwise a missing sparse model is an error)")
     ap.add_argument("--manifest", default=None, help="Index manifest path; default <fhir-dir>/index_manifest.json")
-    args = ap.parse_args()
+    ap.add_argument("--shard-dir", default=None, help="Write points to checkpoint shards here, not to Qdrant")
+    ap.add_argument("--shard-size", type=int, default=50_000, help="Points per shard")
+    ap.add_argument("--shard-proc", type=int, default=0, help="Process number (one shard series each)")
+    ap.add_argument("--stop-after-sec", type=float, default=None,
+                    help="With --shard-dir: stop at the first shard boundary after this long (exit 75)")
+    args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("src.shared.db_clients").setLevel(logging.WARNING)
@@ -147,25 +161,46 @@ def main() -> int:
         logger.error("SPLADE model unavailable; refusing to build a hybrid index (use --dense-only to allow)")
         return 1
 
-    # Writers create the collection; readers refuse a missing one (audit RAG-A06).
-    client = qdrant_client.connect(create_if_missing=True)
-    if args.recreate:
-        client.delete_collection(qdrant_client.collection_name)
-        qdrant_client._ensure_collection()
-    qdrant_client.ensure_payload_indexes()
+    shards = ShardWriter(Path(args.shard_dir), args.shard_proc, args.shard_size) if args.shard_dir else None
+    client = None
+    if shards is None:
+        # Writers create the collection; readers refuse a missing one (audit RAG-A06).
+        client = qdrant_client.connect(create_if_missing=True)
+        if args.recreate:
+            client.delete_collection(qdrant_client.collection_name)
+            qdrant_client._ensure_collection()
+        qdrant_client.ensure_payload_indexes()
 
     progress_path = args.progress_file or os.path.join(args.fhir_dir, ".ingest_progress.json")
     progress = {}
-    if args.resume and os.path.exists(progress_path) and not args.recreate:
+    prior = {"resources": 0, "points": 0, "skipped_unscoped": 0, "failed": []}
+    if shards is not None:
+        # With shards the only trusted position is the last finished shard's (a later crash
+        # may have read further, but those points were never written).
+        state = resume_state(Path(args.shard_dir), args.shard_proc) if args.resume else {}
+        progress = dict(state.get("progress", {}))
+        prior.update({k: state[k] for k in prior if k in state})
+        if progress:
+            logger.info(f"resuming after shard {state['next_seq'] - 1}: {prior['resources']} resources done")
+    elif args.resume and os.path.exists(progress_path) and not args.recreate:
         progress = json.load(open(progress_path))
 
     from src.ingestion.service import _fhir_patient_id
 
     started = time.time()
-    total_resources = 0
-    total_points = 0
-    skipped_unscoped = 0
-    failed: list[str] = []
+    total_resources = prior["resources"]
+    total_points = prior["points"]
+    skipped_unscoped = prior["skipped_unscoped"]
+    failed: list[str] = list(prior["failed"])
+    stopped_early = False
+
+    def checkpoint(force: bool = False) -> bool:
+        """Close a shard when it is full (or forced). True when --stop-after-sec has passed."""
+        if shards is None or not (force or shards.full()):
+            return False
+        shards.close_shard({"progress": dict(progress), "resources": total_resources, "points": total_points,
+                            "skipped_unscoped": skipped_unscoped, "failed": list(failed)})
+        return args.stop_after_sec is not None and time.time() - started >= args.stop_after_sec
     for path in files:
         name = os.path.basename(path)
         done = progress.get(name, 0)
@@ -177,7 +212,7 @@ def main() -> int:
             if batch:
                 total_points += IngestionService.ingest_fhir_batch(
                     batch, batch_size=args.embed_batch_size, parallel=args.parallel, store_raw=not args.no_raw,
-                    skipped=failed,
+                    skipped=failed, sink=shards.add if shards is not None else None,
                 )
                 batch = []
 
@@ -196,30 +231,40 @@ def main() -> int:
                 flush()
                 progress[name] = seen
                 json.dump(progress, open(progress_path, "w"))
-                rate = total_resources / max(time.time() - started, 1e-6)
+                rate = (total_resources - prior["resources"]) / max(time.time() - started, 1e-6)
                 logger.info(f"{name}: {seen} read, {total_resources} indexed total ({rate:.0f} resources/s)")
+                if checkpoint():
+                    stopped_early = True
+                    break
             if args.limit and total_resources >= args.limit:
                 break
+        if stopped_early:
+            break
         flush()
         progress[name] = seen
         json.dump(progress, open(progress_path, "w"))
         if args.limit and total_resources >= args.limit:
             break
+    if shards is not None and not stopped_early:
+        checkpoint(force=True)
 
     elapsed = time.time() - started
-    info = client.get_collection(qdrant_client.collection_name)
+    info = client.get_collection(qdrant_client.collection_name) if client is not None else None
     logger.info(
-        f"Done: {total_resources} resources -> {total_points} points in {elapsed:.0f}s; "
-        f"skipped {skipped_unscoped} shared resources; collection has {info.points_count} points"
+        f"{'Stopped at a shard boundary' if stopped_early else 'Done'}: {total_resources} resources -> "
+        f"{total_points} points in {elapsed:.0f}s; skipped {skipped_unscoped} shared resources"
+        + (f"; collection has {info.points_count} points" if info is not None else f"; shards in {args.shard_dir}")
     )
     snap_name = None
-    if args.snapshot:
+    if args.snapshot and client is not None:
         snap = client.create_snapshot(collection_name=qdrant_client.collection_name)
         snap_name = snap.name if snap else None
         logger.info(f"Snapshot created: {snap_name}")
     manifest = {
         "collection": qdrant_client.collection_name,
-        "points_count": info.points_count,
+        "points_count": info.points_count if info is not None else None,
+        "shard_dir": args.shard_dir,
+        "partial": stopped_early,
         "resources_indexed": total_resources,
         "points_written": total_points,
         "resources_failed": len(failed),
@@ -236,6 +281,8 @@ def main() -> int:
     manifest_path = args.manifest or os.path.join(args.fhir_dir, "index_manifest.json")
     json.dump(manifest, open(manifest_path, "w"), indent=2)
     logger.info(f"Index manifest: {manifest_path}")
+    if stopped_early:
+        return PARTIAL_EXIT
     if failed:
         logger.error(f"{len(failed)} resources could not be indexed (first: {failed[0]})")
         return 0 if args.allow_skips else 2

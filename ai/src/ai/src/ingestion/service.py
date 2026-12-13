@@ -365,6 +365,7 @@ class IngestionService:
         parallel: Optional[int] = None,
         store_raw: bool = True,
         skipped: Optional[List[str]] = None,
+        sink=None,
     ) -> int:
         """
         Batched ingestion for bulk loads (fix F6): one embedding pass per
@@ -372,6 +373,8 @@ class IngestionService:
         number of points written. Resources that cannot be prepared are
         appended to `skipped` as "Type/id: error" (audit RAG-A12), so a
         build can count them instead of losing them in a warning.
+        With `sink` (a callable taking the list of points in upsert_points form),
+        the points go there instead of Qdrant: checkpoint shards for long builds.
         """
         points: List[Dict[str, Any]] = []
         for resource in resources:
@@ -385,7 +388,7 @@ class IngestionService:
         if not points:
             return 0
         dense, sparse = cls.embed_batch([p["text"] for p in points], batch_size=batch_size, parallel=parallel)
-        qdrant_client.upsert_points([
+        rows = [
             {
                 "point_id": p["point_id"],
                 "vector": d,
@@ -394,7 +397,8 @@ class IngestionService:
                 "payload": p["payload"],
             }
             for p, d, s in zip(points, dense, sparse)
-        ])
+        ]
+        (sink or qdrant_client.upsert_points)(rows)
         return len(points)
 
 
