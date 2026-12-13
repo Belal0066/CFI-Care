@@ -17,6 +17,7 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$MINUTES" && -n "$USD" && -n "$PRICE" ]] || { echo "need --minutes, --usd and --price-per-hour" >&2; exit 2; }
 nvidia-smi -L >/dev/null 2>&1 || { echo "no GPU here: nothing to cap" >&2; exit 3; }
+bash "$(dirname "$0")/switch_to_cpu.sh" --check >/dev/null || { echo "cannot enforce a cap: no lightning_sdk" >&2; exit 4; }
 
 CAP_S=$(python3 -c "print(int(min(float('$MINUTES') * 60, float('$USD') / float('$PRICE') * 3600)))")
 UP_S=$(cut -d. -f1 /proc/uptime)
@@ -29,8 +30,7 @@ nohup bash -c "
   sleep $LEFT_S
   echo \"\$(date -Is) cap reached: switching to CPU\" >> '$LOG'
   (cd '$AI' && python3 -m ops.notify --priority high 'Studio' 'GPU cap reached: switching to CPU') >> '$LOG' 2>&1
-  python3 -c 'from lightning_sdk import Studio, Machine; Studio().switch_machine(Machine.CPU)' >> '$LOG' 2>&1 \
-    || python3 -c 'from lightning_sdk import Studio; Studio().stop()' >> '$LOG' 2>&1
+  bash '$AI/studio/switch_to_cpu.sh' >> '$LOG' 2>&1
 " > /dev/null 2>&1 &
 echo "watchdog pid $!"
 echo "SESSION_TIMEOUT_S=$(( LEFT_S > 300 ? LEFT_S - 300 : 0 ))"

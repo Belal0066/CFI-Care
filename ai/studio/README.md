@@ -52,3 +52,23 @@ Engines start one at a time (two vLLM servers starting together misjudge free me
 ## Laptop checks (no model, no GPU)
 `ai/tests/runner/test_session.py` runs the real gateway with stub OCR, stub extractor and the
 delivery stub, sends one dev item, and requires a valid R5 bundle with Observations.
+
+## Resume, safe stop and the boot queue
+
+- **Resume.** `smoke_doc2fhir.sh` continues the newest unfinished run with the same profile, set,
+  report count, conditions and result-shaping code (`ai/src/DOC2FHIR`, `ai/profiles`,
+  `ai/runner/engines.py`); finished items are skipped. `FRESH=1` starts a new folder. Rows from
+  different pipeline code are never mixed: a change there starts a fresh run.
+- **Stale processes.** Each start first stops processes left by earlier runs (only those whose
+  command line still matches what a run recorded), then refuses to start if a port is still busy.
+- **Safe stop.** `bash ai/studio/stop_run.sh` interrupts the step the run is waiting on; the run
+  then scores what it has, brings everything down, checks the GPU and records phase `stopped`.
+- **Boot queue.** `bash ai/studio/install_boot_hook.sh` (once) makes every Studio start run
+  `on_boot.sh`. On a GPU boot it arms the cap first, then runs `~/cfi/queue/doc2fhir.env` if the
+  GPU type is allowed, e.g.
+  ```bash
+  SET=test_primary REPORTS=34 CONDITIONS=scan_clean,scan_noisy,photo MINUTES=225 USD=3 GPUS="L4"
+  ```
+  After the run: clean end -> switch to CPU (queue entry renamed `.done-<time>` if finished);
+  fast failure -> one retry; second fast failure -> GPU kept for debugging until the cap.
+  Log: `~/cfi/boot.log`. Remove with `install_boot_hook.sh --remove`.

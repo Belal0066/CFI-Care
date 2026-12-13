@@ -10,6 +10,9 @@
 #      DETACH=1 re-runs this script in its own session (setsid), so it survives the shell or
 #      Claude process that started it; the log goes to $CFI_HOME/runs/latest-smoke.log.
 # Always: brings everything down on exit (also on Ctrl-C or timeout) and checks the GPU is released.
+# Resume: by default an unfinished run with the same profile, set, reports and conditions is
+#      continued in its own folder (finished items are skipped). FRESH=1 starts a new folder.
+#      Leftover processes from earlier runs are stopped first, and busy ports stop the start.
 # Status: $RUN_DIR/status.json (phase, done/total, rate, ETA, cost) and the link $CFI_HOME/runs/latest;
 #      phone pushes (ai/ops/notify.py) at 25/50/75% and on finished, stopped or failed.
 # Output: $CFI_HOME/runs/<run_id>/{manifest.json,gpu.csv,logs/,doc2fhir_dev.jsonl,scores.json,summary.json}
@@ -31,14 +34,26 @@ left() { echo $(( DEADLINE - $(date +%s) - ${1:-0} )); }   # seconds left, minus
 export CFI_HOME HF_HOME="${CFI_HF_HOME:-$CFI_HOME/hf}" HF_HUB_OFFLINE=1   # same place as download_models.sh
 PY="$CFI_HOME/venvs/app/bin/python"
 SET="${SET:-dev}"   # dev, test_primary or test_generalisation
-RUN_DIR="$CFI_HOME/runs/$(date -u +%Y%m%dT%H%M%SZ)-$PROFILE-$SET$REPORTS"
-mkdir -p "$RUN_DIR"
-ln -sfn "$RUN_DIR" "$CFI_HOME/runs/latest"
 cd "$REPO/ai"
+mkdir -p "$CFI_HOME/runs"
+echo "== stale processes from earlier runs"
+"$PY" -m runner.session cleanup || true
+KEY=(--profile "$PROFILE" --set "$SET" --reports "$REPORTS" --conditions "${CONDITIONS:-}")
+RUN_DIR=""
+[[ "${FRESH:-0}" == "1" ]] || RUN_DIR="$("$PY" -m runner.runs pick --runs "$CFI_HOME/runs" "${KEY[@]}")"
+if [[ -n "$RUN_DIR" ]]; then
+  echo "== resuming $RUN_DIR ($(cat "$RUN_DIR/doc2fhir_dev.jsonl" 2>/dev/null | wc -l) items already written)"
+  [[ -f "$RUN_DIR/manifest.json" ]] && mv "$RUN_DIR/manifest.json" "$RUN_DIR/manifest.$(date -u +%Y%m%dT%H%M%SZ).json"
+else
+  RUN_DIR="$CFI_HOME/runs/$(date -u +%Y%m%dT%H%M%SZ)-$PROFILE-$SET$REPORTS"
+  mkdir -p "$RUN_DIR"
+fi
+"$PY" -m runner.runs key "$RUN_DIR" "${KEY[@]}"
+ln -sfn "$RUN_DIR" "$CFI_HOME/runs/latest"
 STATUS="$RUN_DIR/status.json"
 CUT=0   # 1 when the item run was cut short (cap or Ctrl-C)
 st() { python3 -m ops.jobstatus "$STATUS" --job doc2fhir "$@" > /dev/null 2>&1 || true; }
-st --phase starting --note "$SET, $REPORTS reports${CONDITIONS:+, $CONDITIONS}"
+st --phase starting --new-session --note "$SET, $REPORTS reports${CONDITIONS:+, $CONDITIONS}"
 
 cleanup() {
   local code=$?

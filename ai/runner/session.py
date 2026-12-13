@@ -127,6 +127,15 @@ def _alive(pid: int) -> bool:
         return True
 
 
+def _ours(proc: dict) -> bool:
+    """True only if the pid still runs the program we launched (pids are reused after exit or reboot)."""
+    try:
+        cmd = Path(f"/proc/{proc['pid']}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return False
+    return bool(cmd) and cmd[0].decode(errors="replace") == proc["argv"][0]
+
+
 def _tail(path: str, n: int = 30) -> str:
     try:
         return "\n".join(Path(path).read_text(errors="replace").splitlines()[-n:])
@@ -159,6 +168,8 @@ def stop(proc: dict, grace_s: float = 20) -> str:
     pid = proc["pid"]
     if not _alive(pid):
         return "already stopped"
+    if not _ours(proc):
+        return "pid now belongs to another program: left alone"
     try:
         os.killpg(pid, signal.SIGTERM)
     except ProcessLookupError:
@@ -259,6 +270,40 @@ def _save(run_dir: Path, procs: list[dict]) -> None:
     (run_dir / "pids.json").write_text(json.dumps(procs, indent=2) + "\n")
 
 
+def cleanup_stale(runs_root: Path) -> list[str]:
+    """Stop processes left by earlier runs (a crashed script, a lost shell). Only processes whose
+    command line still matches what a run recorded are touched."""
+    stopped = []
+    for pids in sorted(runs_root.glob("*/pids.json")):
+        try:
+            procs = json.loads(pids.read_text())
+        except (OSError, ValueError):
+            continue
+        for p in reversed(procs):
+            if _alive(p["pid"]) and _ours(p):
+                stopped.append(f"{pids.parent.name}/{p['name']} (pid {p['pid']}): {stop(p)}")
+    return stopped
+
+
+def _port(url: str) -> int | None:
+    from urllib.parse import urlsplit
+    return urlsplit(url).port if url else None
+
+
+def busy_ports(specs: list[LaunchSpec]) -> list[str]:
+    import socket
+    busy = []
+    for spec in specs:
+        port = _port(spec.health_url)
+        if not port:
+            continue
+        with socket.socket() as sk:
+            sk.settimeout(1)
+            if sk.connect_ex(("127.0.0.1", port)) == 0:
+                busy.append(f"{spec.name} port {port}")
+    return busy
+
+
 def up(profile_name: str, run_dir: Path, gpu_gib: float | None = None) -> list[dict]:
     run_dir.mkdir(parents=True, exist_ok=True)
     tool_env()
@@ -272,6 +317,10 @@ def up(profile_name: str, run_dir: Path, gpu_gib: float | None = None) -> list[d
             procs.append(tele)
         specs = [launch_spec(e, total) for e in profile.engines.values()]
         specs += [service_spec(n, s, profile, run_dir) for n, s in _service_order(profile)]
+        busy = busy_ports(specs)
+        if busy:
+            raise SessionError("ports already in use before start: " + ", ".join(busy)
+                               + ". Run `python -m runner.session cleanup`, or find the owner with `ss -ltnp`.")
         for spec in specs:
             proc = _start(spec, run_dir)
             procs.append(proc)
@@ -345,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--gpu-gib", type=float)
     for name in ("down", "status"):
         sub.add_parser(name).add_argument("--run-dir", type=Path, required=True)
+    sub.add_parser("cleanup", help="stop processes left by earlier runs").add_argument(
+        "--runs", type=Path, default=None, help="default: $CFI_HOME/runs")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "up":
@@ -353,6 +404,9 @@ def main(argv: list[str] | None = None) -> int:
             res = down(args.run_dir)
             if res["gpu"].get("checked") and not res["gpu"]["released"]:
                 return 5
+        elif args.cmd == "cleanup":
+            for line in cleanup_stale(args.runs or cfi_home() / "runs"):
+                print("stopped stale", line)
         else:
             status(args.run_dir)
     except (SessionError, ProfileError) as exc:

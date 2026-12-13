@@ -70,10 +70,17 @@ def _announce(data: dict, phase: str, error: str | None) -> None:
     data["notified"] = sorted(sent)
 
 
-def set_phase(path: Path, job: str, phase: str, error: str | None = None, **extra) -> dict:
-    """Merge a phase change into an existing status file (shell side)."""
+def set_phase(path: Path, job: str, phase: str, error: str | None = None, new_session: bool = False,
+              **extra) -> dict:
+    """Merge a phase change into an existing status file (shell side). new_session restarts the
+    cost clock (a resumed run on a new GPU session) and clears the finish/fail notices."""
     data = read(path)
     now = time.time()
+    if new_session:
+        data["sessions"] = data.get("sessions", 0) + 1
+        data["started_ts"], data["started_utc"] = now, utc(now)
+        data.pop("last_error", None)
+        data["notified"] = [n for n in data.get("notified", []) if n.endswith("%")]
     data.setdefault("job", job)
     data.setdefault("started_utc", utc(now))
     data.setdefault("started_ts", now)
@@ -128,8 +135,9 @@ def main(argv=None) -> int:
     ap.add_argument("--phase", required=True)
     ap.add_argument("--error")
     ap.add_argument("--note", help="free text shown by the status command (no data)")
+    ap.add_argument("--new-session", action="store_true", help="restart the cost clock (resumed run)")
     a = ap.parse_args(argv)
-    set_phase(a.path, a.job, a.phase, a.error, note=a.note)
+    set_phase(a.path, a.job, a.phase, a.error, new_session=a.new_session, note=a.note)
     return 0
 
 
