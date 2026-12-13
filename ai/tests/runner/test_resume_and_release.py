@@ -115,7 +115,8 @@ def fake(tmp: Path, name: str, body: str) -> str:
     return str(p)
 
 
-def boot(tmp_path: Path, smoke_body: str, queue: str | None, gpu: str = "NVIDIA L4") -> tuple[str, Path]:
+def boot(tmp_path: Path, smoke_body: str, queue: str | None, gpu: str = "NVIDIA L4",
+         dev_glob: str = "/nonexistent/nvidia*") -> tuple[str, Path]:
     home = tmp_path / "home"
     cfi = home / "cfi"
     (cfi / "runs").mkdir(parents=True)
@@ -123,6 +124,7 @@ def boot(tmp_path: Path, smoke_body: str, queue: str | None, gpu: str = "NVIDIA 
         (cfi / "queue").mkdir()
         (cfi / "queue/doc2fhir.env").write_text(queue)
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "CFI_HOME": str(cfi), "CFI_NO_PULL": "1",
+           "CFI_DEV_GLOB": dev_glob,
            "CFI_NVIDIA_SMI": fake(tmp_path, "smi", f"echo '{gpu}'\n"),
            "CFI_CAP_CMD": fake(tmp_path, "cap", "echo 'cap armed'; echo SESSION_TIMEOUT_S=3000\n"),
            "CFI_SWITCH_CMD": fake(tmp_path, "switch", f"touch '{tmp_path}/switched'\n"),
@@ -182,3 +184,14 @@ timeout --signal=INT 120 python3 -c 'import time; time.sleep(120)' || echo "cut 
         assert (tmp_path / "cut").exists() and (tmp_path / "trap").read_text().strip() == "cleaned"
     finally:
         run.kill()
+
+
+def test_gpu_device_without_a_name_switches_back(tmp_path):
+    (tmp_path / "nvidia0").write_text("")
+    log, _ = boot(tmp_path, smoke("finished", 0), 'GPUS="L4"\n', gpu="", dev_glob=str(tmp_path / "nvidia[0-9]*"))
+    assert (tmp_path / "switched").exists() and "cannot price" in log, log
+
+
+def test_cpu_boot_does_nothing(tmp_path):
+    log, cfi = boot(tmp_path, smoke("finished", 0), 'GPUS="L4"\n', gpu="")
+    assert "CPU boot" in log and not (tmp_path / "switched").exists() and not (cfi / "attempts").exists()

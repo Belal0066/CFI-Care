@@ -23,8 +23,17 @@ flock -n 9 || { echo "$(date -Is) another on_boot is running"; exit 0; }
 say() { echo "$(date -Is) $*"; }
 push() { (cd "$REPO/ai" && python3 -m ops.notify "$@" > /dev/null 2>&1) || true; }
 
+export PATH="$PATH:/usr/bin:/usr/local/nvidia/bin:/usr/local/cuda/bin"   # boot PATH can be minimal
 gpu="$(${CFI_NVIDIA_SMI:-nvidia-smi} --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)"
-[[ -n "$gpu" ]] || { say "CPU boot: nothing to do"; exit 0; }
+if [[ -z "$gpu" ]]; then
+  if compgen -G "${CFI_DEV_GLOB:-/dev/nvidia[0-9]*}" > /dev/null; then
+    say "GPU device present but nvidia-smi gave no name: cannot price or cap it, switching back to CPU"
+    push --priority high "Studio" "GPU found but not identified: switching back to CPU"
+    ${CFI_SWITCH_CMD:-bash "$HERE/switch_to_cpu.sh"}
+    exit 1
+  fi
+  say "CPU boot: nothing to do"; exit 0
+fi
 case "$gpu" in
   *L4*) TYPE=L4 PRICE=0.80 ;;
   *T4*) TYPE=T4 PRICE=0.69 ;;
