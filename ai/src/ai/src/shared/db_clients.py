@@ -2,6 +2,7 @@
 Database Connection Handlers.
 Implements reliability patterns and connection pooling for the Qdrant vector store.
 """
+import os
 from typing import Optional, Dict, Any
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct, SparseVectorParams, SparseIndexParams
@@ -37,7 +38,9 @@ class QdrantVectorClient:
         if self.client is None:
             self.client = QdrantClient(
                 host=config.qdrant_host,
-                port=config.qdrant_port
+                port=config.qdrant_port,
+                # The 5 s client default times out under CPU load (dev studies, 2026-12-14).
+                timeout=int(os.getenv("QDRANT_TIMEOUT", "30")),
             )
             logger.info(f"Connected to Qdrant at {config.qdrant_host}:{config.qdrant_port}")
         if create_if_missing:
