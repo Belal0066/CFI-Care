@@ -324,7 +324,7 @@ def test_preflight_session_gates(tmp_path):
     (cache / "ab").mkdir(parents=True)
     (cache / "ab" / "k.json").write_text("{}")
     good = calib(tmp_path / "g.json")
-    args = dict(config_dir=EVAL_DIR / "configs", served="medgemma-27b", cache_mode="strict", cache_dir=cache, calibration_path=good)
+    args = dict(config_dir=EVAL_DIR / "configs", served="medgemma-2-26b-a4b", cache_mode="strict", cache_dir=cache, calibration_path=good)
     assert pf.check_session_gates("session", "abc1234", **args) == []
     assert pf.check_session_gates("session", "unknown", **args)
     assert pf.check_session_gates("session", "abc-dirty", **args)

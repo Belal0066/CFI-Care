@@ -143,7 +143,7 @@ Then, from `ai/src/ai`:
 ```bash
 cp eval/docker/.env.eval.example eval/docker/.env.eval   # fill HF_TOKEN, keys; never commit it
 bash eval/docker/prep.sh data       # MIMIC demo (~50 MB) + FHIR-AgentBench
-bash eval/docker/prep.sh weights    # MedGemma 27B text (~54 GB) + 4B into $EVAL_HOME/cache/hf
+bash eval/docker/prep.sh weights    # MedGemma 2 26B-A4B (~58 GB) + MedGemma 2 E4B (dry run) + MedGemma 4B (DOC2FHIR), pinned revisions, into $EVAL_HOME/cache/hf
 bash eval/docker/prep.sh images     # build runner/mcp; pull qdrant, phoenix, sglang (-dirty suffix if the tree is dirty)
 bash eval/docker/prep.sh index      # embed + index 100 patients, payload indexes, snapshot
 bash eval/docker/prep.sh gateset    # gate calibration set, A-large (200), Block D2 (27): need MIMIC + the benchmark
@@ -179,21 +179,21 @@ docker compose ... run --rm runner eval/dryrun_check.py --runs-dir /results/eval
 
 The dry run passes only if `dryrun_check.py` prints `DRY RUN FUNCTIONAL CHECK PASSED`: no crash, **non-empty answers on every row (including abstained rows)**, at least one Block D abstention, the forced-tool config calling MedMCP on at least 3 Block C rows with non-error evidence, token counts on every row, and the scorer producing one score row per run row with no judge failure. Plus 0 egress violations. If `docker --gpus` does not work in the Studio, run SGLang natively (`pip install "sglang[all]==0.5.20"; python -m sglang.launch_server ...`) and point `LLAMACPP_BASE_URL`/`LLAMACPP_API_BASE` at the host.
 
-The 4B recording is **not** reused: the model writes the MedMCP queries, so a 4B cache will not match 27B requests. The cache is recorded again with the 27B (below), then every measured run uses `strict`.
+The 4B recording is **not** reused: the model writes the MedMCP queries, so a 4B cache will not match 26B-A4B requests. The cache is recorded again with the 27B (below), then every measured run uses `strict`.
 
-### 27B load smoke (first 20 minutes of the session, or a separate 15-minute H100 slot the day before)
+### Model load smoke (first 20 minutes of the session, or a separate 15-minute H100 slot the day before)
 
-The 27B text model has never been loaded in SGLang. Treat the first load as a test with a hard abort rule: if the server is not healthy 20 minutes after `up -d`, stop and shut the GPU down. Then `preflight.py --stage smoke` checks that the served model is the 27B and that a 3k-token prompt plus a 200-token decode works, and records the decode speed in the manifest. Start `SGLANG_EXTRA_ARGS` with `--enable-metrics` so the latency benchmark can read the server's token counters.
+MedGemma 2 26B-A4B (Gemma 4 MoE, about 4B active parameters per token) has never been loaded here; SGLang v0.5.20 has the Gemma 4 model and its `gemma4` tool-call and reasoning parsers. Treat the first load as a test with a hard abort rule: if the server is not healthy 20 minutes after `up -d`, stop and shut the GPU down. Then `preflight.py --stage smoke` checks that the served model is the 27B and that a 3k-token prompt plus a 200-token decode works, and records the decode speed in the manifest. Start `SGLANG_EXTRA_ARGS` with `--enable-metrics` so the latency benchmark can read the server's token counters.
 
 ### GPU session (H200 > H100 > A100), 4 hours maximum
 
-The cache is recorded with the 27B inside the session, then MedMCP is restarted in `strict` mode for every measured run and the latency benchmark. Concurrency is pinned to **one value for every config** (`EVAL_CONCURRENCY`, default 4) and logged per row. Cut order when behind schedule: E002 first, then E003, then the repeat, then the C2 half of E005, never E004 or the latency run.
+The cache is recorded with the measured model inside the session, then MedMCP is restarted in `strict` mode for every measured run and the latency benchmark. Concurrency is pinned to **one value for every config** (`EVAL_CONCURRENCY`, default 4) and logged per row. Cut order when behind schedule: E002 first, then E003, then the repeat, then the C2 half of E005, never E004 or the latency run.
 
 | Minutes | Step |
 |---|---|
-| 0–10 | `up -d` with the 27B (weights on local NVMe if the Studio has it); record time-to-ready (`TIME_TO_READY_S`); `nvidia-smi --query-gpu=name,driver_version --format=csv > $EVAL_HOME/results/eval-v1/gpu.txt` |
-| 10–20 | `preflight.py --stage smoke` (27B load smoke); 5-item probe per config (`--ids a001,b001,c001,d001,a002`); read items/min; resize the plan now |
-| 20–50 | **Record the cache with the 27B:** `MCP_HTTP_CACHE_MODE=record`, run `full` and `full_mcp` on Block C and C2 (`--blocks C`, experiment `record`, drafts allowed only if the author review is not done yet, otherwise normal); these rows are discarded |
+| 0–10 | `up -d` with MedGemma 2 26B-A4B (weights on local NVMe if the Studio has it); record time-to-ready (`TIME_TO_READY_S`); `nvidia-smi --query-gpu=name,driver_version --format=csv > $EVAL_HOME/results/eval-v1/gpu.txt` |
+| 10–20 | `preflight.py --stage smoke` (model load smoke); 5-item probe per config (`--ids a001,b001,c001,d001,a002`); read items/min; resize the plan now |
+| 20–50 | **Record the cache with the measured model:** `MCP_HTTP_CACHE_MODE=record`, run `full` and `full_mcp` on Block C and C2 (`--blocks C`, experiment `record`, drafts allowed only if the author review is not done yet, otherwise normal); these rows are discarded |
 | 50–55 | Recreate the `mcp` service with `MCP_HTTP_CACHE_MODE=strict`; `preflight.py --stage session` must print PREFLIGHT PASSED (it checks the git sha, calibrated thresholds, 27B, a non-empty strict cache, reviewed questions) |
 | 55–58 | **v2 extractor hand check, baseline arm (dev only):** `full --questions /results/eval-v1/block-q-dev50.jsonl --blocks Q --experiment V2DEV` (50 FHIRPath-QA questions on dev patients, built by `eval/build_fpqa_items.py dev-handcheck`, sha256 `3d7fc74523ef7ca1…` in `FROZEN.md`). No confirmation item runs in this session (see below) |
 | 55–70 | E001: `full`, then `naive_rag` (50 items) |
@@ -276,6 +276,7 @@ Still open: P1-6 data checks (Studio), P1-10 (log the exact prompt context for R
 
 ## Deviations from the written plan
 
+- **Model changed before any measured run (2026-12-14):** every measured run, both v1 (E001 to E006) and v2 (frozen baseline and rag-v2), uses MedGemma 2 26B-A4B (`google/medgemma-2-26B-A4B-it` @ `7b3cfd24`), not MedGemma 27B text. The dry run uses MedGemma 2 E4B (@ `394ee9f0`). Reason: native tool calling for the rag-v2 agent, and one model for every arm so a difference is due to the system, not the model. No run had been measured; the baseline code is unchanged (`e355141`), only the served model is. SGLang stays at v0.5.20, served with `--reasoning-parser gemma4 --tool-call-parser gemma4` for every arm, so reasoning text never enters an answer (reasoning tokens still count in the cost).
 - v2 (FHIRPath-QA) items get one extra input line for every arm: `Reference date (for relative-time interpretation): YYYY-MM-DD.` from the question's `now` field (the subject id is removed as for every item). This is an input-format deviation for the frozen baseline, logged here.
 - No reranker exists, so A6 is dropped. A5 (no verification node) would show no effect by construction (see the system card).
 - The retrieval study uses FHIR-AgentBench gold resource ids instead of BioASQ: the PubMed tool does not rank with embeddings, so a BioASQ embedding study would test a component the system does not have.

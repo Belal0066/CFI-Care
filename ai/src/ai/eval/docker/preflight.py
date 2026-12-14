@@ -11,7 +11,7 @@ the question set has no unreviewed drafts; no egress violations logged.
 
 Stages (`--stage`, default session):
   dry      small model, drafts allowed, MCP cache in record mode; thresholds may be missing
-  smoke    the 27B load smoke (15 minutes): 27B must be the served model, a long-prompt
+  smoke    the model load smoke (15 minutes): MedGemma 2 26B-A4B must be the served model, a long-prompt
            generation must work, decode speed is recorded
   session  the paid run: calibrated thresholds must exist and no config may still hold the
            0.60 / 0.50 placeholders, the git sha must be known and clean, the MCP cache must
@@ -67,11 +67,11 @@ def check_session_gates(stage: str, git_sha: str, config_dir: Path, served: str,
             calibration = None
         problems += [f"threshold: {p}" for p in check_configs(config_dir, calibration)]
         if cache_mode != "strict":
-            problems.append(f"MCP_HTTP_CACHE_MODE is {cache_mode!r}; the measured runs need `strict` (record with the 27B first)")
+            problems.append(f"MCP_HTTP_CACHE_MODE is {cache_mode!r}; the measured runs need `strict` (record with the measured model first)")
         if cache_dir is None or not cache_dir.exists() or not any(cache_dir.rglob("*.json")):
             problems.append("the MCP HTTP cache is empty; record it with the model under test first")
-    if stage in ("smoke", "session") and "27b" not in served.lower():
-        problems.append(f"served model {served!r} is not the 27B text model")
+    if stage in ("smoke", "session") and "medgemma-2-26b" not in served.lower():
+        problems.append(f"served model {served!r} is not MedGemma 2 26B-A4B")
     return problems
 
 
@@ -173,7 +173,7 @@ def main() -> int:
     check("embedding models", embeddings)
 
     def long_call():
-        # 27B smoke: a ~3k-token prompt (the real prompts are 2.5k to 4k) and a 200-token decode.
+        # Load smoke: a ~3k-token prompt (the real prompts are 2.5k to 4k) and a 200-token decode.
         from openai import OpenAI
         client = OpenAI(base_url=f"{sglang}/v1", api_key="sk-no-key", timeout=float(os.getenv("LLM_TIMEOUT_S", "120")))
         prompt = ("Creatinine 1.1 mg/dL on 2161-04-12. " * 280) + "\nSummarize the line above in one sentence."
@@ -189,7 +189,7 @@ def main() -> int:
                                        "decode_tokens_per_s_incl_prefill": round(u.completion_tokens / dt, 1)}
         return manifest["smoke_long_call"]
     if stage in ("smoke", "session"):
-        check("27B long-prompt generation", long_call)
+        check("long-prompt generation", long_call)
 
     def gates():
         cache_dir = Path(os.getenv("MCP_HTTP_CACHE_DIR", "/cache/mcp_http"))
@@ -198,7 +198,7 @@ def main() -> int:
         if problems:
             raise RuntimeError("; ".join(problems))
         return f"stage={stage}"
-    check("session gates (git sha, calibrated thresholds, 27B, strict cache)", gates)
+    check("session gates (git sha, calibrated thresholds, MedGemma 2 26B-A4B, strict cache)", gates)
 
     def questions():
         items = read_jsonl(QUESTION_SET)
