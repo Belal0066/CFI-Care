@@ -174,6 +174,7 @@ class HybridRetriever:
         intent: Optional[str] = None,
         use_intent_filter: bool = True,
         mode: str = "hybrid",
+        extra_must: Optional[List[Any]] = None,
     ) -> List[RetrievedContext]:
         """
         mode: "hybrid" (dense + sparse, RRF), "dense" or "sparse". The
@@ -203,6 +204,8 @@ class HybridRetriever:
         must_conditions = [
             FieldCondition(key="patient_id", match=MatchValue(value=patient_id))
         ]
+        # Extra conditions (resource type, date range) only narrow the patient's own points.
+        must_conditions += list(extra_must or [])
         should_conditions = _build_intent_should(intent) if use_intent_filter else None
         if should_conditions:
             logger.info(f"Applied intent filter '{intent}': {should_conditions}")
@@ -316,6 +319,8 @@ class HybridRetriever:
         intent: Optional[str] = None,
         use_intent_filter: bool = True,
         mode: str = "hybrid",
+        extra_must: Optional[List[Any]] = None,
+        chunk_limit: Optional[int] = None,
     ) -> List["EncounterGroup"]:
         """
         Top-k retrieval after fusion, at resource level (fix F1).
@@ -334,10 +339,11 @@ class HybridRetriever:
         raw_results = self.search(
             patient_id,
             query,
-            limit=k * 4,
+            limit=chunk_limit or k * 4,
             intent=intent,
             use_intent_filter=use_intent_filter,
             mode=mode,
+            extra_must=extra_must,
         )
 
         order: List[str] = []
