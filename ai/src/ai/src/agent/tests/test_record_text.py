@@ -87,3 +87,58 @@ def test_patient_demographics():
          "extension": [{"url": "http://hl7.org/fhir/us/core/StructureDefinition/us-core-race",
                         "extension": [{"url": "text", "valueString": "White"}]}]}
     assert render(r).text == "Patient: female, born 2090-01-01, marital status married, White."
+
+
+MED = "http://mimic.mit.edu/fhir/mimic/CodeSystem/"
+
+
+def _mimic_ctx():
+    return build_context([
+        {"resourceType": "Medication", "id": "m1", "code": {"coding": [{"code": "51079030020", "system": MED + "mimic-medication-ndc"}]},
+         "identifier": [{"value": "51079030020", "system": MED + "mimic-medication-ndc"},
+                        {"value": "CATA2", "system": MED + "mimic-medication-formulary-drug-cd"},
+                        {"value": "CloniDINE", "system": MED + "mimic-medication-name"}]},
+        {"resourceType": "Medication", "id": "m2", "identifier": [{"value": "NS", "system": MED + "mimic-medication-name"}]},
+        {"resourceType": "Medication", "id": "mix", "ingredient": [{"itemReference": {"reference": "Medication/m1"}},
+                                                                    {"itemReference": {"reference": "Medication/m2"}}]},
+        {"resourceType": "MedicationRequest", "id": "rq", "authoredOn": "2180-08-06T08:06:12-04:00",
+         "medicationReference": {"reference": "Medication/m1"}},
+    ])
+
+
+def test_mimic_medication_names_from_identifiers_formulary_and_mixes():
+    ctx = _mimic_ctx()
+    assert render({"resourceType": "MedicationRequest", "id": "x", "medicationReference": {"reference": "Medication/m1"}}, ctx).text \
+        .startswith("Medication order: CloniDINE")
+    adm = {"resourceType": "MedicationAdministration", "id": "x", "effectiveDateTime": "2180-08-06T18:17:00-04:00",
+           "medicationCodeableConcept": {"coding": [{"code": "CATA2", "system": MED + "mimic-medication-formulary-drug-cd"}]},
+           "dosage": {"dose": {"value": 25, "unit": "g"}, "text": "1"}}
+    assert render(adm, ctx).text == "Medication given: CloniDINE, 25 g, 2180-08-06 18:17."
+    assert ctx.medications["mix"] == "CloniDINE + NS"
+
+
+def test_unknown_formulary_code_falls_back_to_the_order_then_the_code():
+    ctx = _mimic_ctx()
+    adm = {"resourceType": "MedicationAdministration", "id": "x", "request": {"reference": "MedicationRequest/rq"},
+           "medicationCodeableConcept": {"coding": [{"code": "ZZZ9", "system": MED + "mimic-medication-formulary-drug-cd"}]}}
+    assert render(adm, ctx).text == "Medication given: CloniDINE."
+    adm.pop("request")
+    assert render(adm, ctx).text == "Medication given: ZZZ9."
+
+
+def test_dispense_dated_from_its_order():
+    ctx = _mimic_ctx()
+    d = {"resourceType": "MedicationDispense", "id": "x", "authorizingPrescription": [{"reference": "MedicationRequest/rq"}],
+         "medicationCodeableConcept": {"coding": [{"code": "Calcium Gluconate", "system": MED + "mimic-medication-name"}]}}
+    out = render(d, ctx)
+    assert out.text == "Medication dispensed: Calcium Gluconate, 2180-08-06 08:06."
+    assert out.fields["date"] == "2180-08-06T08:06:12-04:00"
+
+
+def test_marital_status_code_only_and_mimic_icd_system():
+    p = {"resourceType": "Patient", "id": "x", "gender": "male",
+         "maritalStatus": {"coding": [{"code": "W", "system": "http://terminology.hl7.org/CodeSystem/v3-MaritalStatus"}]}}
+    assert render(p).text == "Patient: male, marital status widowed."
+    c = {"resourceType": "Condition", "id": "x",
+         "code": {"coding": [{"code": "4019", "system": MED + "mimic-diagnosis-icd9", "display": "Unspecified essential hypertension"}]}}
+    assert render(c).text == "Diagnosis: Unspecified essential hypertension (ICD-9 4019)."

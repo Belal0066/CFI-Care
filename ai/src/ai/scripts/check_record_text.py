@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.ingestion.record_text import build_context, render  # noqa: E402
 
+CODE_NAME = re.compile(r"\d{6,}|[A-Z0-9/]*\d[A-Z0-9/]*")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 PAT_REF = re.compile(r'"Patient/([0-9a-f-]{36})"')
 SHARED = ("MimicMedication.ndjson", "MimicMedicationMix.ndjson", "MimicLocation.ndjson", "MimicOrganization.ndjson")
@@ -51,11 +52,11 @@ def main() -> int:
     for p in files:
         if p.name.startswith(SHARED):
             ctx_res += [json.loads(l) for l in lines(p)]
-        elif p.name.startswith("MimicEncounter"):
+        elif p.name.startswith(("MimicEncounter", "MimicMedicationRequest")):
             ctx_res += [json.loads(l) for l in lines(p) if set(PAT_REF.findall(l)) & dev]
     ctx = build_context(ctx_res)
 
-    stats = defaultdict(lambda: {"n": 0, "unnamed": 0, "leak": 0, "no_date": 0, "words": []})
+    stats = defaultdict(lambda: {"n": 0, "unnamed": 0, "code_name": 0, "leak": 0, "no_date": 0, "words": []})
     pool = defaultdict(list)
     for p in files:
         if p.name.startswith(SHARED):
@@ -70,12 +71,14 @@ def main() -> int:
             s = stats[name]
             s["n"] += 1
             s["unnamed"] += "unnamed" in out.text
+            head = out.text.split(":", 1)[-1].split(",")[0].strip().rstrip(".")
+            s["code_name"] += bool(CODE_NAME.fullmatch(head))
             s["leak"] += bool("http" in out.text or UUID.search(out.text))
             s["no_date"] += not out.fields["date"]
             s["words"].append(len(out.text.split()))
             pool[name].append(out.text)
 
-    report = {k: {"n": v["n"], "unnamed": v["unnamed"], "leak": v["leak"], "no_date": v["no_date"],
+    report = {k: {"n": v["n"], "unnamed": v["unnamed"], "code_name": v["code_name"], "leak": v["leak"], "no_date": v["no_date"],
                   "words_median": st.median(v["words"]), "words_max": max(v["words"])}
               for k, v in sorted(stats.items())}
     (a.out / "record_text_check.json").write_text(json.dumps(report, indent=1))
@@ -85,7 +88,7 @@ def main() -> int:
     sample = [(n, t) for n in names for t in rng.sample(pool[n], min(per, len(pool[n])))]
     (a.out / "record_text_sample.txt").write_text("".join(f"[{n}] {t}\n" for n, t in sample))
     for k, v in report.items():
-        print(f"{k:42s} n={v['n']:7d} unnamed={v['unnamed']:5d} leak={v['leak']:3d} no_date={v['no_date']:6d} "
+        print(f"{k:42s} n={v['n']:7d} unnamed={v['unnamed']:5d} code_name={v['code_name']:5d} leak={v['leak']:3d} no_date={v['no_date']:6d} "
               f"words med={v['words_median']} max={v['words_max']}")
     return 0
 

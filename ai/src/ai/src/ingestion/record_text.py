@@ -36,6 +36,8 @@ class Context:
     medications: Dict[str, str] = field(default_factory=dict)
     encounters: Dict[str, Tuple[Optional[str], Optional[str], Optional[str]]] = field(default_factory=dict)
     locations: Dict[str, str] = field(default_factory=dict)
+    formulary: Dict[str, str] = field(default_factory=dict)  # formulary drug code -> name
+    requests: Dict[str, Tuple[Optional[str], Optional[str]]] = field(default_factory=dict)  # id -> (date, name)
 
 
 @dataclass
@@ -110,9 +112,24 @@ def _ref_id(ref: Optional[dict]) -> Optional[str]:
     return r.split("/")[-1] if "/" in r else None
 
 
+MARITAL = {"A": "annulled", "D": "divorced", "I": "interlocutory", "L": "legally separated", "M": "married",
+           "P": "polygamous", "S": "never married", "T": "domestic partner", "U": "unmarried", "W": "widowed"}
+
+
+def _system_name(system: Optional[str]) -> Optional[str]:
+    s = system or ""
+    if s in SYSTEM_NAMES:
+        return SYSTEM_NAMES[s]
+    if "mimic" in s and "icd10" in s:
+        return "ICD-10"
+    if "mimic" in s and "icd9" in s:
+        return "ICD-9"
+    return None
+
+
 def _code_label(cc: Optional[dict]) -> Optional[str]:
     system, code, _ = _coding(cc)
-    name = SYSTEM_NAMES.get(system or "")
+    name = _system_name(system)
     return f"{name} {code}" if name and code else None
 
 
@@ -129,8 +146,16 @@ def _sentence(label: str, head: Optional[str], rest: str) -> str:
 
 
 def _med_name(r: dict, ctx: Context) -> Optional[str]:
-    if r.get("medicationCodeableConcept"):
-        return _cc(r["medicationCodeableConcept"])
+    cc = r.get("medicationCodeableConcept")
+    if cc:
+        for c in cc.get("coding") or []:
+            if (c.get("system") or "").endswith("formulary-drug-cd") and c.get("code") in ctx.formulary:
+                return ctx.formulary[c["code"]]
+        name = _cc(cc)
+        if name and not (cc.get("coding") or [{}])[0].get("system", "").endswith("formulary-drug-cd"):
+            return name
+        req = _ref_id(r.get("request"))
+        return (ctx.requests.get(req or "", (None, None))[1]) or name
     mid = _ref_id(r.get("medicationReference"))
     return ctx.medications.get(mid or "") or (r.get("medicationReference") or {}).get("display")
 
@@ -149,7 +174,9 @@ def _dose(d: Optional[dict]) -> Optional[str]:
     rep = (d.get("timing") or {}).get("repeat") or {}
     if not timing and rep.get("frequency") and rep.get("period") and rep.get("periodUnit"):
         timing = f"{_num(rep['frequency'])} per {_num(rep['period'])} {rep['periodUnit']}"
-    return _join(dose, f"rate {rate}" if rate else None, route, timing, d.get("text"))
+    text = d.get("text")
+    text = None if text and re.fullmatch(r"[\d.\s]+", text) else text
+    return _join(dose, f"rate {rate}" if rate else None, route, timing, text)
 
 
 # ---------- per type ----------
@@ -206,6 +233,11 @@ def _medication_administration(r: dict, ctx: Context):
 
 def _medication_dispense(r: dict, ctx: Context):
     when = r.get("whenHandedOver") or r.get("whenPrepared")
+    if not when:
+        for ref in r.get("authorizingPrescription") or []:
+            when = ctx.requests.get(_ref_id(ref) or "", (None, None))[0]
+            if when:
+                break
     dose = _join(*[_dose(d) for d in r.get("dosageInstruction") or []][:1])
     rest = _join(f"quantity {_qty(r.get('quantity'))}" if _qty(r.get("quantity")) else None, dose, _dt(when))
     return _sentence("Medication dispensed", _med_name(r, ctx), rest), when, None
@@ -268,10 +300,18 @@ def _patient(r: dict, ctx: Context):
                 ext.append(sub["valueString"])
     rest = _join(f"born {r['birthDate']}" if r.get("birthDate") else None,
                  f"died {_dt(r['deceasedDateTime'])}" if r.get("deceasedDateTime") else None,
-                 _cc(r.get("maritalStatus")) and f"marital status {_cc(r.get('maritalStatus')).lower()}",
+                 _marital(r.get("maritalStatus")),
                  "; ".join(ext) or None,
                  _ccs([c.get("language") for c in r.get("communication") or []]) and f"language {_ccs([c.get('language') for c in r.get('communication') or []])}")
     return _sentence("Patient", r.get("gender"), rest), r.get("birthDate"), r.get("deceasedDateTime")
+
+
+def _marital(cc: Optional[dict]) -> Optional[str]:
+    if not cc:
+        return None
+    _, code, display = _coding(cc)
+    word = display or MARITAL.get((code or "").upper()) or cc.get("text")
+    return f"marital status {word.lower()}" if word else None
 
 
 RENDERERS = {
@@ -314,14 +354,33 @@ def render(resource: dict, ctx: Optional[Context] = None) -> RecordText:
 def build_context(resources) -> Context:
     """One pass over Medication, Encounter and Location resources (any iterable of dicts)."""
     ctx = Context()
+    mixes: List[dict] = []
+    requests: List[dict] = []
     for r in resources:
         t = r.get("resourceType")
         if t == "Medication":
-            ctx.medications[r["id"]] = _cc(r.get("code")) or next(
-                (i.get("value") for i in r.get("identifier") or [] if i.get("value")), None) or "unnamed medication"
+            ids = {(i.get("system") or "").rsplit("/", 1)[-1]: i.get("value") for i in r.get("identifier") or []}
+            name = ids.get("mimic-medication-name") or (r.get("code") or {}).get("text") or next(
+                (c.get("display") for c in (r.get("code") or {}).get("coding") or [] if c.get("display")), None)
+            if name:
+                ctx.medications[r["id"]] = name
+                if ids.get("mimic-medication-formulary-drug-cd"):
+                    ctx.formulary.setdefault(ids["mimic-medication-formulary-drug-cd"], name)
+            elif r.get("ingredient"):
+                mixes.append(r)
+            else:
+                ctx.medications[r["id"]] = _cc(r.get("code")) or "unnamed medication"
+        elif t == "MedicationRequest":
+            requests.append(r)
         elif t == "Encounter":
             s, e = _period(r.get("period"))
             ctx.encounters[r["id"]] = (s, e, (r.get("class") or {}).get("code"))
         elif t == "Location":
             ctx.locations[r["id"]] = r.get("name") or "unnamed unit"
+    for r in mixes:  # a mix is named by its ingredients
+        parts = [ctx.medications.get(_ref_id(i.get("itemReference")) or "") for i in r["ingredient"]]
+        ctx.medications[r["id"]] = " + ".join(p for p in parts if p) or "unnamed medication mix"
+    for r in requests:  # resolved after all Medications are known
+        vstart = _period((r.get("dispenseRequest") or {}).get("validityPeriod"))[0]
+        ctx.requests[r["id"]] = (r.get("authoredOn") or vstart, _med_name(r, ctx))
     return ctx
