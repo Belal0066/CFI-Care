@@ -60,9 +60,14 @@ def ls(rel: str = "") -> list[dict]:
 
 
 def put(local: str, remote: str) -> None:
-    with open(local) as f:
-        api(f"/api/contents/{urllib.parse.quote(remote)}", "PUT",
-            {"type": "file", "format": "text", "content": f.read()})
+    """Text files as text; anything else (e.g. a .tar.gz code bundle) as base64."""
+    data = open(local, "rb").read()
+    try:
+        body = {"type": "file", "format": "text", "content": data.decode("utf-8")}
+    except UnicodeDecodeError:
+        import base64
+        body = {"type": "file", "format": "base64", "content": base64.b64encode(data).decode("ascii")}
+    api(f"/api/contents/{urllib.parse.quote(remote)}", "PUT", body, timeout=300)
 
 
 def run(code: str, timeout: float = 120) -> str:
