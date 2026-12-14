@@ -64,8 +64,13 @@ def planned_topk(retriever, patient_id: str, query: str, k: int, p: QueryPlan,
     if use_rerank:
         want = max(want, rerank_pool)
     must = plan_filters(p, steps)
-    groups = retriever.search_topk_resources(patient_id=patient_id, query=query, k=want, use_intent_filter=False,
-                                             mode=mode, extra_must=must or None)
+    try:
+        groups = retriever.search_topk_resources(patient_id=patient_id, query=query, k=want, use_intent_filter=False,
+                                                 mode=mode, extra_must=must or None)
+    except Exception:   # a failed narrowing falls back to the patient-only search below; never to no patient filter
+        if not must:
+            raise
+        groups = []
     if must and len(groups) < want:
         seen = {g.encounter_id for g in groups}
         more = retriever.search_topk_resources(patient_id=patient_id, query=query, k=want,
