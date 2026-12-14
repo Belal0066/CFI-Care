@@ -115,3 +115,7 @@ Frozen before any baseline or rag-v2 output exists. A change is a new version wi
 
 Baseline code: tag `rag-baseline-freeze-2026-12-14` (`e355141`). Source of the confirmation pool: `mooshifrew/fhirpath-qa@3b995f15aac7c56c8e98ea23e87eb34195727ca8`, `output/fhirpath-qa-benchmark.jsonl` sha256 `b898060d74b641eb458d74da135eb4f259eeefe0c934df44def4e0e9a2400d2a` (MIT; answers derived from the ODbL MIMIC-IV FHIR demo).
 Note: the 40-query timing sample of the reproduction check (seed 7; 23 of 40 reproduced exactly, 7 timed out at 60 s) had finished before this freeze and was reported to the author; the draw and verification rule in METRICS_v2.md section 2 was set by the author and does not use its result. The size-bucket cut points come from index record counts only.
+
+### v2 extractor hand check (dev only, 2026-12-14)
+
+`block-q-dev50.jsonl` (on the Studio: `~/cfi/results/eval-v1/`; not in git, FHIRPath-QA rows): 50 questions on dev patients, seed 20261214, round-robin over answer types, built by `ai/src/ai/eval/build_fpqa_items.py dev-handcheck`. sha256 `3d7fc74523ef7ca13a4dc885f9825bd55cb976c6c4d896eba84e57cb4eb9190f`.

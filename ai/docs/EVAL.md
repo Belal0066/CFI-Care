@@ -195,6 +195,7 @@ The cache is recorded with the 27B inside the session, then MedMCP is restarted 
 | 10–20 | `preflight.py --stage smoke` (27B load smoke); 5-item probe per config (`--ids a001,b001,c001,d001,a002`); read items/min; resize the plan now |
 | 20–50 | **Record the cache with the 27B:** `MCP_HTTP_CACHE_MODE=record`, run `full` and `full_mcp` on Block C and C2 (`--blocks C`, experiment `record`, drafts allowed only if the author review is not done yet, otherwise normal); these rows are discarded |
 | 50–55 | Recreate the `mcp` service with `MCP_HTTP_CACHE_MODE=strict`; `preflight.py --stage session` must print PREFLIGHT PASSED (it checks the git sha, calibrated thresholds, 27B, a non-empty strict cache, reviewed questions) |
+| 55–58 | **v2 extractor hand check, baseline arm (dev only):** `full --questions /results/eval-v1/block-q-dev50.jsonl --blocks Q --experiment V2DEV` (50 FHIRPath-QA questions on dev patients, built by `eval/build_fpqa_items.py dev-handcheck`, sha256 `3d7fc74523ef7ca1…` in `FROZEN.md`). No confirmation item runs in this session (see below) |
 | 55–70 | E001: `full`, then `naive_rag` (50 items) |
 | 70–85 | E005: `full_mcp --experiment E005 --blocks C` on the 50-item file and on `eval/data/block-c2-draft.jsonl` (`--questions`, once the author has set C2 to `reviewed`); and `full --experiment E001 --questions eval/data/block-c2-draft.jsonl --blocks C` so C2 has an auto-routing row to pair with |
 | 85–120 | E004 (primary): `naive_rag`, then `full` on `block-a-large.jsonl` (`--questions /results/eval-v1/block-a-large.jsonl --blocks A --experiment E004`) |
@@ -206,6 +207,8 @@ The cache is recorded with the 27B inside the session, then MedMCP is restarted 
 | 225–240 | Stop, check `results/eval-v1/runs/*.jsonl`, `latency/*.json` and the manifest, copy results to the persistent disk, shut the GPU down |
 
 Each run is resumable: rerunning the same command skips finished items.
+
+**v2 confirmation runs are not in this session.** METRICS_v2 requires the exact-value extractor to be hand-checked on about 50 dev answers from *each* arm before any confirmation output exists. The rag-v2 arm does not exist yet, so the baseline's dev answers are recorded here, and both arms' confirmation runs happen in a later session, after rag-v2 has answered the same 50 dev questions and the extractor gate has passed (`eval/exact_value.py sheet`, then `analyze`; error rates per arm within 3 points). The baseline code is frozen at `e355141`, so running it later changes nothing.
 
 ### After the session (CPU)
 
@@ -273,6 +276,7 @@ Still open: P1-6 data checks (Studio), P1-10 (log the exact prompt context for R
 
 ## Deviations from the written plan
 
+- v2 (FHIRPath-QA) items get one extra input line for every arm: `Reference date (for relative-time interpretation): YYYY-MM-DD.` from the question's `now` field (the subject id is removed as for every item). This is an input-format deviation for the frozen baseline, logged here.
 - No reranker exists, so A6 is dropped. A5 (no verification node) would show no effect by construction (see the system card).
 - The retrieval study uses FHIR-AgentBench gold resource ids instead of BioASQ: the PubMed tool does not rank with embeddings, so a BioASQ embedding study would test a component the system does not have.
 - MedCPT (R5) and the MLflow tracking container were cut; tracing is Phoenix, plus LangSmith on open data only.
