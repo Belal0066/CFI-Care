@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
+import threading
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -76,6 +78,43 @@ def compare(ours: str, theirs: str) -> dict:
     return lv
 
 
+RESOLVE_TYPES = {"medicationReference": {"Medication"}, "encounter": {"Encounter"}, "context": {"Encounter"},
+                 "specimen": {"Specimen"}, "hasMember": {"Observation"}, "derivedFrom": {"Observation"},
+                 "location": {"Location"}}
+ALWAYS = {"Medication", "Location", "Organization"}
+
+
+def needed_types(query: str):
+    """Resource types a query can reach: its resourceType guards, what it resolve()s, and the small
+    shared types. None if the query reads Bundle.entry without a resourceType guard (then use the
+    full bundle)."""
+    acc = len(re.findall(r"Bundle\.entry\.resource", query))
+    guards = re.findall(r"Bundle\.entry\.resource\.where\(resourceType\s*=\s*'(\w+)'", query)
+    if acc != len(guards) or re.search(r"Bundle\.entry(?!\.resource)", query):
+        return None
+    t = set(guards) | ALWAYS
+    for m in re.findall(r"(\w+)\.resolve\(\)", query):
+        if m not in RESOLVE_TYPES:
+            return None
+        t |= RESOLVE_TYPES[m]
+    return frozenset(t)
+
+
+_prune_lock = threading.Lock()
+
+
+def pruned_bundle(full: Path, types, cache: Path) -> Path:
+    if types is None:
+        return full
+    out = cache / f"{full.stem}__{'-'.join(sorted(types))}.json"
+    with _prune_lock:
+        if not out.exists():
+            b = json.loads(full.read_text(encoding="utf-8"))
+            b["entry"] = [e for e in b["entry"] if e["resource"]["resourceType"] in types]
+            out.write_text(json.dumps(b), encoding="utf-8")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("benchmark", type=Path)
@@ -85,9 +124,13 @@ def main() -> int:
     ap.add_argument("--splits", type=Path, default=None, help="eval/data/splits.json, to report by our split")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--timeout", type=int, default=300)
+    ap.add_argument("--prune", action="store_true", help="give each query a bundle of only the types it can reach")
+    ap.add_argument("--limit", type=int, default=None, help="first N rows only (timing)")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    rows = [json.loads(l) for l in open(a.benchmark, encoding="utf-8")]
+    rows = [json.loads(l) for l in open(a.benchmark, encoding="utf-8")][: a.limit]
+    cache = a.out / "pruned"
+    cache.mkdir(exist_ok=True)
     split_of = {}
     if a.splits:
         sp = json.load(open(a.splits))
@@ -100,6 +143,9 @@ def main() -> int:
         b = a.bundles / f"{pid}.json"
         if not b.exists():
             return out | {"category": "no_bundle", "L3": False}
+        if a.prune:
+            b = pruned_bundle(b, needed_types(r["query"]), cache)
+            out["pruned"] = b.name != f"{pid}.json"
         try:
             p = subprocess.run([a.exe, "evaluate", r["query"], "--input", str(b), "--output-format", "raw"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=a.timeout)

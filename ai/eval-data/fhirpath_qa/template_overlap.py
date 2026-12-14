@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Candidate pairs between FHIRPath-QA templates and FHIR-AgentBench templates, for a hand count of
 how many templates the two benchmarks share (both derive from EHRSQL). Uses template texts only:
-FHIRPath-QA's id2question_templates.json (85 paraphrases per template id) and the `template` column
+FHIRPath-QA's id2question_templates.json (one template sentence per template id) and the `template` column
 of FHIR-AgentBench's CSV. No benchmark question is read.
 
 Similarity: token Jaccard after lowercasing and replacing placeholders ({...}, [...], <...>) and
-numbers with one token; the score of a pair is the best over FHIRPath-QA's paraphrases. Writes the
+numbers with one token; a list value is scored by its best paraphrase. Writes the
 top 3 FHIR-AgentBench templates per FHIRPath-QA template to a review sheet; the match/no-match label
 is added by hand and is the reported number.
 
@@ -40,6 +40,7 @@ def main() -> int:
         w = csv.writer(f, delimiter="\t")
         w.writerow(["fpqa_template_id", "fpqa_example_paraphrase", "rank", "score", "agentbench_template", "match(y/n)"])
         for tid, paras in sorted(fp.items()):
+            paras = [paras] if isinstance(paras, str) else paras
             pt = [toks(p) for p in paras]
             scored = sorted(((max(jac(p, t) for p in pt), s) for s, t in abt), reverse=True)[:3]
             for rank, (sc, s) in enumerate(scored, 1):

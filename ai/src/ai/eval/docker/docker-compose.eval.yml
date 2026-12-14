@@ -32,8 +32,10 @@ services:
     image: ${SGLANG_IMAGE:-lmsysorg/sglang:v0.5.20-runtime}
     command: >
       python3 -m sglang.launch_server
-      --model-path ${MODEL:-google/medgemma-27b-text-it}
-      --served-model-name ${SERVED:-medgemma-27b}
+      --model-path ${MODEL:-google/medgemma-2-26B-A4B-it}
+      --revision ${MODEL_REVISION:-7b3cfd24a9016d61812993108993b225c840f38e}
+      --served-model-name ${SERVED:-medgemma-2-26b-a4b}
+      --reasoning-parser gemma4 --tool-call-parser gemma4
       --dtype bfloat16
       --context-length ${CONTEXT_LENGTH:-16384}
       --random-seed 0
@@ -89,7 +91,7 @@ services:
       <<: *eval-mode
       LLAMACPP_API_BASE: http://sglang:30000/v1
       LLAMACPP_API_KEY: sk-no-key
-      MODEL_NAME: ${SERVED:-medgemma-27b}
+      MODEL_NAME: ${SERVED:-medgemma-2-26b-a4b}
       MCP_LLM_TEMPERATURE: "0"
       MCP_LLM_SEED: "0"
       MCP_HTTP_CACHE_DIR: /cache/mcp_http
@@ -119,7 +121,7 @@ services:
       HF_HUB_OFFLINE: "1"
       LLM_BACKEND: local
       LLAMACPP_BASE_URL: http://sglang:30000
-      LLAMACPP_MODEL: ${SERVED:-medgemma-27b}
+      LLAMACPP_MODEL: ${SERVED:-medgemma-2-26b-a4b}
       MCP_SERVER_URL: http://mcp:8002/mcp/sse
       PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-http://phoenix:6006}
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}

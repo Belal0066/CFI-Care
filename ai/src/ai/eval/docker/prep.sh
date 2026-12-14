@@ -31,9 +31,10 @@ case "${1:-}" in
   weights)
     python3 -m pip install -q "huggingface_hub[cli]"
     export HF_HOME="$EVAL_HOME/cache/hf"
-    for m in google/medgemma-27b-text-it google/medgemma-4b-it; do
-      hf download "$m" --token "$HF_TOKEN" --exclude "*.gguf" "original/*"
-    done
+    # MedGemma 2 at pinned revisions (26B-A4B: measured runs; E4B: dry run); MedGemma 4B for DOC2FHIR.
+    hf download google/medgemma-2-26B-A4B-it --revision 7b3cfd24a9016d61812993108993b225c840f38e --token "$HF_TOKEN" --exclude "*.gguf" "original/*"
+    hf download google/medgemma-2-E4B-it --revision 394ee9f08c07a240872abc64a7b63e0bb8cbc13b --token "$HF_TOKEN" --exclude "*.gguf" "original/*"
+    hf download google/medgemma-4b-it --token "$HF_TOKEN" --exclude "*.gguf" "original/*"
     du -sh "$HF_HOME"
     ;;
   images)
