@@ -106,3 +106,14 @@ def test_row_for_observation_and_med():
            "medicationReference": {"reference": "Medication/m1"}, "effectiveDateTime": "2150-01-03"}
     r = row_for(med, "med_admin", ctx)
     assert r[4] == "Heparin" and r[8] == "2150-01-03T00:00:00"
+
+
+def test_drug_code_resolves_to_name(db):
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO events VALUES ('A','MedicationAdministration','a9','med_admin','Sodium Chloride 0.9%',"
+                "1000,NULL,'mL','2150-01-04T10:00:00',NULL,NULL,NULL,'{\"codes\": [\"NS1000\"]}')")
+    con.commit()
+    t = PatientTools("A", db)
+    r = t.get_values("latest", ["NS1000"])
+    assert r["concepts"]["NS1000"]["match"] == "code" and r["rows"][0]["value_num"] == 1000
+    assert not PatientTools("B", db).exists(["NS1000"])["exists"]                       # code of A only

@@ -135,6 +135,14 @@ class PatientTools:
             if contains:
                 out += contains
                 how[req] = {"match": "contains", "resolved": contains[:10], "n": len(contains)}
+            elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/._-]{2,}", req.strip()) and any(ch.isdigit() for ch in req):
+                # a drug code (formulary code or NDC), as some questions name drugs
+                w2, a2 = self._where(kind, None, None)
+                by_code = sorted({r[0] for r in self._con.execute(
+                    f"SELECT DISTINCT concept FROM events WHERE {w2} AND extra LIKE ? AND concept IS NOT NULL",
+                    a2 + [f'%"{req.strip()}"%'])})
+                how[req] = {"match": "code" if by_code else "none", "resolved": by_code}
+                out += by_code
             else:
                 how[req] = {"match": "none", "resolved": []}
         return list(dict.fromkeys(out)), how

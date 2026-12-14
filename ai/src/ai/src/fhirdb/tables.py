@@ -108,6 +108,16 @@ def row_for(r: dict, kind: str, ctx) -> Optional[tuple]:
             extra["specimen_id"] = _ref_id(r.get("specimen"))
     elif t in ("MedicationRequest", "MedicationAdministration", "MedicationDispense", "MedicationStatement"):
         concept = _med_name(r, ctx)
+        codes = [c.get("code") for c in ((r.get("medicationCodeableConcept") or {}).get("coding") or []) if c.get("code")]
+        rev = getattr(ctx, "_codes_by_name", None)
+        if rev is None:
+            rev = {}
+            for code, name in ctx.formulary.items():
+                rev.setdefault(name, []).append(code)
+            ctx._codes_by_name = rev
+        codes += rev.get(concept or "", [])[:3]
+        if codes:
+            extra["codes"] = list(dict.fromkeys(codes))
         if t == "MedicationRequest":
             di = (r.get("dosageInstruction") or [{}])[0]
             vnum, unit = _qty(((di.get("doseAndRate") or [{}])[0]).get("doseQuantity"))
