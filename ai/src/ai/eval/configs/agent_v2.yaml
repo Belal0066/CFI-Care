@@ -1,0 +1,10 @@
+# rag-v2: the graph with the record agent (bounded ReAct planner over patient-bound typed tools,
+# deterministic evidence verifier). AGENT_V2_DB (events.sqlite built by src/fhirdb/tables.py) and,
+# for search_records, AGENT_V2_CONCEPTS / AGENT_V2_RERANKER come from the session environment.
+name: agent_v2
+pipeline: graph
+env:
+  AGENT_V2: "1"
+  RETRIEVAL_SEARCH_MODE: hybrid
+  LLM_TEMPERATURE_OVERRIDE: "0"
+  LLM_SEED: "0"

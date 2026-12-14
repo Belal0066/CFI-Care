@@ -187,7 +187,7 @@ def run_graph(item: dict, mode: str) -> dict:
     errors = state.get("errors") or []
     sources = sorted({d.get("source", "") for e in evidence if isinstance(e, dict)
                       for d in (e.get("raw_data") or []) if isinstance(d, dict)} - {""})
-    return {
+    row = {
         "answer_raw": answer,
         "answer": strip_confidence_block(answer),
         "abstained": bool(state.get("abstained")),
@@ -218,6 +218,13 @@ def run_graph(item: dict, mode: str) -> dict:
         **({"error": "; ".join(f"{e.get('node')}: {e.get('type')}: {e.get('message')}" for e in errors)[:2000]}
            if errors else {}),
     }
+    ra = state.get("record_agent_result")
+    if ra:  # rag-v2 record agent: its own context ids, citations and tool trace replace the retrieval fields
+        for k in ("context_resource_ids", "citation_map", "evidence", "agent_steps", "tool_errors", "verifier", "answer_raw"):
+            if k in ra:
+                row[k] = ra[k]
+        row["context_texts"] = list((ra.get("evidence") or {}).values())
+    return row
 
 
 def run_pipeline(pipeline: str, item: dict, mode: str) -> dict:
@@ -255,6 +262,9 @@ def main() -> int:
         return 2
     for key, value in env.items():
         os.environ[key] = value
+    if _truthy(os.getenv("AGENT_V2")) and not Path(os.getenv("AGENT_V2_DB", "")).is_file():
+        print("Refusing to start: AGENT_V2=1 needs AGENT_V2_DB (events.sqlite from src/fhirdb/tables.py).")
+        return 2
 
     if _truthy(os.getenv("LANGSMITH_TRACING")) and os.getenv("EVAL_DATASET_LICENSE") != "open":
         print("Refusing to start: LangSmith is SaaS; enable it only for open data (EVAL_DATASET_LICENSE=open).")

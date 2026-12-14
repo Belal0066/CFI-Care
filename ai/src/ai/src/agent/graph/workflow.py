@@ -123,6 +123,26 @@ workflow.add_node("generate", generate_response)
 workflow.add_node("audit_claims", audit_claims)
 workflow.add_node("compute_confidence", _compute_confidence)
 
+
+def _record_agent(state: ClinicalAgentState) -> Dict[str, Any]:
+    """rag-v2 (AGENT_V2=1): bounded ReAct planner over the patient-bound typed tools, then the
+    deterministic evidence verifier (src/agent/record_agent.py). Replaces retrieve -> reason ->
+    generate -> audit for record questions; MedMCP and VizMCP routes are unchanged."""
+    from src.agent.record_agent import run_for
+    from src.agent.graph.nodes import _user_query
+    res = run_for(state.get("patient_id"), _user_query(state))
+    upd: Dict[str, Any] = {"record_agent_result": res, "abstained": res["abstained"],
+                           "abstain_reason": res.get("abstain_reason"),
+                           "messages": list(state.get("messages") or []) + [AIMessage(content=res["answer"])]}
+    if res.get("error"):
+        upd["errors"] = list(state.get("errors") or []) + [
+            {"node": "record_agent", "type": "ValueError", "message": res["error"][:500]}]
+    return upd
+
+
+workflow.add_node("record_agent", _record_agent)
+workflow.add_edge("record_agent", END)
+
 # Define Logic
 workflow.set_entry_point("classify")
 
@@ -145,11 +165,12 @@ def route_intent(state):
     old gate on a pattern-fraction "confidence" (0.70, unreachable) is gone.
     """
     mode = state.get("mode", "auto")
+    from src.agent.record_agent import enabled as _agent_v2
 
     if mode == "chat":
         return "generate"
     if mode == "local":
-        return "rag_retrieve"
+        return "record_agent" if _agent_v2() else "rag_retrieve"
     if mode == "mcp":
         return "mcp_search"
 
@@ -159,12 +180,13 @@ def route_intent(state):
     if state.get("is_mcp_query", False) or state.get("evidence_route") == "external":
         return "mcp_search"
 
-    return "rag_retrieve"
+    return "record_agent" if _agent_v2() else "rag_retrieve"
 
 workflow.add_conditional_edges(
     "classify",
     route_intent,
     {
+        "record_agent": "record_agent",
         "rag_retrieve": "rag_retrieve",
         "mcp_search": "mcp_search",
         "visualize": "visualize",

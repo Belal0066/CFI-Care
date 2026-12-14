@@ -21,6 +21,8 @@ class ClinicalAgentState(TypedDict):
     retrieval_use_intent_filter: bool
 
     patient_id: Optional[str]
+    # rag-v2 record agent output (AGENT_V2=1): answer, citations, evidence, tool trace
+    record_agent_result: Optional[Dict[str, Any]]
     patient_state: Optional[Dict[str, Any]]
     documents: Optional[List[Any]]
 

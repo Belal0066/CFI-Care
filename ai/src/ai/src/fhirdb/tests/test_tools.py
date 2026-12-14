@@ -1,0 +1,108 @@
+"""Planted-mistake tests for the patient-bound typed tools and the table builder."""
+import sqlite3
+
+import pytest
+
+from src.fhirdb.tables import INDEXES, SCHEMA, row_for
+from src.fhirdb.tools import TOOL_SCHEMAS, PatientTools, ToolError
+from src.ingestion.record_text import Context
+
+ROWS = [  # patient, type, id, kind, concept, num, text, unit, time
+    ("A", "Observation", "a1", "lab", "Hemoglobin", 10.1, None, "g/dL", "2150-01-01T08:00:00"),
+    ("A", "Observation", "a2", "lab", "Hemoglobin", 12.4, None, "g/dL", "2150-01-03T08:00:00"),
+    ("A", "Observation", "a3", "lab", "Hemoglobin", 11.0, None, "g/dL", "2150-01-02T08:00:00"),
+    ("A", "Observation", "a4", "lab", "Potassium", 4.1, None, "mEq/L", "2150-01-02T09:00:00"),
+    ("A", "Condition", "a5", "condition", "Acute kidney failure, unspecified", None, None, None, "2150-01-01T00:00:00"),
+    ("B", "Observation", "b1", "lab", "Hemoglobin", 7.0, None, "g/dL", "2150-01-05T08:00:00"),
+    ("B", "MedicationRequest", "b2", "med_request", "Warfarin", 5.0, None, "mg", "2150-01-05T09:00:00"),
+]
+
+
+@pytest.fixture()
+def db(tmp_path):
+    p = tmp_path / "ev.sqlite"
+    con = sqlite3.connect(p)
+    con.executescript(SCHEMA)
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,NULL)", ROWS)
+    con.executemany("INSERT INTO patients VALUES (?,?,?)", [("A", "f", "2100-01-01"), ("B", "m", "2090-01-01"),
+                                                            ("C", "m", "2080-01-01")])
+    con.executescript(INDEXES)
+    con.commit()
+    con.close()
+    return str(p)
+
+
+def test_schemas_have_no_patient_field():
+    for t in TOOL_SCHEMAS:
+        props = t["function"]["parameters"]["properties"]
+        assert not any("patient" in k or "subject" in k for k in props), t["function"]["name"]
+        assert t["function"]["parameters"]["additionalProperties"] is False
+
+
+def test_aggregations(db):
+    t = PatientTools("A", db)
+    assert t.get_values("latest", ["hemoglobin"])["rows"][0]["value_num"] == 12.4
+    assert t.get_values("first", ["hemoglobin"])["rows"][0]["value_num"] == 10.1
+    assert t.get_values("min", ["hgb"])["rows"][0]["value_num"] == 10.1           # abbreviation
+    assert t.get_values("max", ["Hemoglobin"])["rows"][0]["value_num"] == 12.4
+    assert t.get_values("count", ["hemoglobin"])["count"] == 3
+    assert abs(t.get_values("mean", ["hemoglobin"])["mean"] - 11.1666) < 1e-3
+    assert t.get_values("trend", ["hemoglobin"])["change_first_to_last"] == pytest.approx(2.3)
+    w = t.get_values("latest", ["hemoglobin"], window={"from": "2150-01-02", "to": "2150-01-02"})
+    assert w["count"] == 1 and w["rows"][0]["value_num"] == 11.0
+
+
+def test_never_returns_another_patient(db):
+    t = PatientTools("A", db)
+    assert t.get_values("max", ["hemoglobin"])["rows"][0]["value_num"] != 7.0       # B's value
+    assert not t.exists(["warfarin"])["exists"]                                      # B's drug
+    assert all(r["handle"] for r in t.list_events("lab")["rows"])
+    assert set(t.citations.values()) <= {"a1", "a2", "a3", "a4", "a5"}
+
+
+def test_planted_patient_argument_rejected(db):
+    t = PatientTools("A", db)
+    with pytest.raises(ToolError):
+        t.call("get_values", {"agg": "latest", "concepts": ["hemoglobin"], "patient_id": "B"})
+    with pytest.raises(ToolError):
+        t.call("drop_table", {})
+    with pytest.raises(ToolError):
+        t.call("list_events", {"kind": "lab' OR '1'='1"})                           # injection via kind
+
+
+def test_fail_closed_ids(db):
+    for bad in ("", "   ", None):
+        with pytest.raises(ToolError):
+            PatientTools(bad, db)
+    with pytest.raises(ToolError):
+        PatientTools("Z", db)                                                         # unknown patient
+    assert PatientTools("C", db).exists()["count"] == 0                                # known, no events
+
+
+def test_concept_matching_is_whole_word(db):
+    t = PatientTools("A", db)
+    r = t.exists(["kidney failure"])
+    assert r["exists"] and r["concepts"]["kidney failure"]["match"] == "contains"
+    assert not t.exists(["hemo"])["exists"]                                           # no partial-word match
+    assert t.exists(["nonexistent thing"])["concepts"]["nonexistent thing"]["match"] == "none"
+
+
+def test_handles_are_stable(db):
+    t = PatientTools("A", db)
+    h1 = t.get_values("latest", ["hemoglobin"])["rows"][0]["handle"]
+    h2 = t.get_values("max", ["hemoglobin"])["rows"][0]["handle"]
+    assert h1 == h2 and t.citations[h1] == "a2"
+
+
+def test_row_for_observation_and_med():
+    obs = {"resourceType": "Observation", "id": "o1", "subject": {"reference": "Patient/A"},
+           "code": {"coding": [{"display": "Potassium"}]}, "valueQuantity": {"value": 4.1, "unit": "mEq/L"},
+           "effectiveDateTime": "2150-01-02T09:00:00-05:00"}
+    r = row_for(obs, "lab", Context())
+    assert r[0] == "A" and r[4] == "Potassium" and r[5] == 4.1 and r[8] == "2150-01-02T09:00:00"
+    assert row_for({"resourceType": "Observation", "id": "x"}, "lab", Context()) is None       # no subject
+    ctx = Context(medications={"m1": "Heparin"})
+    med = {"resourceType": "MedicationAdministration", "id": "ma1", "subject": {"reference": "Patient/A"},
+           "medicationReference": {"reference": "Medication/m1"}, "effectiveDateTime": "2150-01-03"}
+    r = row_for(med, "med_admin", ctx)
+    assert r[4] == "Heparin" and r[8] == "2150-01-03T00:00:00"
