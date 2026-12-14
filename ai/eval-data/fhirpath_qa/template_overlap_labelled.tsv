@@ -1,0 +1,184 @@
+fpqa_template_id	fpqa_example_paraphrase	rank	score	agentbench_template	match(y/n)
+admission-type	What was the [time_filter_exact1] hospital admission type of patient {patient_id}?	1	1.00	What was the [time_filter_exact1] hospital admission type of patient {patient_id}?	y
+admission-type		2	0.67	What was the [agg_function] {vital_name} of patient {patient_id} [time_filter_global1]?	n
+admission-type		3	0.64	When was the [time_filter_exact1] hospital admission time of patient {patient_id}?	n
+careunit	What was the [time_filter_exact1] careunit of patient {patient_id} [time_filter_global1]?	1	1.00	What was the [time_filter_exact1] careunit of patient {patient_id} [time_filter_global1]?	y
+careunit		2	0.86	What was the [agg_function] {vital_name} of patient {patient_id} [time_filter_global1]?	n
+careunit		3	0.75	What was the [time_filter_exact1] measured {vital_name} of patient {patient_id} [time_filter_global1]?	n
+count-drugs-prescribed	Count the number of drugs patient {patient_id} were prescribed [time_filter_global1].	1	1.00	Count the number of drugs patient {patient_id} were prescribed [time_filter_global1].	y
+count-drugs-prescribed		2	0.73	Count the number of times that patient {patient_id} were prescribed {drug_name} [time_filter_global1].	n
+count-drugs-prescribed		3	0.55	Count the number of hospital visits of patient {patient_id} [time_filter_global1].	n
+count-hospital-visits	Count the number of hospital visits of patient {patient_id} [time_filter_global1].	1	1.00	Count the number of hospital visits of patient {patient_id} [time_filter_global1].	y
+count-hospital-visits		2	0.78	Count the number of ICU visits of patient {patient_id} [time_filter_global1].	n
+count-hospital-visits		3	0.55	Count the number of drugs patient {patient_id} were prescribed [time_filter_global1].	n
+count-icu-visits	Count the number of ICU visits of patient {patient_id} [time_filter_global1].	1	1.00	Count the number of ICU visits of patient {patient_id} [time_filter_global1].	y
+count-icu-visits		2	0.78	Count the number of hospital visits of patient {patient_id} [time_filter_global1].	n
+count-icu-visits		3	0.55	Count the number of drugs patient {patient_id} were prescribed [time_filter_global1].	n
+count-input-intake-events	Count the number of times that patient {patient_id} had a {input_name} intake [time_filter_global1].	1	0.83	Count the number of times that patient {patient_id} had a {output_name} output [time_filter_global1].	n
+count-input-intake-events		2	0.69	Count the number of times that patient {patient_id} received a {procedure_name} procedure [time_filter_global1].	n
+count-input-intake-events		3	0.64	Count the number of times that patient {patient_id} received a {lab_name} lab test [time_filter_global1].	n
+count-lab-test-events	Count the number of times that patient {patient_id} received a {lab_name} lab test [time_filter_global1].	1	1.00	Count the number of times that patient {patient_id} received a {lab_name} lab test [time_filter_global1].	y
+count-lab-test-events		2	0.77	Count the number of times that patient {patient_id} received a {procedure_name} procedure [time_filter_global1].	n
+count-lab-test-events		3	0.64	Count the number of times that patient {patient_id} had a {output_name} output [time_filter_global1].	n
+count-output-events	Count the number of times that patient {patient_id} had a {output_name} output [time_filter_global1].	1	1.00	Count the number of times that patient {patient_id} had a {output_name} output [time_filter_global1].	y
+count-output-events		2	0.69	Count the number of times that patient {patient_id} received a {procedure_name} procedure [time_filter_global1].	n
+count-output-events		3	0.64	Count the number of times that patient {patient_id} received a {lab_name} lab test [time_filter_global1].	n
+count-procedure-events	Count the number of times that patient {patient_id} received a {procedure_name} procedure [time_filter_global1].	1	1.00	Count the number of times that patient {patient_id} received a {procedure_name} procedure [time_filter_global1].	y
+count-procedure-events		2	0.77	Count the number of times that patient {patient_id} received a {lab_name} lab test [time_filter_global1].	n
+count-procedure-events		3	0.69	Count the number of times that patient {patient_id} had a {output_name} output [time_filter_global1].	n
+count-specific-drug-prescriptions	Count the number of times that patient {patient_id} were prescribed {drug_name} [time_filter_global1].	1	1.00	Count the number of times that patient {patient_id} were prescribed {drug_name} [time_filter_global1].	y
+count-specific-drug-prescriptions		2	0.73	Count the number of drugs patient {patient_id} were prescribed [time_filter_global1].	n
+count-specific-drug-prescriptions		3	0.62	Count the number of times that patient {patient_id} received a {procedure_name} procedure [time_filter_global1].	n
+diagnosis-name	What was the name of the diagnosis that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	1	0.75	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	n
+diagnosis-name		2	0.67	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	n
+diagnosis-name		3	0.67	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+drug-dose	What was the dose of {drug_name} that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	1	1.00	What was the dose of {drug_name} that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	y
+drug-dose		2	0.75	What was the total amount of dose of {drug_name} that patient {patient_id} were prescribed [time_filter_global1]?	n
+drug-dose		3	0.73	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+drug-name	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	1	1.00	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	y
+drug-name		2	0.83	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed via {drug_route} route [time_filter_global1]?	n
+drug-name		3	0.73	What was the dose of {drug_name} that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+drug-name-route	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed via {drug_route} route [time_filter_global1]?	1	1.00	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed via {drug_route} route [time_filter_global1]?	y
+drug-name-route		2	0.83	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+drug-name-route		3	0.62	What was the dose of {drug_name} that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+has-any-diagnosis	Has_verb patient {patient_id} received any diagnosis [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} received any diagnosis [time_filter_global1]?	y
+has-any-diagnosis		2	0.75	Has_verb patient {patient_id} received any procedure [time_filter_global1]?	n
+has-any-diagnosis		3	0.67	Has_verb patient {patient_id} received any lab test [time_filter_global1]?	n
+has-any-lab-test	Has_verb patient {patient_id} received any lab test [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} received any lab test [time_filter_global1]?	y
+has-any-lab-test		2	0.78	Has_verb patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	n
+has-any-lab-test		3	0.67	Has_verb patient {patient_id} received any procedure [time_filter_global1]?	n
+has-any-medication	Has_verb patient {patient_id} been prescribed any medication [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} been prescribed any medication [time_filter_global1]?	y
+has-any-medication		2	0.75	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	n
+has-any-medication		3	0.67	Has_verb patient {patient_id} been prescribed {drug_name1}, {drug_name2}, or {drug_name3} [time_filter_global1]?	n
+has-any-procedure	Has_verb patient {patient_id} received any procedure [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} received any procedure [time_filter_global1]?	y
+has-any-procedure		2	0.75	Has_verb patient {patient_id} received any diagnosis [time_filter_global1]?	n
+has-any-procedure		3	0.75	Has_verb patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	n
+has-diagnosis	Has_verb patient {patient_id} been diagnosed with {diagnosis_name} [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} been diagnosed with {diagnosis_name} [time_filter_global1]?	y
+has-diagnosis		2	0.62	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	n
+has-diagnosis		3	0.56	Has_verb patient {patient_id} been prescribed {drug_name1}, {drug_name2}, or {drug_name3} [time_filter_global1]?	n
+has-drug-prescribed	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	y
+has-drug-prescribed		2	0.86	Has_verb patient {patient_id} been prescribed {drug_name1}, {drug_name2}, or {drug_name3} [time_filter_global1]?	n
+has-drug-prescribed		3	0.75	Has_verb patient {patient_id} been prescribed any medication [time_filter_global1]?	n
+has-emergency-room-visit	Has_verb patient {patient_id} been to an emergency room [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} been to an emergency room [time_filter_global1]?	y
+has-emergency-room-visit		2	0.50	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	n
+has-emergency-room-visit		3	0.50	Has_verb patient {patient_id} been admitted to the hospital [time_filter_global1]?	n
+has-hospital-admission	Has_verb patient {patient_id} been admitted to the hospital [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} been admitted to the hospital [time_filter_global1]?	y
+has-hospital-admission		2	0.50	Has_verb the {vital_name} of patient {patient_id} been ever [comparison] than {vital_value} [time_filter_global1]?	n
+has-hospital-admission		3	0.50	Has_verb patient {patient_id} been to an emergency room [time_filter_global1]?	n
+has-input-intake	Has_verb patient {patient_id} had any {input_name} intake [time_filter_global1]?	1	0.75	Has_verb patient {patient_id} had any {output_name} output [time_filter_global1]?	n
+has-input-intake		2	0.60	Has_verb patient {patient_id} had any {spec_name} microbiology test result [time_filter_global1]?	n
+has-input-intake		3	0.60	Has_verb patient {patient_id} had any microbiology test result [time_filter_global1]?	n
+has-lab-test	Has_verb patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	y
+has-lab-test		2	0.78	Has_verb patient {patient_id} received any lab test [time_filter_global1]?	n
+has-lab-test		3	0.67	Has_verb patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	n
+has-micro-test-any	Has_verb patient {patient_id} had any microbiology test result [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} had any {spec_name} microbiology test result [time_filter_global1]?	n
+has-micro-test-any		2	1.00	Has_verb patient {patient_id} had any microbiology test result [time_filter_global1]?	y
+has-micro-test-any		3	0.60	Has_verb patient {patient_id} had any {output_name} output [time_filter_global1]?	n
+has-micro-test-specific	Has_verb patient {patient_id} had any {spec_name} microbiology test result [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} had any {spec_name} microbiology test result [time_filter_global1]?	y
+has-micro-test-specific		2	1.00	Has_verb patient {patient_id} had any microbiology test result [time_filter_global1]?	n
+has-micro-test-specific		3	0.60	Has_verb patient {patient_id} had any {output_name} output [time_filter_global1]?	n
+has-multiple-drugs-or	Has_verb patient {patient_id} been prescribed {drug_name1}, {drug_name2}, or {drug_name3} [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} been prescribed {drug_name1}, {drug_name2}, or {drug_name3} [time_filter_global1]?	y
+has-multiple-drugs-or		2	0.86	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	n
+has-multiple-drugs-or		3	0.67	Has_verb patient {patient_id} been prescribed any medication [time_filter_global1]?	n
+has-normal-vital	Has_verb the {vital_name} of patient {patient_id} been normal [time_filter_global1]?	1	0.70	Has_verb the {vital_name} of patient {patient_id} been ever [comparison] than {vital_value} [time_filter_global1]?	n
+has-normal-vital		2	0.56	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	n
+has-normal-vital		3	0.55	Has_verb patient {patient_id} been admitted to the hospital [time_filter_global1]?	n
+has-organism-found	Has_verb there been any organism found in the [time_filter_exact1] {spec_name} microbiology test of patient {patient_id} [time_filter_global1]?	1	1.00	Has_verb there been any organism found in the [time_filter_exact1] {spec_name} microbiology test of patient {patient_id} [time_filter_global1]?	y
+has-organism-found		2	0.53	What was the organism name found in the [time_filter_exact1] {spec_name} microbiology test of patient {patient_id} [time_filter_global1]?	n
+has-organism-found		3	0.44	Has_verb the {vital_name} of patient {patient_id} been ever [comparison] than {vital_value} [time_filter_global1]?	n
+has-output-events	Has_verb patient {patient_id} had any {output_name} output [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} had any {output_name} output [time_filter_global1]?	y
+has-output-events		2	0.60	Has_verb patient {patient_id} had any {spec_name} microbiology test result [time_filter_global1]?	n
+has-output-events		3	0.60	Has_verb patient {patient_id} had any microbiology test result [time_filter_global1]?	n
+has-procedure	Has_verb patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	1	1.00	Has_verb patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	y
+has-procedure		2	0.75	Has_verb patient {patient_id} received any procedure [time_filter_global1]?	n
+has-procedure		3	0.67	Has_verb patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	n
+has-vital-comparison	Has_verb the {vital_name} of patient {patient_id} been ever [comparison] than {vital_value} [time_filter_global1]?	1	1.00	Has_verb the {vital_name} of patient {patient_id} been ever [comparison] than {vital_value} [time_filter_global1]?	y
+has-vital-comparison		2	0.50	Has_verb patient {patient_id} been prescribed {drug_name} [time_filter_global1]?	n
+has-vital-comparison		3	0.50	Has_verb patient {patient_id} been admitted to the hospital [time_filter_global1]?	n
+lab-measurement	What was the [time_filter_exact1] measured value of a {lab_name} lab test of patient {patient_id} [time_filter_global1]?	1	1.00	What was the [time_filter_exact1] measured value of a {lab_name} lab test of patient {patient_id} [time_filter_global1]?	y
+lab-measurement		2	0.64	What was the [time_filter_exact1] measured {vital_name} of patient {patient_id} [time_filter_global1]?	n
+lab-measurement		3	0.64	What was the [agg_function] {lab_name} value of patient {patient_id} [time_filter_global1]?	n
+lab-name	What was the name of the lab test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	1	0.83	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	n
+lab-name		2	0.62	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	n
+lab-name		3	0.62	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+list-admission-times	List the hospital admission time of patient {patient_id} [time_filter_global1].	1	1.00	List the hospital admission time of patient {patient_id} [time_filter_global1].	y
+list-admission-times		2	0.70	When was the [time_filter_exact1] hospital admission time of patient {patient_id}?	n
+list-admission-times		3	0.62	List the [unit_average] [agg_function] {vital_name} of patient {patient_id} [time_filter_global1].	n
+micro-test-name	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	1	1.00	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	y
+micro-test-name		2	0.64	What was the organism name found in the [time_filter_exact1] {spec_name} microbiology test of patient {patient_id} [time_filter_global1]?	n
+micro-test-name		3	0.62	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	n
+organism-name	What was the organism name found in the [time_filter_exact1] {spec_name} microbiology test of patient {patient_id} [time_filter_global1]?	1	1.00	What was the organism name found in the [time_filter_exact1] {spec_name} microbiology test of patient {patient_id} [time_filter_global1]?	y
+organism-name		2	0.64	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	n
+organism-name		3	0.54	When was the [time_filter_exact1] microbiology test of patient {patient_id} [time_filter_global1]?	n
+output-name	What was the name of the output that patient {patient_id} [time_filter_exact1] had [time_filter_global1]?	1	0.75	What was the total volume of {output_name} output that patient {patient_id} had [time_filter_global1]?	n
+output-name		2	0.75	What was the total volume of output that patient {patient_id} had [time_filter_global1]?	n
+output-name		3	0.67	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	n
+patient-birth-date	What is the date of birth of patient {patient_id}?	1	0.67	What is the gender of patient {patient_id}?	n
+patient-birth-date		2	0.56	What was the [agg_function] {vital_name} of patient {patient_id} [time_filter_global1]?	n
+patient-birth-date		3	0.55	What is_verb the marital status of patient {patient_id} [time_filter_global1]?	n
+patient-gender	What is the gender of patient {patient_id}?	1	1.00	What is the gender of patient {patient_id}?	y
+patient-gender		2	0.62	What was the [agg_function] {vital_name} of patient {patient_id} [time_filter_global1]?	n
+patient-gender		3	0.60	What is_verb the marital status of patient {patient_id} [time_filter_global1]?	n
+procedure-name	What was the name of the procedure that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	1	0.75	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	n
+procedure-name		2	0.67	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	n
+procedure-name		3	0.67	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+specimen-name	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	1	1.00	What was the name of the specimen that patient {patient_id} was [time_filter_exact1] tested [time_filter_global1]?	y
+specimen-name		2	0.67	What was the name of the drug that patient {patient_id} was [time_filter_exact1] prescribed [time_filter_global1]?	n
+specimen-name		3	0.62	What was the name of the microbiology test that patient {patient_id} [time_filter_exact1] received [time_filter_global1]?	n
+time-admission-route	When was the [time_filter_exact1] hospital admission time that patient {patient_id} was admitted via {admission_route}?	1	1.00	When was the [time_filter_exact1] hospital admission time that patient {patient_id} was admitted via {admission_route}?	y
+time-admission-route		2	0.67	When was the [time_filter_exact1] hospital admission time of patient {patient_id}?	n
+time-admission-route		3	0.58	When was the [time_filter_exact1] time that patient {patient_id} was prescribed {drug_name} [time_filter_global1]?	n
+time-drug-route	When was the [time_filter_exact1] time that patient {patient_id} was prescribed a medication via {drug_route} route [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] time that patient {patient_id} was prescribed a medication via {drug_route} route [time_filter_global1]?	y
+time-drug-route		2	0.67	When was the [time_filter_exact1] time that patient {patient_id} was prescribed {drug_name} [time_filter_global1]?	n
+time-drug-route		3	0.57	When was the [time_filter_exact1] time that patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	n
+time-hospital-admission	When was the [time_filter_exact1] hospital admission time of patient {patient_id}?	1	1.00	When was the [time_filter_exact1] hospital admission time of patient {patient_id}?	y
+time-hospital-admission		2	0.80	When was the [time_filter_exact1] hospital discharge time of patient {patient_id}?	n
+time-hospital-admission		3	0.70	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	n
+time-hospital-discharge	When was the [time_filter_exact1] hospital discharge time of patient {patient_id}?	1	1.00	When was the [time_filter_exact1] hospital discharge time of patient {patient_id}?	y
+time-hospital-discharge		2	0.80	When was the [time_filter_exact1] hospital admission time of patient {patient_id}?	n
+time-hospital-discharge		3	0.70	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	n
+time-intake	When was the [time_filter_exact1] intake time of patient {patient_id} [time_filter_global1]?	1	0.78	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	n
+time-intake		2	0.78	When was the [time_filter_exact1] prescription time of patient {patient_id} [time_filter_global1]?	n
+time-intake		3	0.70	When was the [time_filter_exact1] time that the {vital_name} of patient {patient_id} was [comparison] than {vital_value} [time_filter_global1]?	n
+time-lab-test	When was the [time_filter_exact1] lab test of patient {patient_id} [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] lab test of patient {patient_id} [time_filter_global1]?	y
+time-lab-test		2	0.78	When was the [time_filter_exact1] microbiology test of patient {patient_id} [time_filter_global1]?	n
+time-lab-test		3	0.60	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	n
+time-micro-test	When was the [time_filter_exact1] microbiology test of patient {patient_id} [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] microbiology test of patient {patient_id} [time_filter_global1]?	y
+time-micro-test		2	0.78	When was the [time_filter_exact1] lab test of patient {patient_id} [time_filter_global1]?	n
+time-micro-test		3	0.67	When was patient {patient_id}'s [time_filter_exact1] {spec_name} microbiology test [time_filter_global1]?	n
+time-micro-test-specific	When was patient {patient_id}'s [time_filter_exact1] {spec_name} microbiology test [time_filter_global1]?	1	1.00	When was patient {patient_id}'s [time_filter_exact1] {spec_name} microbiology test [time_filter_global1]?	y
+time-micro-test-specific		2	0.67	When was the [time_filter_exact1] microbiology test of patient {patient_id} [time_filter_global1]?	n
+time-micro-test-specific		3	0.50	When was the [time_filter_exact1] lab test of patient {patient_id} [time_filter_global1]?	n
+time-prescription	When was the [time_filter_exact1] prescription time of patient {patient_id} [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] prescription time of patient {patient_id} [time_filter_global1]?	y
+time-prescription		2	0.78	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	n
+time-prescription		3	0.70	When was the [time_filter_exact1] time that the {vital_name} of patient {patient_id} was [comparison] than {vital_value} [time_filter_global1]?	n
+time-procedure	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] procedure time of patient {patient_id} [time_filter_global1]?	y
+time-procedure		2	0.78	When was the [time_filter_exact1] prescription time of patient {patient_id} [time_filter_global1]?	n
+time-procedure		3	0.70	When was the [time_filter_exact1] time that the {vital_name} of patient {patient_id} was [comparison] than {vital_value} [time_filter_global1]?	n
+time-specific-diagnosis	When was the [time_filter_exact1] time that patient {patient_id} was diagnosed with {diagnosis_name} [time_filter_global1]?	1	0.70	When was the [time_filter_exact1] time that patient {patient_id} was prescribed {drug_name} [time_filter_global1]?	n
+time-specific-diagnosis		2	0.70	When was the [time_filter_exact1] time that patient {patient_id} had the [sort] {vital_name} [time_filter_global1]?	n
+time-specific-diagnosis		3	0.64	When was the [time_filter_exact1] time that the {vital_name} of patient {patient_id} was [comparison] than {vital_value} [time_filter_global1]?	n
+time-specific-drug	When was the [time_filter_exact1] time that patient {patient_id} was prescribed {drug_name} [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] time that patient {patient_id} was prescribed {drug_name} [time_filter_global1]?	y
+time-specific-drug		2	0.78	When was the [time_filter_exact1] time that patient {patient_id} had the [sort] {vital_name} [time_filter_global1]?	n
+time-specific-drug		3	0.70	When was the [time_filter_exact1] time that the {vital_name} of patient {patient_id} was [comparison] than {vital_value} [time_filter_global1]?	n
+time-specific-intake	When was the [time_filter_exact1] time that patient {patient_id} had a {input_name} intake [time_filter_global1]?	1	0.82	When was the [time_filter_exact1] time that patient {patient_id} had a {vital_name} measured [time_filter_global1]?	n
+time-specific-intake		2	0.82	When was the [time_filter_exact1] time that patient {patient_id} had a {output_name} output [time_filter_global1]?	n
+time-specific-intake		3	0.80	When was the [time_filter_exact1] time that patient {patient_id} had the [sort] {vital_name} [time_filter_global1]?	n
+time-specific-lab	When was the [time_filter_exact1] time that patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] time that patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	y
+time-specific-lab		2	0.75	When was the [time_filter_exact1] time that patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	n
+time-specific-lab		3	0.62	When was the [time_filter_exact1] time that patient {patient_id} had a {vital_name} measured [time_filter_global1]?	n
+time-specific-output	When was the [time_filter_exact1] time that patient {patient_id} had a {output_name} output [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] time that patient {patient_id} had a {output_name} output [time_filter_global1]?	y
+time-specific-output		2	0.82	When was the [time_filter_exact1] time that patient {patient_id} had a {vital_name} measured [time_filter_global1]?	n
+time-specific-output		3	0.80	When was the [time_filter_exact1] time that patient {patient_id} had the [sort] {vital_name} [time_filter_global1]?	n
+time-specific-procedure	When was the [time_filter_exact1] time that patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] time that patient {patient_id} received a {procedure_name} procedure [time_filter_global1]?	y
+time-specific-procedure		2	0.75	When was the [time_filter_exact1] time that patient {patient_id} received a {lab_name} lab test [time_filter_global1]?	n
+time-specific-procedure		3	0.67	When was the [time_filter_exact1] time that patient {patient_id} had a {vital_name} measured [time_filter_global1]?	n
+time-vital-measurement	When was the [time_filter_exact1] time that patient {patient_id} had a {vital_name} measured [time_filter_global1]?	1	1.00	When was the [time_filter_exact1] time that patient {patient_id} had a {vital_name} measured [time_filter_global1]?	y
+time-vital-measurement		2	0.82	When was the [time_filter_exact1] time that patient {patient_id} had a {output_name} output [time_filter_global1]?	n
+time-vital-measurement		3	0.80	When was the [time_filter_exact1] time that patient {patient_id} had the [sort] {vital_name} [time_filter_global1]?	n
+vital-measurement	What was the [time_filter_exact1] measured {vital_name} of patient {patient_id} [time_filter_global1]?	1	1.00	What was the [time_filter_exact1] measured {vital_name} of patient {patient_id} [time_filter_global1]?	y
+vital-measurement		2	0.88	What was the [time_filter_exact1] measured weight of patient {patient_id} [time_filter_global1]?	n
+vital-measurement		3	0.88	What was the [time_filter_exact1] measured height of patient {patient_id} [time_filter_global1]?	n
+weight	What was the [time_filter_exact1] measured weight of patient {patient_id} [time_filter_global1]?	1	1.00	What was the [time_filter_exact1] measured weight of patient {patient_id} [time_filter_global1]?	y
+weight		2	0.88	What was the [time_filter_exact1] measured {vital_name} of patient {patient_id} [time_filter_global1]?	n
+weight		3	0.78	What was the [time_filter_exact1] measured height of patient {patient_id} [time_filter_global1]?	n

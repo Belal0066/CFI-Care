@@ -1,5 +1,7 @@
 # Clinical AI System: Evaluation (`clinical-eval-v1`)
 
+**Two pre-registrations.** This evaluation has two separate pre-registrations, each with one primary test and no multiplicity correction, because they test different hypotheses on different data: v1 (this file, E004: graph vs plain RAG on A-large, judged bench accuracy, unchanged) and v2 ([METRICS_v2.md](METRICS_v2.md): frozen baseline vs new system on the FHIRPath-QA confirmation set, exact-value accuracy).
+
 `clinical-eval-v1` is 50 questions about 100 real de-identified patients (MIMIC-IV Clinical Database Demo on FHIR v2.1.0), plus an enlarged Block A (about 200 more FHIR-AgentBench items, drawn at run time) and a Block D2 of generated false-premise questions. 20 of the 50 are drawn from FHIR-AgentBench. It is an **evaluation set, not a benchmark**. The system under test is described in [SYSTEM_CARD.md](SYSTEM_CARD.md), including the fix log (F1–F7) applied before tagging `eval-v1`. Code: `ai/src/ai/eval/`.
 
 > Results tables are filled in from `results/eval-v1/scores/report.md` after the run. No number appears here without its n, 95% interval and config.

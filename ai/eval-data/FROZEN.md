@@ -103,3 +103,15 @@ bbe69c09cd5de7b4df5d4db1f2c114de9c0ca062395867d37cd2567ffea96b02  maps/loinc.csv
 a03187e6a68ff77da4e5a6c12017e36f3b6ebea85cbb3f6cb7ad47ad29b1214a  rag/block_f/manifest.jsonl
 78783114045d84f61053a865d57f53ce074806a04ecb9630d60ccad6a72e7074  rag/bridge/manifest.jsonl
 ```
+
+## Clinical RAG metrics v2 (frozen 2026-12-14)
+
+Frozen before any baseline or rag-v2 output exists. A change is a new version with its own hash and a dated reason.
+
+| File | sha256 |
+|---|---|
+| `ai/docs/METRICS_v2.md` | `601df2d86d8fde8f42a9a430dca8c181b08a3947bb3d9c77fe3a70d8c0eb6da6` |
+| `ai/eval-data/rag/fpqa_template_types.json` (61 FHIRPath-QA templates: answer type, precision, breakdown type) | `fb8635ebce1a0275710f9ebfceda83846404bf73a02132c5153c7e5a3a280693` |
+
+Baseline code: tag `rag-baseline-freeze-2026-12-14` (`e355141`). Source of the confirmation pool: `mooshifrew/fhirpath-qa@3b995f15aac7c56c8e98ea23e87eb34195727ca8`, `output/fhirpath-qa-benchmark.jsonl` sha256 `b898060d74b641eb458d74da135eb4f259eeefe0c934df44def4e0e9a2400d2a` (MIT; answers derived from the ODbL MIMIC-IV FHIR demo).
+Note: the 40-query timing sample of the reproduction check (seed 7; 23 of 40 reproduced exactly, 7 timed out at 60 s) had finished before this freeze and was reported to the author; the draw and verification rule in METRICS_v2.md section 2 was set by the author and does not use its result. The size-bucket cut points come from index record counts only.
