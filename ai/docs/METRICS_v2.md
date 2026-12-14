@@ -1,5 +1,15 @@
 # Clinical RAG metrics, version 2 (frozen before any baseline or v2 output exists)
 
+## Amendment v2.1 (2026-12-14, by the author, before any baseline or rag-v2 output exists)
+
+Reason: the GPU budget allows the baseline to run as soon as the confirmation set is verified, before rag-v2 exists, so the extractor cannot wait for rag-v2's dev answers.
+
+1. **Extractor gate (replaces the gate in section 1).** The extractor is hand-checked on the 50 dev answers of the **baseline** (`block-q-dev50.jsonl`), blind, before any confirmation output exists. Its error rate is reported with a Wilson interval. It is fixed on dev and checked again until no error class recurs and at most 5 of 50 answers are mis-scored. Then it is **frozen** (sha256 recorded in `FROZEN.md`) and never changed again. When rag-v2 answers the same 50 dev questions, its extractor error rate is hand-checked and reported too, with no extractor change; if the two arms' rates differ by more than 3 points, that is reported next to the primary result as a limitation.
+2. **Run order.** The baseline runs the confirmation set once it is verified, before rag-v2 exists. rag-v2 runs it once, after its own freeze tag.
+3. **Evidence recall.** FHIRPath-QA has no gold record ids, so full evidence recall@5 for the v2 report is measured on **A-large** (FHIR-AgentBench test split, test patients), on which rag-v2 also runs; it is reported as an A-large number, never as a FHIRPath-QA number.
+
+Everything else in this file is unchanged.
+
 Written 2026-12-14. Its sha256 is recorded in `ai/eval-data/FROZEN.md`; any later change is a new version with its own hash and a dated reason.
 
 **Two pre-registrations.** This evaluation has two separate pre-registrations, each with one primary test and no multiplicity correction, because they test different hypotheses on different data: v1 (`ai/docs/EVAL.md`, E004: graph vs plain RAG on A-large, judged bench accuracy, unchanged) and v2 (this file: frozen baseline vs new system on the FHIRPath-QA confirmation set, exact-value accuracy).

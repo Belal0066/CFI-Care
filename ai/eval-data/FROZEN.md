@@ -119,3 +119,7 @@ Note: the 40-query timing sample of the reproduction check (seed 7; 23 of 40 rep
 ### v2 extractor hand check (dev only, 2026-12-14)
 
 `block-q-dev50.jsonl` (on the Studio: `~/cfi/results/eval-v1/`; not in git, FHIRPath-QA rows): 50 questions on dev patients, seed 20261214, round-robin over answer types, built by `ai/src/ai/eval/build_fpqa_items.py dev-handcheck`. sha256 `3d7fc74523ef7ca13a4dc885f9825bd55cb976c6c4d896eba84e57cb4eb9190f`.
+
+### METRICS v2.1 (2026-12-14)
+
+`ai/docs/METRICS_v2.md` amended (section "Amendment v2.1": baseline-only extractor gate, then the extractor is frozen; baseline confirmation run before rag-v2 exists; evidence recall from A-large). New sha256 `b803056fdb055c6ac21e59daa86667e9edc774a3327000b60d07f6c96857c1ff` (v2 was `601df2d86d8fde8f42a9a430dca8c181b08a3947bb3d9c77fe3a70d8c0eb6da6`). No baseline or rag-v2 output existed at the time.
