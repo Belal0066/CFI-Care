@@ -35,6 +35,10 @@ CONFIGS = {
     "+concepts": ("types", "dates", "concepts"),
     "+order": ("types", "dates", "concepts", "order"),
 }
+RERANK_CONFIGS = {   # added with --reranker; the pool of 50 is re-scored before the concept boost
+    "+dates+rerank": ("types", "dates", "rerank"),
+    "+all+rerank": ("types", "dates", "rerank", "concepts", "order"),
+}
 
 
 def load_dev(csv: Path) -> list[dict]:
@@ -50,8 +54,9 @@ def load_dev(csv: Path) -> list[dict]:
     return out
 
 
-def run(questions: list[dict], concepts_path: Path, out_path: Path, resume: bool) -> list[dict]:
-    from src.retrieval.planned_search import planned_ids
+def run(questions: list[dict], concepts_path: Path, out_path: Path, resume: bool,
+        reranker_name: str | None = None, configs: dict | None = None) -> list[dict]:
+    from src.retrieval.planned_search import CrossEncoderReranker, planned_ids
     from src.retrieval.query_plan import ConceptIndex, plan
     from src.retrieval.service import HybridRetriever
 
@@ -59,6 +64,8 @@ def run(questions: list[dict], concepts_path: Path, out_path: Path, resume: bool
     if not resume and out_path.exists():
         out_path.unlink()
     retriever, cidx = HybridRetriever(), ConceptIndex.load(concepts_path)
+    reranker = CrossEncoderReranker(reranker_name) if reranker_name else None
+    configs = configs or CONFIGS
     started = time.time()
     for i, q in enumerate(questions, 1):
         if q["qid"] in done:
@@ -67,9 +74,11 @@ def run(questions: list[dict], concepts_path: Path, out_path: Path, resume: bool
         row = {"qid": q["qid"], "patient_id": q["patient_id"], "gold": q["gold"],
                "plan": {"types": p.resource_types, "date_from": p.date_from, "date_to": p.date_to,
                         "concepts": p.concepts, "order": p.order}, "configs": {}}
-        for name, steps in CONFIGS.items():
+        for name, steps in configs.items():
+            t0 = time.time()
             row["configs"][name] = planned_ids(retriever, q["patient_id"], q["text"], K,
-                                               None if steps is None else p, steps or ())
+                                               None if steps is None else p, steps or (), reranker=reranker)
+            row.setdefault("seconds", {})[name] = round(time.time() - t0, 3)
         append_jsonl(out_path, row)
         if i % 25 == 0:
             logging.info(f"{i}/{len(questions)} ({(time.time() - started) / i:.1f}s each)")
@@ -83,12 +92,13 @@ def metrics(rows: list[dict]) -> dict:
                 "full_recall@5": float(gold <= set(ids[:5])), "full_recall@20": float(gold <= set(ids[:20])),
                 "mrr@10": rr}
     out = {"n": len(rows), "configs": {}, "plan_coverage": {}}
-    names = ["base@5"] + list(CONFIGS)
+    configs = [n for n in rows[0]["configs"]]
+    names = ["base@5"] + configs
     vals = {n: [] for n in names}
     for r in rows:
         gold = set(r["gold"])
         vals["base@5"].append(per_q(r["configs"]["base@20"][:5], gold))
-        for n in CONFIGS:
+        for n in configs:
             vals[n].append(per_q(r["configs"][n], gold))
     for n in names:
         out["configs"][n] = {}
@@ -113,6 +123,7 @@ def main() -> int:
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--reranker", default=None, help="fastembed cross-encoder name; runs base@20 plus the rerank configs")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     for noisy in ("src.retrieval.service", "src.shared.db_clients", "httpx"):
@@ -120,7 +131,8 @@ def main() -> int:
     a.out_dir.mkdir(parents=True, exist_ok=True)
     install_embedding_cache()
     qs = load_dev(a.agentbench_csv)[: a.limit]
-    rows = run(qs, a.concepts, a.out_dir / "runs_dev.jsonl", a.resume)
+    configs = ({"base@20": None} | RERANK_CONFIGS) if a.reranker else CONFIGS
+    rows = run(qs, a.concepts, a.out_dir / "runs_dev.jsonl", a.resume, a.reranker, configs)
     res = metrics(rows)
     (a.out_dir / "metrics_dev.json").write_text(json.dumps(res, indent=1))
     print(json.dumps({"n": res["n"], "plan_coverage": res["plan_coverage"],
