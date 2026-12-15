@@ -150,3 +150,47 @@ def test_score_keeps_the_last_row_per_id(tmp_path):
     assert cmd_score(a) == 0
     out = [json.loads(l) for l in (tmp_path / "out.jsonl").read_text().splitlines()]
     assert sorted((r["id"], r["status"], r["correct"]) for r in out) == [("a", "ok", 1), ("b", "ok", 1)]
+
+
+# ---- dev hand check 2026-12-15: three error classes found blind on the baseline's 50 dev answers
+
+def test_question_echo_is_not_the_answer():
+    q = "Reference date: 2115-10-13. Identify the first Reticulocyte Count, Absolute since 563 days ago."
+    a = ("The first measurement since 563 days prior to the reference date of 2115-10-13 is the one on 2115-10-02. "
+         "The result of this test was 0.12 m/uL.")
+    assert score(a, [0.12], T("number", precision="gold"), "x", Vocab({}), question=q)["correct"] == 1
+    q2 = "Reference date: 2187-08-03. Give the date of the last Education Learner measurement until last month."
+    a2 = "The last measurement until last month (relative to the reference date of 2187-08-03) occurred on 2187-07-30."
+    r = score(a2, ["2187-07-30"], T("timestamp", precision="minute"), "x", Vocab({}), question=q2)
+    assert r["correct"] == 1 and r["extracted"][0] == (2187, 7, 30)
+    q3 = "How many hospital visits did the patient have in the last 8 years?"
+    assert score("In the last 8 years the patient had 7 visits.", [7], T("count"), "x", Vocab({}), question=q3)["correct"] == 1
+
+
+def test_echo_is_kept_when_it_is_the_only_value():
+    q = "How many visits in the last 2 years?"
+    assert score("2.", [2], T("count"), "x", Vocab({}), question=q)["correct"] == 1
+    assert score("There were 2 visits in the last 2 years.", [2], T("count"), "x", Vocab({}), question=q)["correct"] == 1
+
+
+def test_time_stated_after_the_date():
+    a = ("The last time was on 2125-02-28. On this date, a Lidocaine 5% Patch was ordered. "
+         "The request was authored at 02:32:06 and valid from 08:00:00 to 12:00:00.")
+    spec = T("timestamp", precision="minute")
+    assert score(a, ["2125-02-28T02:32:06-05:00"], spec, "x", Vocab({}))["correct"] == 1
+    # a later clock after another date belongs to that date, not this one
+    b = "The last time was on 2125-02-28. A different order on 2125-03-01 was at 02:32."
+    assert score(b, ["2125-02-28T02:32:06-05:00"], spec, "x", Vocab({}))["correct"] == 0
+    # a date with no time anywhere still fails minute precision
+    assert score("It was on 2187-07-30.", ["2187-07-30T08:00:00-04:00"], spec, "x", Vocab({}))["correct"] == 0
+
+
+def test_event_outside_the_asked_window_is_not_a_yes():
+    a = ("Based on the provided records, the patient received a lab test for Polys on 2114-03-23. "
+         "This test occurred prior to the specified start date of 04/2114. "
+         "There are no records of a Polys lab test between 04/2114 and the reference date of 2116-07-05.")
+    assert score(a, [False], T("boolean"), "x", Vocab({}))["correct"] == 1
+    # a leading Yes/No still wins, and an in-window yes is unaffected
+    y = "Yes. The patient received a Polys test on 2115-01-02, before the reference date of 2116-07-05."
+    assert score(y, [True], T("boolean"), "x", Vocab({}))["correct"] == 1
+    assert score("The patient received a Polys test on 2115-01-02.", [True], T("boolean"), "x", Vocab({}))["correct"] == 1

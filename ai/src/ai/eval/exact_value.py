@@ -85,6 +85,9 @@ SUBJECT_ID = re.compile(r"(?<!\d)1\d{7}(?!\d)")
 NUMBER = re.compile(r"(?<![\w.\-/])(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)(?!\d)")
 UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 CITE = re.compile(r"\[[^\]\n]{1,60}\]")
+# A sentence placing the event outside the asked time window ("prior to the specified start date").
+OUT_OF_WINDOW = re.compile(r"\b(?:prior to|before|outside(?: of)?|after|earlier than|later than)\b[^.]{0,60}?"
+                           r"\b(?:specified|requested|given|asked|start|end|window|period|range|time ?frame)\b", re.I)
 ANSWER_LINE = re.compile(r"^\s*(?:final\s+)?answer\s*[:\-]\s*(.+)$", re.I | re.M)
 
 
@@ -296,7 +299,35 @@ def _scope(t: str, has_value) -> str | None:
     return None
 
 
-def score(answer: str, gold: list, spec: dict, template: str, vocab: Vocab) -> dict:
+def _echo_filter(typ: str, question: str):
+    """Drop values the answer only repeats from the question (its reference date, "563 days ago")."""
+    q = clean(question or "")
+    qd = {ymd for _, _, ymd, _ in find_datetimes(q)}
+    qn = {v for _, v, _ in find_numbers(q)}
+    if typ == "timestamp":
+        return lambda hits: [h for h in hits if h[2] not in qd]
+    if typ in ("number", "quantity"):
+        return lambda hits: [h for h in hits if h[1] not in qn]
+    if typ == "count":
+        return lambda hits: [h for h in hits if Decimal(h[1]) not in qn]
+    return lambda hits: hits
+
+
+def _bool_scope(t: str) -> str | None:
+    """First sentence carrying a yes/no, skipping one that the same or next sentence puts outside the asked window."""
+    ss = sentences(t)
+    for i, s in enumerate(ss):
+        if not find_bool(s):
+            continue
+        if re.match(r"^\W*(yes|no)\b", s, re.I):
+            return s
+        if OUT_OF_WINDOW.search(s) or (i + 1 < len(ss) and OUT_OF_WINDOW.search(ss[i + 1])):
+            continue
+        return s
+    return None
+
+
+def score(answer: str, gold: list, spec: dict, template: str, vocab: Vocab, question: str = "") -> dict:
     raw = answer or ""
     t = clean(raw)
     out = {"status": "ok", "extracted": None, "correct": 0, "f1": None, "scope": None}
@@ -314,7 +345,7 @@ def score(answer: str, gold: list, spec: dict, template: str, vocab: Vocab) -> d
     if typ == "list":
         scope = t
     elif typ == "boolean":
-        scope = first if find_bool(first) else _scope(t, find_bool)
+        scope = _bool_scope(t) or (first if find_bool(first) else _scope(t, find_bool))
     else:
         finder = {
             "count": find_count, "number": find_numbers, "quantity": find_numbers,
@@ -322,12 +353,16 @@ def score(answer: str, gold: list, spec: dict, template: str, vocab: Vocab) -> d
             "name": lambda s: find_names(s, _name_cands(template, gold, vocab)),
             "drug": lambda s: find_names(s, _drug_cands(gold, vocab)),
         }[typ]
-        scope = _scope(t, finder)
+        keep = _echo_filter(typ, question)
+        scope = _scope(t, lambda s: keep(finder(s)))
+        if scope is None:
+            scope, keep = _scope(t, finder), (lambda hits: hits)   # the echoed value is the only one stated
     out["scope"] = scope
     if scope is None:
         out["status"] = "no_value"
         return out
-    ok, ext, f1 = _compare(typ, scope, gold, spec, template, vocab)
+    ok, ext, f1 = _compare(typ, scope, gold, spec, template, vocab,
+                           keep if typ in ("count", "number", "quantity", "timestamp") else None, t)
     out.update(extracted=ext, correct=int(ok), f1=f1)
     if ext in (None, [], ""):
         out["status"] = "no_value"
@@ -360,15 +395,16 @@ def _q(v: Decimal, like) -> Decimal:
     return v.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
 
 
-def _compare(typ: str, scope: str, gold: list, spec: dict, template: str, vocab: Vocab):
+def _compare(typ: str, scope: str, gold: list, spec: dict, template: str, vocab: Vocab, keep=None, full: str = ""):
+    keep = keep or (lambda hits: hits)
     if typ == "count":
-        v = find_count(scope)[0][1]
+        v = keep(find_count(scope))[0][1]
         return v == int(gold[0]), v, None
     if typ == "boolean":
         v = find_bool(scope)[0][1]
         return v == bool(gold[0]), v, None
     if typ in ("number", "quantity"):
-        pos, v, after = find_numbers(scope)[0]
+        pos, v, after = keep(find_numbers(scope))[0]
         g = gold[0]
         if typ == "quantity" and len(gold) > 1:
             gu = UNITS.get(str(gold[1]).lower())
@@ -378,7 +414,15 @@ def _compare(typ: str, scope: str, gold: list, spec: dict, template: str, vocab:
                 v = v * au / gu
         return _q(v, g) == _q(Decimal(str(g)), g), str(v), None
     if typ == "timestamp":
-        _, _, ymd, hm = find_datetimes(scope)[0]
+        _, end, ymd, hm = keep(find_datetimes(scope))[0]
+        if hm is None and full:   # time stated after the date ("on 2125-02-28 ... authored at 02:32"), no other date between
+            at = full.find(scope)
+            rest = full[at + end:] if at >= 0 else ""
+            c = CLOCK.search(rest)
+            nd = find_datetimes(rest)
+            if c and not (nd and nd[0][0] < c.start()):
+                hh, mm = c.group(0).split(":")[:2]
+                hm = _hm(hh, mm, None)
         gymd, ghm = gold_timestamp(gold[0])
         need_minute = spec.get("precision") == "minute" and ghm is not None
         ok = ymd == gymd and (not need_minute or hm == ghm)
@@ -434,7 +478,7 @@ def cmd_score(a) -> int:
         if row.get("error"):
             s = {"status": "crashed", "extracted": None, "correct": 0, "f1": None, "scope": None}
         else:
-            s = score(row.get("answer") or "", gold, types[tmpl], tmpl, vocab)
+            s = score(row.get("answer") or "", gold, types[tmpl], tmpl, vocab, question=it["question"])
         out.append({"id": row["id"], "config": row.get("config"), "template": tmpl,
                     "answer_type": types[tmpl]["answer_type"], "breakdown": types[tmpl]["breakdown"],
                     "question": it["question"], "gold": gold, "answer": row.get("answer") or "", **s})
