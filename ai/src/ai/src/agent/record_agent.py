@@ -16,7 +16,9 @@ import os
 import time
 from typing import Any, Callable, Optional
 
-from src.agent.evidence_verifier import collect, verify
+from src.agent.evidence_verifier import collect
+from src.agent.final_answer import FINAL_SCHEMA, render, validate
+from src.agent.when import window_for
 from src.fhirdb.tools import TOOL_SCHEMAS, PatientTools, ToolError
 
 logger = logging.getLogger(__name__)
@@ -30,18 +32,14 @@ NOT_FOUND_PREFIX = "Not in this record."
 
 SYSTEM_PROMPT = """You answer questions about ONE patient's hospital record using tools. The patient is already selected; never ask for or mention a patient id.
 
-Tools: get_values (values of a measured concept, with agg latest|first|min|max|count|mean|trend|all), exists (is there any record of something), list_events (events of one kind), search_records (free-text search). Kinds: lab, chart (bedside charting and vitals), vital_ed, micro_test, micro_org, micro_susc, output, input (ICU intake), med_request (prescriptions), med_admin, dispense, med_statement, condition (diagnoses), procedure, encounter_hosp, encounter_icu, encounter_ed, specimen.
+Tools: get_values (values of a concept: agg latest|first|min|max|count|distinct|mean|trend|all), exists (is there any record), list_events (events of one kind, newest first or order=oldest), search_records (free-text search). Kinds: lab, chart (bedside charting and vitals), vital_ed, micro_test, micro_org, micro_susc, output, input (ICU intake), med_request (prescriptions), med_admin, dispense, med_statement, condition (diagnoses), procedure, encounter_hosp, encounter_icu, encounter_ed, specimen. Medication tools take an optional route (PO, IV, IM, NG, TD, ...).
 
 Rules:
-- Use the tools; do not answer from memory. Call at most 4 tools.
-- Times in the record are local clock times; give them as YYYY-MM-DD HH:MM.
-- If the question gives a reference date, express relative times as a window relative to it and let the tool do the date arithmetic: "since 31 months ago" is {"ref": "<reference date>", "from_ago": "31m"}, "until yesterday" is {"ref": ..., "to_ago": "1d"}. Use from/to only for dates the question states.
-- Concepts are clinical names (e.g. "potassium", "Insulin - Regular"). To count or list every event of a kind (all prescriptions, all ICU stays, all diagnoses), leave concepts out and set kind. A result marked "unmatched" means no record has that name; it is not evidence of absence.
-- list_events returns the newest events first; use order "oldest" for the earliest ones.
-- Every record you return gets a handle like E3. Cite the handles you rely on in square brackets, e.g. [E3].
-- Answer format: the first line is "Answer: <the direct answer>" with its citation(s); then at most two short sentences of support. A count, mean or change computed by a tool needs no citation.
-- If the searches find nothing, answer "Answer: No." (yes/no questions) or "Answer: Not in this record." Do this only after a search came back empty.
-- If the evidence does not settle the question, say "Answer: I cannot determine this from the record.\""""
+- Use the tools; do not answer from memory. Call at most 4 tools. Each result has a call_id (C1, C2, ...) and its rows have handles (E1, E2, ...).
+- Concepts are clinical names ("potassium", "Insulin - Regular"). For every event of a kind (all prescriptions, all diagnoses, all ICU stays) leave concepts out and set kind. "unmatched" means no record has that name; it is not evidence of absence.
+- "How many medications/drugs" counts different medications: get_values agg=distinct.
+- Time windows: the question's reference date is "ref". "since X" is from X up to ref; "until X" is everything up to X (no from); relative times use from_ago/to_ago, e.g. "since 31 months ago" = {"ref": R, "from_ago": "31m"}, "until yesterday" = {"ref": R, "to_ago": "1d"}. Dates written D/M/Y are day/month/year.
+- Finish by calling final_answer. Do not write the answer as text: reference the call and rows that answer the question, and the field (value, time, end_time, name, route). Use kind=count for "how many", kind=boolean for yes/no, kind=not_in_record only after an exists call returned 0, kind=cannot_determine if the evidence does not settle it."""
 
 
 def _msg_dict(m: Any) -> dict:
@@ -76,92 +74,122 @@ class RecordAgent:
         self.aggregates: list[dict] = []
         self.steps: list[dict] = []
         self.tool_errors = 0
-        self._last_empty: Optional[dict] = None
-        self.calls: list[dict] = []          # successful calls with the handles they returned (provenance)
-        self._seen: set[str] = set()
+        self.calls: dict[str, dict] = {}       # call id -> {tool, args, result, handles}: provenance of every row
+        self._memo: dict[str, str] = {}        # identical successful calls return the same observation
 
     def _run_tool(self, name: str, raw_args: str) -> str:
         try:
-            args = json.loads(raw_args or "{}")
+            args = json.loads(raw_args or "{}") if isinstance(raw_args, str) else dict(raw_args or {})
             if not isinstance(args, dict):
                 raise ToolError("arguments must be a JSON object")
             key = name + json.dumps(args, sort_keys=True)
-            if key in self._seen:   # an identical call returns the same result: do not spend a tool run on it
+            if key in self._memo:
                 self.steps.append({"tool": name, "args": args, "repeat": True})
-                return json.dumps({"note": "You already made this exact call; its result is above. "
-                                           "Make a different call or write the final answer."})
+                return self._memo[key]
             res = self.tools.call(name, args)
-            self._seen.add(key)     # only successful calls: a refused call (e.g. an injected patient_id) counts every time
         except (ToolError, json.JSONDecodeError, TypeError) as e:
-            self.tool_errors += 1
+            self.tool_errors += 1   # a refused call (e.g. an injected patient_id) counts every time
             self.steps.append({"tool": name, "args": raw_args, "error": str(e)[:300]})
             return json.dumps({"error": str(e)[:300]})
+        cid = f"C{len(self.calls) + 1}"
         collect(res, self.evidence, self.aggregates)
-        # which end of the timeline the returned rows are: a truncated list is only its newest (or oldest) rows
-        ordered = args.get("agg") if name == "get_values" else (
-            ("latest" if res.get("order", "newest") == "newest" else "first") if name == "list_events" and res.get("truncated")
-            else None)
-        self.calls.append({"tool": name, "args": args, "ordered": ordered,
-                           "handles": [r["handle"] for r in res.get("rows") or [] if isinstance(r, dict) and r.get("handle")]})
-        n = res.get("count", len(res.get("rows") or []))
-        # an unmatched concept name is not an empty search (it is not evidence of absence)
-        if n == 0 and name in ("exists", "get_values", "list_events") and not res.get("unmatched"):
-            self._last_empty = {"concepts": args.get("concepts"), "window": args.get("window"), "kind": args.get("kind")}
-        self.steps.append({"tool": name, "args": args, "count": n})
-        return _clip(res)
+        self.calls[cid] = {"tool": name, "args": args, "result": res,
+                           "handles": [r["handle"] for r in res.get("rows") or [] if isinstance(r, dict) and r.get("handle")]}
+        self.steps.append({"call": cid, "tool": name, "args": args, "count": res.get("count", len(res.get("rows") or []))})
+        obs = _clip({"call_id": cid, **res})
+        self._memo[key] = obs
+        return obs
 
-    def _recheck_empty(self) -> int:
-        """Re-run the last empty search at the claim's scope. A named concept may be stored under another kind,
-        so the kind filter is dropped; a search by kind alone ("no ED visit") already has the right scope."""
-        if self._last_empty is None or not self._last_empty.get("concepts"):
+    def _recheck(self, concepts: list, window: Optional[dict]) -> int:
+        """Records of the same concepts in ANY kind (same window): an absence in one kind may be a record in another."""
+        try:
+            return self.tools.exists(concepts=concepts, kind=None, window=window)["count"]
+        except ToolError:
             return 0
-        return self.tools.exists(concepts=self._last_empty["concepts"], kind=None,
-                                 window=self._last_empty["window"])["count"]
 
-    def _loop(self, messages: list[dict], budget: int) -> str:
-        for _ in range(budget):
-            m = _msg_dict(self.chat(messages, TOOL_SCHEMAS, "auto"))
+    def _loop(self, messages: list[dict], budget: int) -> Optional[dict]:
+        """Run tool turns until the model calls final_answer; returns its arguments (or None)."""
+        nudged = False
+        for _ in range(budget + 1):
+            m = _msg_dict(self.chat(messages, TOOL_SCHEMAS + [FINAL_SCHEMA], "auto"))
             messages.append(m)
             calls = m.get("tool_calls") or []
+            fin = next((tc for tc in calls if tc["function"]["name"] == "final_answer"), None)
+            if fin is not None:
+                for tc in calls:
+                    if tc is not fin:
+                        messages.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps({"error": "ignored: final_answer given"})})
+                self._final_id = fin["id"]
+                try:
+                    a = fin["function"]["arguments"]
+                    return json.loads(a) if isinstance(a, str) else dict(a)
+                except (json.JSONDecodeError, TypeError):
+                    return {"kind": None}
             if not calls:
-                return m.get("content") or ""
+                if nudged:
+                    return None
+                nudged = True
+                messages.append({"role": "user", "content": "Do not write the answer as text. Call final_answer with "
+                                 "references to the tool results (call id, row handles, field)."})
+                continue
+            if budget <= 0:
+                for tc in calls:
+                    messages.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps({"error": "step budget"})})
+                continue
+            budget -= 1
             for tc in calls[:2]:  # at most two calls per turn count against the step budget
                 messages.append({"role": "tool", "tool_call_id": tc["id"],
                                  "content": self._run_tool(tc["function"]["name"], tc["function"]["arguments"])})
             for tc in calls[2:]:
                 messages.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps({"error": "step budget"})})
-        messages.append({"role": "user", "content": "Tool budget used. Write the final answer now in the required format."})
-        m = _msg_dict(self.chat(messages, None, "none"))
+        messages.append({"role": "user", "content": "Tool budget used. Call final_answer now."})
+        m = _msg_dict(self.chat(messages, [FINAL_SCHEMA], "auto"))
         messages.append(m)
-        return m.get("content") or ""
+        fin = next((tc for tc in m.get("tool_calls") or [] if tc["function"]["name"] == "final_answer"), None)
+        if fin is None:
+            return None
+        self._final_id = fin["id"]
+        try:
+            a = fin["function"]["arguments"]
+            return json.loads(a) if isinstance(a, str) else dict(a)
+        except (json.JSONDecodeError, TypeError):
+            return {"kind": None}
 
     def answer(self, question: str) -> dict:
         t0 = time.perf_counter()
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
-        draft = self._loop(messages, self.max_steps)
-        verdicts = []
+        w = window_for(question)
+        note = (f"\n(Time window computed from the question's time phrase: {json.dumps(w)}. Use exactly this window "
+                f"in the calls that answer it.)") if w else ""
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question + note}]
+        fa = self._loop(messages, self.max_steps)
+        verdicts: list[dict] = []
         for attempt in range(MAX_CORRECTIONS + 1):
-            if "cannot determine" in draft.lower():
+            problems = validate(question, fa, self.calls, self._recheck) if fa else ["no final_answer call"]
+            verdicts.append({"ok": not problems, "problems": problems[:8], "final": fa})
+            if not problems or fa is None or attempt == MAX_CORRECTIONS:
                 break
-            vd = verify(draft, self.evidence, self.aggregates,
-                        self._recheck_empty if self._last_empty is not None else None,
-                        question=question, calls=self.calls)
-            verdicts.append({"ok": vd.ok, "problems": vd.problems[:8], "absence_claim": vd.absence_claim,
-                             "bindings": vd.bindings[:16]})
-            if vd.ok or attempt == MAX_CORRECTIONS:
-                break
-            messages.append({"role": "user", "content": "Your answer failed the evidence check:\n- " + "\n- ".join(vd.problems[:8])
-                             + "\nFix it: use the tools if needed (at most 2 calls), cite only handles the tools returned, "
-                               "and state only values that are in the cited records."})
-            draft = self._loop(messages, 2)
-        verified = bool(verdicts) and verdicts[-1]["ok"]
-        abstained = not verified
-        reason = "cannot_determine" if "cannot determine" in draft.lower() else ("failed_verification" if abstained else None)
+            messages.append({"role": "tool", "tool_call_id": getattr(self, "_final_id", "final"),
+                             "content": json.dumps({"rejected": problems[:8], "hint": "fix the references; you may "
+                                                    "make at most 2 more tool calls, then call final_answer again"})})
+            fa = self._loop(messages, 2)
+        ok = verdicts[-1]["ok"] and fa is not None and fa.get("kind") != "cannot_determine"
+        provenance = None
+        if ok:
+            text, cited = render(fa, self.calls)
+            c = self.calls.get(str(fa.get("call") or "")) or {}
+            res = c.get("result") or {}
+            provenance = {"call": fa.get("call"), "tool": c.get("tool"), "args": c.get("args"), "kind": res.get("kind"),
+                          "window": res.get("window"), "route": res.get("route"),
+                          "concepts_resolved": [n for h in (res.get("concepts") or {}).values() for n in h.get("resolved") or []],
+                          "count": res.get("count"), "answer_kind": fa.get("kind"), "field": fa.get("field"),
+                          "rows": cited, "resource_ids": [self.tools.citations[h] for h in cited]}
+        reason = None if ok else ("cannot_determine" if fa and fa.get("kind") == "cannot_determine" else "failed_validation")
         return {
-            "answer_raw": draft,
-            "answer": ABSTAIN_TEXT if abstained else draft.strip(),
-            "abstained": abstained,
+            "answer_raw": json.dumps(fa) if fa is not None else "",
+            "answer": text if ok else ABSTAIN_TEXT,
+            "abstained": not ok,
             "abstain_reason": reason,
+            "provenance": provenance,
             "context_resource_ids": list(dict.fromkeys(self.tools.citations[h] for h in self.evidence)),
             "citation_map": dict(self.tools.citations),
             "evidence": {self.tools.citations[h]: t for h, t in self.evidence.items()},

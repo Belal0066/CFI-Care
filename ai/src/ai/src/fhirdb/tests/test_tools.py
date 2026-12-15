@@ -123,8 +123,8 @@ def test_drug_code_resolves_to_name(db):
 
 def test_unmatched_concept_is_not_absence(db):
     t = PatientTools("A", db)
-    r = t.get_values("count", ["prescriptions"], kind="lab")
-    assert r["unmatched"] == ["prescriptions"] and "not evidence of absence" in r["note"]
+    r = t.get_values("count", ["zorbatrol"], kind="lab")
+    assert r["unmatched"] == ["zorbatrol"] and "not evidence of absence" in r["note"]
     e = t.exists(["warfarin"])                       # B's drug: unmatched for A, still not "exists"
     assert e["exists"] is False and e["unmatched"] == ["warfarin"]
     assert "unmatched" not in t.get_values("count", ["hemoglobin"])          # a matched name has no flag

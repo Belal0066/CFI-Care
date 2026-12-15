@@ -220,7 +220,7 @@ def run_graph(item: dict, mode: str) -> dict:
     }
     ra = state.get("record_agent_result")
     if ra:  # rag-v2 record agent: its own context ids, citations and tool trace replace the retrieval fields
-        for k in ("context_resource_ids", "citation_map", "evidence", "agent_steps", "tool_errors", "verifier", "answer_raw"):
+        for k in ("context_resource_ids", "citation_map", "evidence", "agent_steps", "tool_errors", "verifier", "answer_raw", "provenance"):
             if k in ra:
                 row[k] = ra[k]
         row["context_texts"] = list((ra.get("evidence") or {}).values())

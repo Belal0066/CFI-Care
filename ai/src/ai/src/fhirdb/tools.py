@@ -32,7 +32,7 @@ from typing import Any, Optional
 KINDS = ["lab", "chart", "vital_ed", "micro_test", "micro_org", "micro_susc", "output", "input", "med_request",
          "med_admin", "dispense", "med_statement", "condition", "procedure", "encounter_hosp", "encounter_icu",
          "encounter_ed", "specimen"]
-AGGS = ["latest", "first", "min", "max", "count", "mean", "trend", "all"]
+AGGS = ["latest", "first", "min", "max", "count", "distinct", "mean", "trend", "all"]
 ABBREV = {"hgb": "hemoglobin", "hb": "hemoglobin", "bp": "blood pressure", "hr": "heart rate", "rr": "respiratory rate",
           "temp": "temperature", "wbc": "white blood cells", "plt": "platelet count", "k": "potassium", "na": "sodium",
           "bun": "urea nitrogen", "cr": "creatinine", "spo2": "o2 saturation", "inr": "inr(pt)", "ptt": "ptt",
@@ -40,14 +40,13 @@ ABBREV = {"hgb": "hemoglobin", "hb": "hemoglobin", "bp": "blood pressure", "hr":
 MAX_ROWS = 25
 
 _WINDOW = {"type": "object",
-           "description": ("Optional local date range, inclusive. Absolute: from/to as YYYY-MM-DD. Relative to the "
-                           "question's reference date: ref (YYYY-MM-DD) with from_ago and/or to_ago as a number and d, m "
-                           "or y, e.g. {\"ref\": \"2115-10-13\", \"from_ago\": \"319d\"} for 'since 319 days ago', "
-                           "{\"ref\": ..., \"to_ago\": \"1d\"} for 'until yesterday'."),
+           "description": "Optional inclusive date range: from/to as YYYY-MM-DD, or ref plus from_ago/to_ago like 319d, 36m, 2y.",
            "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "ref": {"type": "string"},
                           "from_ago": {"type": "string"}, "to_ago": {"type": "string"}},
            "additionalProperties": False}
 ORDERS = ["newest", "oldest"]
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ][0-9:.+-Z]*)?$")
+_ROUTE = {"type": "string", "description": "Optional administration route as recorded, e.g. PO, IV, IM, NG, TD."}
 OFFSET = re.compile(r"^\s*(\d{1,5})\s*([dmy])\s*$", re.I)
 UNMATCHED_NOTE = ("No record name of this patient matches these concepts, so this is not evidence of absence. "
                   "Call again without concepts to count or list every event of the kind, or use search_records.")
@@ -61,16 +60,66 @@ def _shift(d: date, n: int, unit: str) -> date:
     return date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
 
 
+# Category words name a record KIND (or a route), not a concept: "prescriptions", "hospital visits", "po drug".
+CATEGORY = {"prescription": "med_request", "prescriptions": "med_request", "prescribed": "med_request",
+            "diagnosis": "condition", "diagnoses": "condition", "condition": "condition", "conditions": "condition",
+            "lab": "lab", "labs": "lab", "laboratory": "lab", "procedure": "procedure", "procedures": "procedure",
+            "output": "output", "outputs": "output", "intake": "input", "intakes": "input", "input": "input",
+            "inputs": "input", "hospital": "encounter_hosp", "admission": "encounter_hosp",
+            "admissions": "encounter_hosp", "icu": "encounter_icu", "careunit": "encounter_icu"}
+CATEGORY_FILLER = {"medication", "medications", "med", "meds", "drug", "drugs", "order", "orders", "visit", "visits",
+                   "stay", "stays", "test", "tests", "result", "results", "event", "events", "record", "records",
+                   "fluid", "fluids", "any", "all", "the", "of", "a", "an", "total", "number"}
+ROUTE_WORDS = {"po", "iv", "im", "ng", "td", "sc", "sl", "pr", "inh", "ivpb", "subq"}
+
+
+def split_categories(concepts: Optional[list], kind: Optional[str], route: Optional[str]):
+    """(concepts, kind, route, category_terms): concepts made only of category words leave the concept list and set
+    the kind (when unset) and the route (when a route code is among them)."""
+    if not concepts:
+        return concepts, kind, route, []
+    keep, dropped = [], []
+    for c in concepts:
+        toks = re.findall(r"[a-z]+", str(c).casefold())
+        if toks and all(t in CATEGORY or t in CATEGORY_FILLER or t in ROUTE_WORDS for t in toks):
+            dropped.append(c)
+            kinds = {CATEGORY[t] for t in toks if t in CATEGORY}
+            if kind is None and len(kinds) == 1:
+                kind = kinds.pop()
+            elif kind is None and kinds == {"encounter_hosp", "encounter_icu"}:
+                kind = "encounter_icu"                      # "icu admission"
+            routes = [t.upper() for t in toks if t in ROUTE_WORDS]
+            if route is None and routes:
+                route = routes[0]
+        else:
+            keep.append(c)
+    if dropped and kind is None:                            # no kind to fall back on: keep the words as concepts
+        return concepts, kind, route, []
+    return (keep or None), kind, route, dropped
+
+
 def resolve_window(window: Optional[dict]) -> Optional[dict]:
     """Absolute {from, to} (YYYY-MM-DD) for a window given absolutely or relative to a reference date."""
     if not window:
         return None
-    out = {k: str(window[k])[:10] for k in ("from", "to") if window.get(k)}
-    if window.get("from_ago") or window.get("to_ago"):
+    if not isinstance(window, dict):
+        raise ToolError("window must be an object")
+
+    def day(k: str) -> str:
+        v = window.get(k)
+        if not isinstance(v, str) or not DAY.match(v.strip()):
+            raise ToolError(f"window.{k} must be a date written YYYY-MM-DD, not {json.dumps(v)}")
         try:
-            ref = date.fromisoformat(str(window.get("ref") or "")[:10])
+            return date.fromisoformat(v.strip()[:10]).isoformat()
         except ValueError:
+            raise ToolError(f"window.{k} is not a valid date: {v!r}")
+    out = {k: day(k) for k in ("from", "to") if window.get(k) not in (None, "")}
+    if window.get("ref") not in (None, ""):
+        day("ref")
+    if window.get("from_ago") or window.get("to_ago"):
+        if window.get("ref") in (None, ""):
             raise ToolError("a relative window needs ref as YYYY-MM-DD (the question's reference date)")
+        ref = date.fromisoformat(day("ref"))
         for k in ("from", "to"):
             off = window.get(f"{k}_ago")
             if off:
@@ -84,19 +133,19 @@ _CONCEPTS = {"type": "array", "items": {"type": "string"},
 _KIND = {"type": "string", "enum": KINDS, "description": "Kind of record, when known."}
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
-        "name": "get_values", "description": "Values of a measured concept for this patient: latest, first, min, max, count, mean, trend or all.",
+        "name": "get_values", "description": "Values of a concept for this patient: latest, first, min, max, count, distinct (number of different names, e.g. medications), mean, trend or all.",
         "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW,
-                                                         "agg": {"type": "string", "enum": AGGS}},
+                                                         "route": _ROUTE, "agg": {"type": "string", "enum": AGGS}},
                        "required": ["agg"], "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "exists", "description": "Whether this patient has any record of the concepts (or kind), with the count and the range searched.",
-        "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW},
+        "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW, "route": _ROUTE},
                        "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "list_events", "description": "This patient's events of one kind, newest first (order=oldest for the earliest).",
         "parameters": {"type": "object", "properties": {"kind": _KIND, "window": _WINDOW,
                                                          "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS},
-                                                         "order": {"type": "string", "enum": ORDERS}},
+                                                         "order": {"type": "string", "enum": ORDERS}, "route": _ROUTE},
                        "required": ["kind"], "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "search_records", "description": "Free-text search over this patient's records (hybrid retrieval).",
@@ -137,8 +186,12 @@ class PatientTools:
             self.citations[h] = resource_id
         return self._handle_of[resource_id]
 
-    def _where(self, kind: Optional[str], window: Optional[dict], concepts: Optional[list[str]]):
+    def _where(self, kind: Optional[str], window: Optional[dict], concepts: Optional[list[str]],
+               route: Optional[str] = None):
         sql, args = ["patient_id = ?"], [self._pid]
+        if route:
+            sql.append("upper(route) = ?")
+            args.append(str(route).strip().upper())
         if kind:
             if kind not in KINDS:
                 raise ToolError(f"unknown kind {kind!r}")
@@ -209,18 +262,25 @@ class PatientTools:
 
     # ---------------------------------------------------------------- tools
     def get_values(self, agg: str, concepts: Optional[list[str]] = None, kind: Optional[str] = None,
-                   window: Optional[dict] = None) -> dict:
+                   window: Optional[dict] = None, route: Optional[str] = None) -> dict:
+        concepts, kind, route, cats = split_categories(concepts, kind, route)
         if agg not in AGGS:
             raise ToolError(f"unknown agg {agg!r}")
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
-        w, a = self._where(kind, window, resolved)
+        w, a = self._where(kind, window, resolved, route)
         window = resolve_window(window)
         sel = "SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra FROM events"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]
-        res: dict = {"agg": agg, "count": n, "concepts": how, "kind": kind, "window": window}
+        res: dict = {"agg": agg, "count": n, "concepts": how, "kind": kind, "window": window, "route": route}
+        if cats:
+            res["category_terms"] = cats
         if concepts and not resolved:
             res.update(unmatched=list(concepts), note=UNMATCHED_NOTE)
-        if agg == "count" or n == 0:
+        if agg == "distinct":   # distinct concept names (e.g. distinct medications), with their first record
+            names = [r[0] for r in self._con.execute(
+                f"SELECT concept FROM events WHERE {w} AND concept IS NOT NULL GROUP BY concept ORDER BY MIN(time_local)", a)]
+            res["distinct_count"], res["names"] = len(names), names[:MAX_ROWS]
+        if agg in ("count", "distinct") or n == 0:
             return self._log("get_values", {"agg": agg, "concepts": concepts, "kind": kind, "window": window}, res)
         if agg in ("latest", "first"):
             order = "DESC" if agg == "latest" else "ASC"
@@ -245,13 +305,14 @@ class PatientTools:
         return self._log("get_values", {"agg": agg, "concepts": concepts, "kind": kind, "window": window}, res)
 
     def exists(self, concepts: Optional[list[str]] = None, kind: Optional[str] = None,
-               window: Optional[dict] = None) -> dict:
+               window: Optional[dict] = None, route: Optional[str] = None) -> dict:
+        concepts, kind, route, cats = split_categories(concepts, kind, route)
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
-        w, a = self._where(kind, window, resolved)
+        w, a = self._where(kind, window, resolved, route)
         window = resolve_window(window)
         n, lo, hi = self._con.execute(f"SELECT COUNT(*), MIN(time_local), MAX(time_local) FROM events WHERE {w}", a).fetchone()
-        res = {"exists": n > 0, "count": n, "first_time": lo, "last_time": hi, "concepts": how,
-               "searched": {"kind": kind or "all kinds", "window": window or "whole record",
+        res = {"exists": n > 0, "count": n, "first_time": lo, "last_time": hi, "concepts": how, "kind": kind,
+               "window": window, "route": route, **({"category_terms": cats} if cats else {}), "searched": {"kind": kind or "all kinds", "window": window or "whole record",
                             "concept_names_matched": resolved if resolved is not None else "any"}}
         if concepts and not resolved:
             res.update(unmatched=list(concepts), note=UNMATCHED_NOTE)
@@ -261,11 +322,11 @@ class PatientTools:
         return self._log("exists", {"concepts": concepts, "kind": kind, "window": window}, res)
 
     def list_events(self, kind: str, window: Optional[dict] = None, limit: int = MAX_ROWS,
-                    order: str = "newest") -> dict:
+                    order: str = "newest", route: Optional[str] = None) -> dict:
         if order not in ORDERS:
             raise ToolError(f"order must be one of {ORDERS}")
         limit = max(1, min(int(limit or MAX_ROWS), MAX_ROWS))
-        w, a = self._where(kind, window, None)
+        w, a = self._where(kind, window, None, route)
         window = resolve_window(window)
         direction = "DESC" if order == "newest" else "ASC"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]
@@ -297,7 +358,8 @@ class PatientTools:
                               reranker=self._reranker)
         rows = [{"handle": self._handle(g.encounter_id), "text": " ".join(c.anchor_content or "" for c in g.chunks)[:600],
                  "time": g.date_issued} for g in groups]
-        return self._log("search_records", {"query": query, "kind": kind, "window": window}, {"count": len(rows), "rows": rows})
+        return self._log("search_records", {"query": query, "kind": kind, "window": window}, {"count": len(rows), "rows": rows, "kind": kind,
+                                                                                       "window": resolve_window(window)})
 
     def call(self, name: str, arguments: dict) -> dict:
         """Dispatch one LLM tool call. Unknown tools or arguments raise ToolError (counted as tool errors)."""

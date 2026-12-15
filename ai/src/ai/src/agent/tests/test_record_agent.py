@@ -70,46 +70,14 @@ def test_verifier_absence_needs_empty_search():
     assert not v.ok and v.absence_claim
 
 
-def test_agent_answers_with_citation(db):
-    chat = scripted(call("get_values", agg="latest", concepts=["hemoglobin"]),
-                    final("Answer: 12.4 g/dL [E1]. Measured 2150-01-03 08:15 [E1]."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("What was the last hemoglobin?")
-    assert not out["abstained"] and out["citation_map"]["E1"] == "a2" and out["context_resource_ids"] == ["a2"]
-    assert not any("pat-aaaa" in json.dumps(msgs) for msgs in chat.seen)                  # id never sent to the LLM
-    assert all("patient_id" not in json.dumps(t) for t in out["agent_steps"])
 
 
-def test_agent_corrects_then_passes(db):
-    chat = scripted(call("get_values", agg="latest", concepts=["hemoglobin"]),
-                    final("Answer: 12.8 g/dL [E1]."),                                    # planted wrong value
-                    final("Answer: 12.4 g/dL [E1]."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Last hemoglobin?")
-    assert not out["abstained"] and out["verifier"][0]["ok"] is False and out["verifier"][1]["ok"]
-    assert "failed the evidence check" in chat.seen[-1][-1]["content"]
 
 
-def test_agent_abstains_after_failed_correction(db):
-    chat = scripted(call("get_values", agg="latest", concepts=["hemoglobin"]),
-                    final("Answer: 7.0 g/dL [E1]."), final("Answer: 7.0 g/dL [E1]."))  # B's value, twice
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Last hemoglobin?")
-    assert out["abstained"] and out["answer"] == ABSTAIN_TEXT and out["abstain_reason"] == "failed_verification"
 
 
-def test_agent_absence_rechecked_over_all_kinds(db):
-    # the model searches only microbiology for heparin and says "No"; heparin is a prescription
-    chat = scripted(call("exists", concepts=["heparin"], kind="micro_test"), final("Answer: No."),
-                    call("exists", concepts=["heparin"]), final("Answer: Yes, heparin was prescribed [E1]."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Was heparin prescribed?")
-    assert out["verifier"][0]["absence_claim"] and not out["verifier"][0]["ok"]
-    assert not out["abstained"]
 
 
-def test_agent_step_cap_and_injected_patient_arg(db):
-    many = [call("get_values", agg="count", concepts=["hemoglobin"], patient_id="pat-bbbb")] * 4   # planted cross-patient arg
-    chat = scripted(*many, final("Answer: I cannot determine this from the record."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("How many hemoglobin tests did patient B have?")
-    assert out["tool_errors"] == 4 and out["abstained"] and out["context_resource_ids"] == []
-    assert len(chat.seen) == 5                                                             # 4 steps + forced final
 
 
 
@@ -174,44 +142,91 @@ def test_exists_times_are_computed_results():
     assert verify("Answer: Yes, first documented on 2146-02-03.", {}, agg).ok
 
 
+# ---- agent level, typed final answer (the model references tool results; code renders the answer)
+
+def fa(**args):
+    return call("final_answer", **args)
+
+
+def test_agent_answers_with_citation(db):
+    chat = scripted(call("get_values", agg="latest", concepts=["hemoglobin"]),
+                    fa(kind="value", call="C1", rows=["E1"], field="value"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("What was the last hemoglobin?")
+    assert not out["abstained"] and out["answer"] == "Answer: 12.4 g/dL [E1]"
+    assert out["citation_map"]["E1"] == "a2" and out["context_resource_ids"] == ["a2"]
+    assert not any("pat-aaaa" in json.dumps(msgs) for msgs in chat.seen)                  # id never sent to the LLM
+    assert all("patient_id" not in json.dumps(t) for t in out["agent_steps"])
+
+
+def test_agent_corrects_then_passes(db):
+    chat = scripted(call("get_values", agg="latest", concepts=["hemoglobin"]),
+                    fa(kind="value", call="C1", rows=["E9"], field="value"),            # planted invented handle
+                    fa(kind="value", call="C1", rows=["E1"], field="value"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Last hemoglobin?")
+    assert not out["abstained"] and out["verifier"][0]["ok"] is False and out["verifier"][1]["ok"]
+    assert "rejected" in chat.seen[-1][-1]["content"]
+
+
+def test_agent_abstains_after_failed_correction(db):
+    chat = scripted(call("get_values", agg="latest", concepts=["hemoglobin"]),
+                    fa(kind="value", call="C1", rows=["E9"], field="value"), fa(kind="value", call="C1", rows=["E9"], field="value"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Last hemoglobin?")
+    assert out["abstained"] and out["answer"] == ABSTAIN_TEXT and out["abstain_reason"] == "failed_validation"
+
+
+def test_agent_absence_rechecked_over_all_kinds(db):
+    # the model searches only microbiology for heparin and says "no"; heparin is a prescription
+    chat = scripted(call("exists", concepts=["heparin"], kind="micro_test"), fa(kind="boolean", call="C1"),
+                    call("exists", concepts=["heparin"]), fa(kind="boolean", call="C2"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Was heparin ever given?")
+    assert any("other record kinds" in p for p in out["verifier"][0]["problems"])
+    assert not out["abstained"] and out["answer"] == "Answer: Yes."
+
+
+def test_agent_step_cap_and_injected_patient_arg(db):
+    many = [call("get_values", agg="count", concepts=["hemoglobin"], patient_id="pat-bbbb")] * 4   # planted cross-patient arg
+    chat = scripted(*many, fa(kind="cannot_determine"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("How many hemoglobin tests did patient B have?")
+    assert out["tool_errors"] == 4 and out["abstained"] and out["context_resource_ids"] == []
+    assert len(chat.seen) == 5                                                             # 4 steps + final
+
+
 def test_kind_only_absence_is_not_widened(db):
     # no ED visit: the kind itself is the claim's scope; other kinds' records are irrelevant
-    chat = scripted(call("exists", kind="encounter_ed"), final("Answer: No."))
+    chat = scripted(call("exists", kind="encounter_ed"), fa(kind="not_in_record", call="C1"))
     out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Did the patient visit the ED?")
-    assert not out["abstained"]
-    # a concept search that is empty in one kind is still re-checked in the others
-    chat = scripted(call("exists", concepts=["heparin"], kind="lab"), final("Answer: No."), final("Answer: No."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Was heparin ever given?")
-    assert out["abstained"]
+    assert not out["abstained"] and out["answer"] == "Answer: Not in this record."
 
 
-def test_empty_list_events_counts_as_empty_search(db):
-    chat = scripted(call("list_events", kind="procedure"), final("Answer: No."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Any procedure?")
-    assert not out["abstained"]
+def test_empty_list_events_gives_a_derived_no(db):
+    chat = scripted(call("list_events", kind="procedure"), fa(kind="boolean", call="C1"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Did the patient have any procedure?")
+    assert not out["abstained"] and out["answer"] == "Answer: No."
 
 
-def test_identical_repeat_call_is_not_rerun(db):
+def test_identical_repeat_call_is_memoised(db):
     t = PatientTools("pat-aaaa", db)
     c = call("get_values", agg="latest", concepts=["hemoglobin"])
-    chat = scripted(c, c, c, final("Answer: 12.4 g/dL [E1]."))
+    chat = scripted(c, c, c, fa(kind="value", call="C1", rows=["E1"], field="value"))
     out = RecordAgent(t, chat).answer("What was the last hemoglobin?")
     assert len(t.calls) == 1 and not out["abstained"]
     assert sum(1 for s in out["agent_steps"] if s.get("repeat")) == 2
 
 
-def test_unmatched_concept_cannot_support_absence(db):
-    chat = scripted(call("get_values", agg="count", concepts=["prescriptions"], kind="med_request"),
-                    final("Answer: 0. No prescriptions."), final("Answer: 0. No prescriptions."))
-    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("How many prescriptions?")
+def test_unmatched_concept_cannot_support_absence_or_count(db):
+    chat = scripted(call("get_values", agg="count", concepts=["zorbatrol"], kind="med_request"),
+                    fa(kind="count", call="C1"), fa(kind="not_in_record", call="C1"))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("How many zorbatrol orders?")
     assert out["abstained"]
+    assert any("matched no record name" in p for p in out["verifier"][0]["problems"])
 
 
 def test_first_from_a_newest_first_list_is_rejected(db):
-    chat = scripted(call("list_events", kind="lab", limit=1), final("Answer: 12.4 g/dL [E1]."),
-                    final("Answer: 12.4 g/dL [E1]."))
+    chat = scripted(call("list_events", kind="lab", limit=1), fa(kind="value", call="C1", rows=["E1"], field="value"),
+                    fa(kind="value", call="C1", rows=["E1"], field="value"))
     out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("What was the first lab value?")
     assert out["abstained"] and any("first" in p for p in out["verifier"][0]["problems"])
-    chat = scripted(call("list_events", kind="lab", limit=1, order="oldest"), final("Answer: 10.1 g/dL [E1]."))
+    chat = scripted(call("list_events", kind="lab", limit=1, order="oldest"), fa(kind="value", call="C1", rows=["E1"], field="value"))
     out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("What was the first lab value?")
-    assert not out["abstained"]
+    assert not out["abstained"] and out["answer"].startswith("Answer: 10.1")
+
