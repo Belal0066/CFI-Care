@@ -38,6 +38,7 @@ TABLES_SHA="143e2275e1677a60e0cc9fb32fa920ad44e052dc37e9a29dfb00bb4d6789341d"
 VENV="$SCRATCH/venv"
 PY="$VENV/bin/python"
 DATA="$WORK/mimic-iv-fhir-demo/2.1.0"
+EGRESS="127.0.0.1,localhost,eutils.ncbi.nlm.nih.gov,api.fda.gov,rxnav.nlm.nih.gov"
 log() { printf '[eval %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 mkdir -p "$SCRATCH" "$WORK/results" "$WORK/questions"
 
@@ -168,6 +169,15 @@ serve() {
     for _ in $(seq 1 600); do curl -sf http://127.0.0.1:8000/health > /dev/null && break; sleep 2; done
   fi
   curl -sf http://127.0.0.1:8000/health > /dev/null || { tail -30 "$SCRATCH/llama.log"; exit 1; }
+  if ! (exec 3<>/dev/tcp/127.0.0.1/8002) 2>/dev/null; then
+    log "MedMCP (mcps/ is identical to the frozen tag; HTTP cache in replay mode: misses call the public APIs once and are recorded)"
+    (cd "$CODE/ragv2/ai/src/ai/mcps" && cp ../src/shared/egress_guard.py ./egress_guard.py 2>/dev/null; \
+     MPLBACKEND=Agg EVAL_MODE=1 EVAL_EGRESS_ALLOWLIST="$EGRESS" EVAL_EGRESS_LOG="$WORK/results/egress_violations.jsonl" \
+     LLAMACPP_API_BASE=http://127.0.0.1:8000/v1 LLAMACPP_API_KEY=sk-no-key MODEL_NAME="$SERVED" \
+     MCP_LLM_TEMPERATURE=0 MCP_LLM_SEED=0 MCP_HTTP_CACHE_DIR="$WORK/mcp_http" MCP_HTTP_CACHE_MODE=replay \
+     nohup "$PY" main.py > "$SCRATCH/mcp.log" 2>&1 & echo $! > "$SCRATCH/mcp.pid")
+    for _ in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/8002) 2>/dev/null && break; sleep 2; done
+  fi
   nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv | tee "$WORK/results/gpu_memory.csv"
   log "smoke: one plain answer and one tool call"
   "$PY" - <<'EOF'
@@ -201,7 +211,9 @@ run_arm() {
          QDRANT_HOST=127.0.0.1 QDRANT_PORT=6333 QDRANT_COLLECTION_NAME="$COLLECTION" QDRANT_TIMEOUT=60 \
          LLM_BACKEND=local LLAMACPP_BASE_URL=http://127.0.0.1:8000 LLAMACPP_MODEL="$SERVED" \
          EVAL_DATASET_LICENSE=open EVAL_CONCURRENCY="${EVAL_CONCURRENCY:-2}" LLM_TIMEOUT_S="${LLM_TIMEOUT_S:-300}" \
-         MCP_HTTP_CACHE_MODE=replay LANGSMITH_TRACING=false EVAL_FHIR_DIR="$DATA/fhir" \
+         MCP_HTTP_CACHE_MODE=replay MCP_HTTP_CACHE_DIR="$WORK/mcp_http" MCP_SERVER_URL=http://127.0.0.1:8002/mcp/sse \
+         MPLBACKEND=Agg EVAL_MODE=1 EVAL_EGRESS_ALLOWLIST="$EGRESS" EVAL_EGRESS_LOG="$WORK/results/egress_violations.jsonl" \
+         LANGSMITH_TRACING=false EVAL_FHIR_DIR="$DATA/fhir" \
          EVAL_RESULTS_DIR="$WORK/results/$arm" AGENT_V2_DB="$SCRATCH/events.sqlite" PYTHONPATH="$tree" \
          GIT_SHA="$(cut -d' ' -f1 "$WORK/results/$arm.bundle.sha256")"
   eval "$("$PY" - "$tree" <<'EOF'
@@ -218,7 +230,7 @@ EOF
 }
 
 stop() {
-  for p in llama qdrant; do [[ -f "$SCRATCH/$p.pid" ]] && kill "$(cat "$SCRATCH/$p.pid")" 2>/dev/null || true; done
+  for p in mcp llama qdrant; do [[ -f "$SCRATCH/$p.pid" ]] && kill "$(cat "$SCRATCH/$p.pid")" 2>/dev/null || true; done
 }
 
 case "${1:-}" in
