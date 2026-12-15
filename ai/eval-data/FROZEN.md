@@ -120,6 +120,24 @@ Note: the 40-query timing sample of the reproduction check (seed 7; 23 of 40 rep
 
 `block-q-dev50.jsonl` (on the Studio: `~/cfi/results/eval-v1/`; not in git, FHIRPath-QA rows): 50 questions on dev patients, seed 20261214, round-robin over answer types, built by `ai/src/ai/eval/build_fpqa_items.py dev-handcheck`. sha256 `3d7fc74523ef7ca13a4dc885f9825bd55cb976c6c4d896eba84e57cb4eb9190f`.
 
+**Extractor frozen (2026-12-15).** Labels by the project owner, blind to the extractor's verdicts (key opened only after labelling), on the baseline's 50 dev answers (`V2DEV__full`, MedGemma 2 26B-A4B, Kaggle 2x T4). The owner's labels: C 10, W 39, A 1.
+
+| Round | Extractor | Mis-scored vs labels | Wilson 95% CI | Classes |
+|---|---|---|---|---|
+| 1 | `daf14e1` | 4 / 50 (8%) | [3.2%, 18.8%] | question echo (number x035, timestamp x037: recurring), time stated after its date (x025), yes placed outside the asked window (x031) |
+| 2 | `905c377` | 1 / 50 (2%) | [0.4%, 10.5%] | x037 only: the right date, no time; the spec requires minute precision for this template, so the extractor scores it wrong and the label says right. The spec decides; not an extractor error |
+
+Round 2 changed exactly the 3 targeted verdicts and no other. Gate (at most 5 of 50, no recurring class): **pass**. Frozen, never changed again:
+
+| File | sha256 |
+|---|---|
+| `ai/src/ai/eval/exact_value.py` (commit `905c377`) | `60793b8f16cbe65342bf7f3db0af59434b48e72c20de927c9658c4c61e366f50` |
+| `ai/eval-data/rag/fpqa_template_types.json` | `fb8635ebce1a0275710f9ebfceda83846404bf73a02132c5153c7e5a3a280693` |
+| `fpqa_vocab.json` (Studio `~/cfi/phase0/out/`, not in git) | `ac7dff97cfbd1228c1c4d5238a08173e7eaf499533470de264b56325cab5b9d8` |
+| the owner's labels (`labels.tsv`, local, not in git) | `4605e05a0dddc2fd99d36929eb3692481ecba5a3fa8e5b0e0a87d96a4ac1980b` |
+
+No confirmation-set output existed at the time.
+
 ### METRICS v2.1 (2026-12-14)
 
 `ai/docs/METRICS_v2.md` amended (section "Amendment v2.1": baseline-only extractor gate, then the extractor is frozen; baseline confirmation run before rag-v2 exists; evidence recall from A-large). New sha256 `b803056fdb055c6ac21e59daa86667e9edc774a3327000b60d07f6c96857c1ff` (v2 was `601df2d86d8fde8f42a9a430dca8c181b08a3947bb3d9c77fe3a70d8c0eb6da6`). No baseline or rag-v2 output existed at the time.
