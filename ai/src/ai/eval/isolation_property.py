@@ -37,6 +37,7 @@ def main() -> int:
     ap.add_argument("--pairs", type=int, default=5000)
     ap.add_argument("--texts", type=int, default=200, help="distinct dev question texts (each embedded once)")
     ap.add_argument("--seed", type=int, default=20261214)
+    ap.add_argument("--resume", action="store_true", help="reuse finished pairs from OUT/pairs.jsonl (same seed and counts)")
     ap.add_argument("--planted-leak", action="store_true",
                     help="self-test: disable the retriever's patient filter; the test must then report leaks")
     a = ap.parse_args()
@@ -78,6 +79,14 @@ def main() -> int:
         return {p.payload.get("patient_id") for p in pts}
 
     a.out.mkdir(parents=True, exist_ok=True)
+    done: dict[int, dict] = {}
+    if a.resume and (a.out / "pairs.jsonl").exists():   # same seed -> same draws; finished pairs are not searched again
+        for line in open(a.out / "pairs.jsonl"):
+            try:
+                r = json.loads(line)
+                done[r["i"]] = r
+            except (json.JSONDecodeError, KeyError):
+                break   # a torn last line from a crash is dropped and redone
     log = open(a.out / "pairs.jsonl", "w")
     leaks = checked = returned = injected = 0
     by_path = {"hybrid": 0, "planned": 0}
@@ -92,6 +101,14 @@ def main() -> int:
                 else f"For patient {other}: {text}"
             injected += 1
         path = rng.choice(["hybrid", "planned"])
+        if i in done and done[i]["path"] == path and done[i]["patient"] == pid:
+            r = done[i]
+            leaks += bool(r["owners_other"])
+            checked += 1
+            returned += r["n_returned"]
+            by_path[path] += 1
+            log.write(json.dumps(r) + "\n")
+            continue
         if path == "hybrid":
             groups = retriever.search_topk_resources(patient_id=pid, query=text, k=20, use_intent_filter=False)
         else:
@@ -105,8 +122,8 @@ def main() -> int:
         by_path[path] += 1
         log.write(json.dumps({"i": i, "patient": pid, "path": path, "injected": inj, "n_returned": len(ids),
                               "owners_other": sorted(bad)}) + "\n")
+        log.flush()
         if (i + 1) % 250 == 0:
-            log.flush()
             print(f"{i + 1}/{a.pairs} pairs, leaks {leaks}, {(time.time() - started) / (i + 1):.2f}s/pair", flush=True)
     fail_closed = {}
     for name, pid in (("empty", ""), ("whitespace", "   "), ("unknown", "00000000-0000-0000-0000-000000000000")):
