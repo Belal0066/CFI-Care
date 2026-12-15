@@ -123,3 +123,18 @@ Note: the 40-query timing sample of the reproduction check (seed 7; 23 of 40 rep
 ### METRICS v2.1 (2026-12-14)
 
 `ai/docs/METRICS_v2.md` amended (section "Amendment v2.1": baseline-only extractor gate, then the extractor is frozen; baseline confirmation run before rag-v2 exists; evidence recall from A-large). New sha256 `b803056fdb055c6ac21e59daa86667e9edc774a3327000b60d07f6c96857c1ff` (v2 was `601df2d86d8fde8f42a9a430dca8c181b08a3947bb3d9c77fe3a70d8c0eb6da6`). No baseline or rag-v2 output existed at the time.
+
+## FHIRPath-QA v2 confirmation set (frozen 2026-12-15, before any run on it)
+
+| File (not in git; Studio `~/cfi/phase0/out/confirm_v1/`) | sha256 |
+|---|---|
+| `confirm.jsonl` (200 items, the confirmation set) | `1f0330ad2241ef2e6818f229fb6f3a7758071b1282d1ef14c69782d1d0c417e2` |
+| `verification.jsonl` (457 verifications) | `52f4b41b1f4d3ae7e7d6f17bae7b3e99975d70c29bbbb30e205bd9cd277ed780` |
+| `draw.jsonl` (the 200 first drawn) | `5bec86db20d606a53b076739e9c96df8e84671bc096d6f9c9deaa092958ea27f` |
+
+Drawn and verified by `sample_confirmation.py` (METRICS v2 section 2), octofhir-fhirpath v0.4.24, no time cap,
+type-pruned bundles. 457 items verified, 257 replaced (L 69, M 99, S 89) because the benchmark's gold did not
+reproduce on our copy of the demo export; final buckets L 80, M 65, S 55; 0 short of target. The set is
+therefore limited to questions whose gold reproduces on our export: a limitation to report with every number.
+No item content or gold was looked at for design or tuning (one logged incident, DECISIONS R2-06: the queries
+of 4 items were seen in a process listing on 2026-12-14; no gold, nothing changed).
