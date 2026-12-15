@@ -74,6 +74,11 @@ KIND_CUES = [(re.compile(r"\bprescri", re.I), {"med_request"}),
              (re.compile(r"\blab(?:oratory)?\b", re.I), {"lab"}),
              (re.compile(r"\bprocedures?\b", re.I), {"procedure"}),
              (re.compile(r"\boutputs?\b", re.I), {"output"})]
+# what the question asks for, to check the referenced field (the concept's own words are removed first)
+WHEN_Q = re.compile(r"^\W*when\b|\b(?:what|which)\s+(?:time|date|day)\b|\bat what time\b|\btiming\b", re.I)
+TIME_WORDS = re.compile(r"\b(?:when|time|times|date|dates|day|timing|o'clock)\b", re.I)
+NAME_Q = re.compile(r"\bnames?\b|\b(?:which|what)\s+(?:kind|type|output|drug|medication|medicine|lab|test|procedure|"
+                    r"diagnosis|organism|specimen|unit|careunit|intake|input)\b", re.I)
 STOP = {"the", "and", "of", "for", "with", "unspecified", "test", "tests", "level", "total", "count", "value", "other"}
 
 
@@ -206,6 +211,14 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
             return p
         if any(_field_value(own[h], field) in (None, "") for h in rows):
             p.append(f"the referenced rows have no {field}")
+        f = fa.get("field")
+        qt = TEMPORAL_NOISE.sub(" ", qs)
+        if f in ("time", "end_time") and not TIME_WORDS.search(qt):
+            p.append("the question asks for a value or a name, not a time: reference the field that holds it")
+        elif WHEN_Q.search(qt) and f not in ("time", "end_time", "birth_date"):
+            p.append("the question asks when: answer with field=time (or end_time)")
+        elif f == "value" and NAME_Q.search(qt) and not re.search(r"\b(?:value|result|measurement|level|amount|dose|weight|how much)\b", qt, re.I):
+            p.append("the question asks for a name: answer with field=name")
         want = _wants(qs)
         if want and kind == "value":
             p += _order_problems(want, tool, args, res, [own[h] for h in rows])

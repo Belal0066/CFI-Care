@@ -440,3 +440,44 @@ def test_distinct_counts_medication_resources(odb):
 def test_distinct_without_medication_links_counts_names(db):          # guard: rows built before the rebuild
     r = PatientTools("pat-aaaa", db).get_values("distinct", kind="med_request", window={"from": "2145-01-01"})
     assert r["distinct_count"] == 2
+
+
+# ---- group 4 (2026-12-15): the referenced FIELD must be what the question asks for. dev regressions in groups 2/3:
+#      "Identify the first measurement for the Reticulocyte Count, Absolute test" answered with the row's time;
+#      "What is the name of the output documented ..." answered with the row's volume (250 ml).
+
+def test_value_question_answered_with_a_time_is_rejected(db):
+    q = "Reference date: 2145-12-19. Identify the first measurement for the Reticulocyte Count, Absolute test since 2145."
+    out = run(db, q, call("get_values", agg="first", concepts=["Reticulocyte Count, Absolute"], kind="lab", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="time"), fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert "asks for a value or a name, not a time" in out["verifier"][0]["problems"][0]
+    assert out["answer"].startswith("Answer: 0.12")
+
+
+def test_name_question_answered_with_a_value_is_rejected(db):
+    q = "Reference date: 2145-12-19. What is the name of the lab test documented last since 2145?"
+    out = run(db, q, call("list_events", kind="lab", limit=1, window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"), fin(kind="value", call="C1", rows=["E1"], field="name"))
+    assert "asks for a name" in out["verifier"][0]["problems"][0]
+    assert out["answer"].startswith("Answer: Potassium")
+
+
+def test_when_question_needs_a_time(db):
+    q = "Reference date: 2145-12-19. When was the last potassium measured since 2145?"
+    out = run(db, q, call("get_values", agg="latest", concepts=["potassium"], window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"), fin(kind="value", call="C1", rows=["E1"], field="time"))
+    assert "asks when" in out["verifier"][0]["problems"][0] and out["answer"].startswith("Answer: 2145-12-09 03:46")
+
+
+def test_value_asked_at_the_last_time_keeps_the_value(db):      # guard: "the last time" does not make it a when-question
+    q = "Reference date: 2145-12-19. What was the potassium value the last time it was measured since 2145?"
+    out = run(db, q, call("get_values", agg="latest", concepts=["potassium"], window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: 4.3")
+
+
+def test_which_drug_with_a_route_field_is_still_allowed_for_route_questions(db):   # guard
+    q = "Reference date: 2145-12-19. Which route was used for the last furosemide prescription since 2145?"
+    out = run(db, q, call("get_values", agg="latest", concepts=["furosemide"], kind="med_request", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="route"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: IV")
