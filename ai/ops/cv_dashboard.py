@@ -304,7 +304,7 @@ def build_plan(S: dict, K: dict, G: dict) -> list[dict]:
     ver_st = "done" if v.get("final") else ("running" if sp.get("sample_confirmation.py verify", 0) else "stalled")
     rr = [(k, S.get(k) or {}) for k in ("rerank_minilm", "rerank_bge")]
     rr_done = all(x.get("done") for _, x in rr)
-    rr_rows = sum(min(x.get("rows", 0), 463) for _, x in rr)
+    rr_rows = sum(min(x.get("rows", 0), 150) for _, x in rr)
     rr_st = "done" if rr_done else ("running" if sp.get("eval.retrieval_wins", 0) else ("stalled" if rr_rows else "pending"))
     frozen = bool(G.get("freeze_tags"))
     ra = S.get("recall_alarge") or {}
@@ -320,7 +320,7 @@ def build_plan(S: dict, K: dict, G: dict) -> list[dict]:
                   note=" | ".join(K.get("setup_tail") or K.get("setup_error_tail") or [])),
              task("Serve MedGemma 2 + smoke (real tool call)", "Kaggle", serve_st, "10-20 min",
                   note=" | ".join(K.get("serve_tail") or [])),
-             task("Reranker choice on dev (MiniLM, bge)", "Studio", rr_st, "~1-2 h CPU", rr_rows, 926, key="rerank"),
+             task("Reranker choice on dev, first 150 questions (MiniLM, bge)", "Studio", rr_st, "~2 h CPU", rr_rows, 300, key="rerank"),
              task("Freeze rag-v2 (tag)", "laptop", "done" if frozen else "pending", "10 min",
                   note=", ".join(G.get("freeze_tags") or [])),
          ]},
