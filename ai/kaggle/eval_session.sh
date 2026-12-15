@@ -162,7 +162,8 @@ serve() {
   if ! curl -sf http://127.0.0.1:8000/health > /dev/null; then
     LD_LIBRARY_PATH="$SCRATCH/llama:${LD_LIBRARY_PATH:-}" nohup "$SCRATCH/llama/llama-server" -m "$gguf" \
       --alias "$SERVED" --host 127.0.0.1 --port 8000 --jinja -ngl 999 --split-mode layer --tensor-split 1,1 \
-      -c "$((CTX * PARALLEL))" --parallel "$PARALLEL" --seed 0 > "$SCRATCH/llama.log" 2>&1 &
+      -c "$((CTX * PARALLEL))" --parallel "$PARALLEL" --seed 0 \
+      --chat-template-kwargs '{"enable_thinking": false}' > "$SCRATCH/llama.log" 2>&1 &
     echo $! > "$SCRATCH/llama.pid"
     for _ in $(seq 1 600); do curl -sf http://127.0.0.1:8000/health > /dev/null && break; sleep 2; done
   fi
