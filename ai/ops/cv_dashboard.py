@@ -155,7 +155,8 @@ for d in glob.glob("/proc/[0-9]*/cmdline"):
     except OSError: continue
     n += " -m eval.run " in c
 r["eval_procs"] = n
-lg = {"setup": tail(W + "/setup.log", 14, keep=False), "serve": tail(W + "/serve.log", 10, keep=False)}
+lg = {} if r["setup_done"] else {"setup": tail(W + "/setup.log", 14, keep=False)}   # hidden once setup is done
+lg["serve"] = tail(W + "/serve.log", 10, keep=False)
 for f in sorted(glob.glob(W + "/results/*/*.log"), key=os.path.getmtime)[-2:]:
     lg[f.split("/results/")[1]] = tail(f)
 r["logs"] = {k: v for k, v in lg.items() if v}
