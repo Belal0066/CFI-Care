@@ -397,3 +397,46 @@ def test_attribute_field_missing_on_the_row_is_rejected(adb):       # guard: no 
     out = run(adb, q, call("list_events", kind="encounter_hosp", limit=1),
               fin(kind="value", call="C1", rows=["E1"], field="admission_type"), fin(kind="value", call="C1", rows=["E1"], field="admission_type"))
     assert out["abstained"] and any("no admission_type" in p for p in out["verifier"][0]["problems"])
+
+
+# ---- group 3 (2026-12-15): links rebuilt into the table. dev: "organism in my first STOOL test", "organism in the
+#      last BLOOD CULTURE test" (organisms had no link to their test); "how many medications were prescribed" counts
+#      different Medication resources (dev gold 116/42/19 vs our distinct names 94/37/26).
+
+ORG_ROWS = [
+    ("pat-aaaa", "Observation", "o1", "micro_org", "CLOSTRIDIUM DIFFICILE", None, None, None, "2137-02-01T09:00:00", None, None, None, '{"derived_from": "m1"}'),
+    ("pat-aaaa", "Observation", "o2", "micro_org", "STAPH AUREUS COAG +", None, None, None, "2137-02-03T09:00:00", None, None, None, '{"derived_from": "m2"}'),
+    ("pat-aaaa", "MedicationRequest", "r1", "med_request", "Furosemide", None, None, None, "2138-01-01T10:00:00", None, None, "IV", '{"med_ref": "med-furo-40-iv"}'),
+    ("pat-aaaa", "MedicationRequest", "r2", "med_request", "Furosemide", None, None, None, "2138-01-02T10:00:00", None, None, "PO", '{"med_ref": "med-furo-20-po"}'),
+    ("pat-aaaa", "MedicationRequest", "r3", "med_request", "Furosemide", None, None, None, "2138-01-03T10:00:00", None, None, "IV", '{"med_ref": "med-furo-40-iv"}'),
+]
+
+
+@pytest.fixture()
+def odb(adb):
+    con = sqlite3.connect(adb)
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", ORG_ROWS)
+    con.commit()
+    return adb
+
+
+def test_organism_by_the_specimen_of_its_test(odb):
+    t = PatientTools("pat-aaaa", odb)
+    r = t.list_events("micro_org", where={"specimen": "URINE"})
+    assert [x["concept"] for x in r["rows"]] == ["CLOSTRIDIUM DIFFICILE"]
+    assert r["rows"][0]["extra"]["specimen"] == "URINE" and r["rows"][0]["extra"]["test"] == "URINE CULTURE"
+    q = "Reference date (for relative-time interpretation): 2140-01-01.\nWhich organism was found in my last BLOOD CULTURE microbiology test?"
+    out = run(odb, q, call("get_values", agg="latest", kind="micro_org", where={"specimen": "BLOOD CULTURE"}),
+              fin(kind="value", call="C1", rows=["E1"], field="name"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: STAPH AUREUS COAG +")
+
+
+def test_distinct_counts_medication_resources(odb):
+    t = PatientTools("pat-aaaa", odb)
+    r = t.get_values("distinct", kind="med_request", window={"from": "2138-01-01", "to": "2138-12-31"})
+    assert r["distinct_count"] == 2 and r["names"] == ["Furosemide"]      # two Furosemide products, one name
+
+
+def test_distinct_without_medication_links_counts_names(db):          # guard: rows built before the rebuild
+    r = PatientTools("pat-aaaa", db).get_values("distinct", kind="med_request", window={"from": "2145-01-01"})
+    assert r["distinct_count"] == 2

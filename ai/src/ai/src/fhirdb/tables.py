@@ -106,6 +106,8 @@ def row_for(r: dict, kind: str, ctx) -> Optional[tuple]:
             extra["ref_high"] = (rr.get("high") or {}).get("value")
         if r.get("specimen"):
             extra["specimen_id"] = _ref_id(r.get("specimen"))
+        if r.get("derivedFrom"):      # organism -> its microbiology test; susceptibility -> its organism
+            extra["derived_from"] = _ref_id((r.get("derivedFrom") or [{}])[0])
     elif t in ("MedicationRequest", "MedicationAdministration", "MedicationDispense", "MedicationStatement"):
         concept = _med_name(r, ctx)
         codes = [c.get("code") for c in ((r.get("medicationCodeableConcept") or {}).get("coding") or []) if c.get("code")]
@@ -118,6 +120,8 @@ def row_for(r: dict, kind: str, ctx) -> Optional[tuple]:
         codes += rev.get(concept or "", [])[:3]
         if codes:
             extra["codes"] = list(dict.fromkeys(codes))
+        if r.get("medicationReference"):   # the Medication resource (one product), for "how many medications"
+            extra["med_ref"] = _ref_id(r.get("medicationReference"))
         if t == "MedicationRequest":
             di = (r.get("dosageInstruction") or [{}])[0]
             vnum, unit = _qty(((di.get("doseAndRate") or [{}])[0]).get("doseQuantity"))

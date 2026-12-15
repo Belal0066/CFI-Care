@@ -209,10 +209,11 @@ class PatientTools:
                 if not isinstance(v, str) or not v.strip():
                     raise ToolError(f"where.{k} must be the attribute's text, not {json.dumps(v)}")
                 v = v.strip().upper()
-                if k == "specimen":
-                    sql.append("json_extract(extra, '$.specimen_id') IN (SELECT resource_id FROM events WHERE "
-                               "patient_id = ? AND kind = 'specimen' AND upper(concept) = ?)")
-                    args += [self._pid, v]
+                if k == "specimen":   # the record's own specimen, or (organisms) the specimen of the test it came from
+                    spec = "SELECT resource_id FROM events WHERE patient_id = ? AND kind = 'specimen' AND upper(concept) = ?"
+                    sql.append(f"(json_extract(extra, '$.specimen_id') IN ({spec}) OR json_extract(extra, '$.derived_from') IN "
+                               f"(SELECT resource_id FROM events WHERE patient_id = ? AND json_extract(extra, '$.specimen_id') IN ({spec})))")
+                    args += [self._pid, v, self._pid, self._pid, v]
                 elif k == "care_unit":
                     sql.append("EXISTS (SELECT 1 FROM json_each(json_extract(extra, '$.units')) WHERE upper(value) = ?)")
                     args.append(v)
@@ -288,6 +289,18 @@ class PatientTools:
             if d.get("extra"):
                 d["extra"] = json.loads(d["extra"])
             out.append({k: v for k, v in d.items() if v is not None})
+        # organisms: the test they came from, by name, and that test's specimen
+        tests = {r["extra"]["derived_from"] for r in out if isinstance(r.get("extra"), dict) and r["extra"].get("derived_from")}
+        if tests:
+            qs = ",".join("?" * len(tests))
+            info = {t: (c, json.loads(x or "{}").get("specimen_id")) for t, c, x in self._con.execute(
+                f"SELECT resource_id, concept, extra FROM events WHERE patient_id = ? AND resource_id IN ({qs})", [self._pid, *tests])}
+            for r in out:
+                t = (r.get("extra") or {}).get("derived_from") if isinstance(r.get("extra"), dict) else None
+                if t in info:
+                    r["extra"]["test"] = info[t][0]
+                    if info[t][1] and not r["extra"].get("specimen_id"):
+                        r["extra"]["specimen_id"] = info[t][1]
         ids = {r["extra"]["specimen_id"] for r in out if isinstance(r.get("extra"), dict) and r["extra"].get("specimen_id")}
         if ids:   # the specimen a test was run on, by name (Observation.specimen -> Specimen.type)
             qs = ",".join("?" * len(ids))
@@ -322,7 +335,10 @@ class PatientTools:
         if agg == "distinct":   # distinct concept names (e.g. distinct medications), with their first record
             names = [r[0] for r in self._con.execute(
                 f"SELECT concept FROM events WHERE {w} AND concept IS NOT NULL GROUP BY concept ORDER BY MIN(time_local)", a)]
-            res["distinct_count"], res["names"] = len(names), names[:MAX_ROWS]
+            # different medications = different Medication resources (products); records without one count by name
+            n_distinct = self._con.execute(f"SELECT COUNT(DISTINCT coalesce(json_extract(extra, '$.med_ref'), concept)) "
+                                           f"FROM events WHERE {w} AND concept IS NOT NULL", a).fetchone()[0]
+            res["distinct_count"], res["names"] = n_distinct, names[:MAX_ROWS]
         if agg in ("count", "distinct") or n == 0:
             return self._log("get_values", {"agg": agg, "concepts": concepts, "kind": kind, "window": window}, res)
         if agg in ("latest", "first"):
