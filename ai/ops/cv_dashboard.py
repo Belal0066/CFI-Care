@@ -400,29 +400,29 @@ function hhmm(t){return new Date(t*1000).toLocaleTimeString([], {hour:"2-digit",
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 const CH={};  // chart id -> {series, xs, x0, x1, ymax, unit}
 function chart(id,title,unit,rows,cols,names,colors,ymaxFixed,ref){
-  const W=520,Hh=120,L=34,R=92,T=6,B=18;
+  const W=Math.max(280,Math.round(document.getElementById(id)?.clientWidth||300)),Hh=120,L=30,R=96,T=6,B=16;
   const pts=cols.map(c=>rows.filter(r=>r[c]!=null).map(r=>[r[0],r[c]]));
   const all=pts.flat();
   const last=pts.map(p=>p.length?p[p.length-1][1]:null);
   const val=names.map((n,i)=>last[i]==null?"":(names.length>1?`${n} `:"")+`${last[i]}${unit}`).filter(Boolean).join(" · ");
-  if(!all.length)return `<div class=chart><h3>${title}</h3><p class=val>no samples yet</p><svg viewBox="0 0 ${W} ${Hh}"></svg></div>`;
+  if(!all.length)return `<div class=chart><h3>${title}</h3><p class=val>no samples yet</p><svg id="${id}" style="height:${Hh}px"></svg></div>`;
   const x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0]),x0+60);
   let ymax=ymaxFixed||Math.max(...all.map(p=>p[1]),ref||0)*1.15||1;
-  const nice=[1,2,2.5,5,10];const mag=Math.pow(10,Math.floor(Math.log10(ymax)));ymax=nice.map(n=>n*mag).find(v=>v>=ymax)||ymax;
+  if(!ymaxFixed){const nice=[1,2,2.5,5,10];const mag=Math.pow(10,Math.floor(Math.log10(ymax)));ymax=nice.map(n=>n*mag).find(v=>v>=ymax)||ymax}
   const X=t=>L+(t-x0)/(x1-x0)*(W-L-R),Y=v=>T+(1-v/ymax)*(Hh-T-B);
-  let g="";for(const f of [0,.5,1]){const y=Y(ymax*f);g+=`<line x1=${L} x2=${W-R} y1=${y} y2=${y} stroke="${css('--grid')}"/><text x=${L-4} y=${y+4} text-anchor=end font-size=10 fill="${css('--mute')}">${+(ymax*f).toFixed(1)}</text>`}
+  let g="";for(const f of [0,.5,1]){const y=Y(ymax*f);g+=`<line x1=${L} x2=${W-R} y1=${y} y2=${y} stroke="${css('--grid')}" /><text x=${L-4} y=${y+4} text-anchor=end font-size=10 fill="${css('--mute')}">${+(ymax*f).toFixed(1)}</text>`}
   g+=`<text x=${L} y=${Hh-2} font-size=10 fill="${css('--mute')}">${hhmm(x0)}</text><text x=${W-R} y=${Hh-2} text-anchor=end font-size=10 fill="${css('--mute')}">${hhmm(x1)}</text>`;
-  if(ref){const y=Y(ref);g+=`<line x1=${L} x2=${W-R} y1=${y} y2=${y} stroke="${css('--mute')}" stroke-dasharray="3 3"/><text x=${W-R+4} y=${y+3} font-size=10 fill="${css('--mute')}">${ref} cores</text>`}
+  if(ref){const y=Y(ref);g+=`<line x1=${L} x2=${W-R} y1=${y} y2=${y} stroke="${css('--mute')}" stroke-dasharray="3 3" /><text x=${W-R+4} y=${y+3} font-size=10 fill="${css('--mute')}">${ref} cores</text>`}
   const ends=[];
   pts.forEach((p,i)=>{if(!p.length)return;const d=p.map((q,k)=>(k?"L":"M")+X(q[0]).toFixed(1)+" "+Y(q[1]).toFixed(1)).join(" ");
-    g+=`<path d="${d}" fill=none stroke="${css(colors[i])}" stroke-width=2 stroke-linejoin=round stroke-linecap=round/>`;
-    const q=p[p.length-1];g+=`<circle cx=${X(q[0])} cy=${Y(q[1])} r=3 fill="${css(colors[i])}" stroke="${css('--card')}" stroke-width=2/>`;ends.push([Y(q[1]),`${names[i]} ${q[1]}${unit}`])});
+    g+=`<path d="${d}" fill=none stroke="${css(colors[i])}" stroke-width=2 stroke-linejoin=round stroke-linecap=round />`;
+    const q=p[p.length-1];g+=`<circle cx=${X(q[0])} cy=${Y(q[1])} r=3 fill="${css(colors[i])}" stroke="${css('--card')}" stroke-width=2 />`;ends.push([Y(q[1]),`${names[i]} ${q[1]}${unit}`])});
   ends.sort((a,b)=>a[0]-b[0]);for(let k=1;k<ends.length;k++)if(ends[k][0]-ends[k-1][0]<12)ends[k][0]=ends[k-1][0]+12;
   for(const [y,t] of ends)g+=`<text x=${W-R+8} y=${y+4} font-size=11 fill="${css('--ink')}">${esc(t)}</text>`;
-  g+=`<line class=xh x1=0 x2=0 y1=${T} y2=${Hh-B} stroke="${css('--mute')}" visibility=hidden/><rect x=${L} y=0 width=${W-L-R} height=${Hh} fill=transparent data-c="${id}"/>`;
+  g+=`<line class=xh x1=0 x2=0 y1=${T} y2=${Hh-B} stroke="${css('--mute')}" visibility=hidden /><rect x=${L} y=0 width=${W-L-R} height=${Hh} fill=transparent data-c="${id}" />`;
   CH[id]={pts,names,unit,x0,x1,L,R,W};
   const tbl=rows.slice(-12).map(r=>`<tr><td>${hhmm(r[0])}</td>${cols.map(c=>`<td>${r[c]??""}</td>`).join("")}</tr>`).join("");
-  return `<div class=chart><h3>${title}</h3><p class=val>${esc(val)}</p><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" id="${id}">${g}</svg><details><summary>data</summary><table class=data><tr><td>time</td>${names.map(n=>`<td>${esc(n)}</td>`).join("")}</tr>${tbl}</table></details></div>`;
+  return `<div class=chart><h3>${title}</h3><p class=val>${esc(val)}</p><svg viewBox="0 0 ${W} ${Hh}" id="${id}" style="height:${Hh}px">${g}</svg><details><summary>data</summary><table class=data><tr><td>time</td>${names.map(n=>`<td>${esc(n)}</td>`).join("")}</tr>${tbl}</table></details></div>`;
 }
 document.addEventListener("mousemove",e=>{const tip=document.getElementById("tip");const r=e.target.closest&&e.target.closest("rect[data-c]");
   document.querySelectorAll("line.xh").forEach(l=>l.setAttribute("visibility","hidden"));
