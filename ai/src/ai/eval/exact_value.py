@@ -424,7 +424,8 @@ def cmd_score(a) -> int:
     types = json.loads(a.types.read_text())
     vocab = Vocab(json.loads(a.vocab.read_text()))
     items = {r["id"]: r for r in _jl(a.items)}
-    rows = _jl(a.rows)
+    # Keep the last row per id: a resumed run retries errored items by appending (same rule as score.py).
+    rows = list({r["id"]: r for r in _jl(a.rows)}.values())
     out = []
     for row in rows:
         it = items[row["id"]]

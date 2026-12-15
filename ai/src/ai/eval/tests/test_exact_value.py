@@ -131,3 +131,22 @@ def test_gold_as_answer_scores_one_on_dev_shapes():
     ]
     for gold, spec, tmpl, ans in plain:
         assert s(ans, gold, spec, tmpl)["correct"] == 1, (gold, ans)
+
+
+def test_score_keeps_the_last_row_per_id(tmp_path):
+    """A crashed item rerun on resume appends a second row; only the newest one is scored (as score.py does)."""
+    import argparse
+
+    from eval.exact_value import cmd_score
+    w = lambda p, rows: p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    w(tmp_path / "items.jsonl", [{"id": "a", "answer": "[116]", "question_template_id": "x", "question": "q"},
+                                 {"id": "b", "answer": "[5]", "question_template_id": "x", "question": "q"}])
+    w(tmp_path / "rows.jsonl", [{"id": "a", "error": "mcp_search: ConnectError"}, {"id": "b", "answer": "5"},
+                                {"id": "a", "answer": "116"}])
+    (tmp_path / "types.json").write_text(json.dumps({"x": {**T("count"), "breakdown": "S"}}))
+    (tmp_path / "vocab.json").write_text("{}")
+    a = argparse.Namespace(items=tmp_path / "items.jsonl", rows=tmp_path / "rows.jsonl", types=tmp_path / "types.json",
+                           vocab=tmp_path / "vocab.json", out=tmp_path / "out.jsonl")
+    assert cmd_score(a) == 0
+    out = [json.loads(l) for l in (tmp_path / "out.jsonl").read_text().splitlines()]
+    assert sorted((r["id"], r["status"], r["correct"]) for r in out) == [("a", "ok", 1), ("b", "ok", 1)]
