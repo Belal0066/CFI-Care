@@ -221,7 +221,7 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
         elif f == "value" and NAME_Q.search(qt) and not re.search(r"\b(?:value|result|measurement|level|amount|dose|weight|how much)\b", qt, re.I):
             p.append("the question asks for a name: answer with field=name")
         want = _wants(qs)
-        if want and kind == "value":
+        if want and kind in ("value", "list"):      # a list answer to "the last ..." must be the last rows too
             p += _order_problems(want, tool, args, res, [own[h] for h in rows])
         return p
     if kind == "count":

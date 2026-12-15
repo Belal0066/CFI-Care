@@ -490,3 +490,32 @@ def test_category_word_given_as_concept_still_shapes_the_question(db):
     out = run(db, q, call("get_values", agg="latest", concepts=["lab"], kind="lab", window={"from": "2145-01-01"}),
               fin(kind="value", call="C1", rows=["E1"], field="value"), fin(kind="value", call="C1", rows=["E1"], field="name"))
     assert "asks for a name" in out["verifier"][0]["problems"][0] and out["answer"].startswith("Answer: Potassium")
+
+
+# ---- candidate run (2421a52) on dev: "When was the last time I had a Chest Tube #1 output until yesterday?"
+#      answered as kind=list with one row taken from an oldest-first list (the order check only ran for kind=value),
+#      after concepts=["Chest Tube #1 output"] matched nothing (the record name is "Chest Tube #1").
+
+def test_order_check_applies_to_lists_too(db):
+    q = "Reference date: 2145-12-19. When was the last potassium measured since 2145?"
+    out = run(db, q, call("list_events", kind="lab", order="oldest", limit=1, window={"from": "2145-01-01"}),
+              fin(kind="list", call="C1", rows=["E1"], field="time"), fin(kind="list", call="C1", rows=["E1"], field="time"))
+    assert out["abstained"] and any("latest" in p for p in out["verifier"][0]["problems"])
+
+
+def test_list_of_rows_tied_at_the_extreme_passes(db):                 # guard: several organisms of the last test
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO events VALUES ('pat-aaaa','Observation','a12','lab','Sodium',140,NULL,'mEq/L','2145-12-09T03:46:00',NULL,NULL,NULL,NULL)")
+    con.commit()
+    q = "Reference date: 2145-12-19. Which lab tests were taken last since 2145?"
+    out = run(db, q, call("get_values", agg="all", kind="lab", window={"from": "2145-01-01"}),
+              fin(kind="list", call="C1", rows=["E1", "E2"], field="name"))
+    assert not out["abstained"], out["verifier"]
+
+
+def test_category_word_inside_a_concept_name_is_ignored_for_matching(db):
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO events VALUES ('pat-aaaa','Observation','a13','output','Chest Tube #1',100,NULL,'ml','2145-12-07T09:00:00',NULL,NULL,NULL,NULL)")
+    con.commit()
+    r = PatientTools("pat-aaaa", db).get_values("latest", concepts=["Chest Tube #1 output"], kind="output")
+    assert r["count"] == 1 and r["concepts"]["Chest Tube #1 output"]["resolved"] == ["Chest Tube #1"]

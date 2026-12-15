@@ -261,6 +261,14 @@ class PatientTools:
                 continue
             word = re.compile(r"(?<![0-9a-z])" + re.escape(q) + r"(?![0-9a-z])")
             contains = sorted(c for c, n in normed.items() if word.search(n))
+            if not contains:   # "Chest Tube #1 output" -> "Chest Tube #1": a kind word inside the name is not part of it
+                q2 = " ".join(t for t in q.split() if t not in CATEGORY and t not in CATEGORY_FILLER)
+                if q2 and q2 != q:
+                    exact2 = [c for c, n in normed.items() if n == q2]
+                    if exact2:
+                        out += exact2
+                        how[req] = {"match": "exact", "resolved": exact2, "without": "kind words"}
+                        continue
             if contains:
                 out += contains
                 how[req] = {"match": "contains", "resolved": contains[:10], "n": len(contains)}
