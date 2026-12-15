@@ -32,7 +32,7 @@ NOT_FOUND_PREFIX = "Not in this record."
 
 SYSTEM_PROMPT = """You answer questions about ONE patient's hospital record using tools. The patient is already selected; never ask for or mention a patient id.
 
-Tools: get_values (values of a concept: agg latest|first|min|max|count|distinct|mean|trend|all), exists (is there any record), list_events (events of one kind, newest first or order=oldest), search_records (free-text search). Kinds: lab, chart (bedside charting and vitals), vital_ed, micro_test, micro_org, micro_susc, output, input (ICU intake), med_request (prescriptions), med_admin, dispense, med_statement, condition (diagnoses), procedure, encounter_hosp, encounter_icu, encounter_ed, specimen. Medication tools take an optional route (PO, IV, IM, NG, TD, ...).
+Tools: patient_info (gender and birth date), get_values (values of a concept: agg latest|first|min|max|count|distinct|mean|trend|all), exists (is there any record), list_events (events of one kind, newest first or order=oldest), search_records (free-text search). Kinds: lab, chart (bedside charting and vitals), vital_ed, micro_test, micro_org, micro_susc, output, input (ICU intake), med_request (prescriptions), med_admin, dispense, med_statement, condition (diagnoses), procedure, encounter_hosp, encounter_icu, encounter_ed, specimen. Medication tools take an optional route (PO, IV, IM, NG, TD, ...).
 
 Rules:
 - Use the tools; do not answer from memory. Call at most 4 tools. Each result has a call_id (C1, C2, ...) and its rows have handles (E1, E2, ...).
@@ -100,10 +100,11 @@ class RecordAgent:
         self._memo[key] = obs
         return obs
 
-    def _recheck(self, concepts: list, window: Optional[dict]) -> int:
-        """Records of the same concepts in ANY kind (same window): an absence in one kind may be a record in another."""
+    def _recheck(self, concepts: Optional[list], window: Optional[dict], kind: Optional[str] = None) -> int:
+        """Records of the same concepts in ANY kind, or of a given kind (same window): an absence in one kind may be
+        a record in another."""
         try:
-            return self.tools.exists(concepts=concepts, kind=None, window=window)["count"]
+            return self.tools.exists(concepts=concepts, kind=kind, window=window)["count"]
         except ToolError:
             return 0
 

@@ -73,6 +73,9 @@ CATEGORY_FILLER = {"medication", "medications", "med", "meds", "drug", "drugs", 
 ROUTE_WORDS = {"po", "iv", "im", "ng", "td", "sc", "sl", "pr", "inh", "ivpb", "subq"}
 
 
+_CODE = re.compile(r"(?=[A-Z0-9/._+-]*[A-Z0-9]{2})(?:[A-Z0-9][A-Z0-9/._+-]{1,}|\d{5,})")   # MVI, FURO40I, 00409672924
+
+
 def split_categories(concepts: Optional[list], kind: Optional[str], route: Optional[str]):
     """(concepts, kind, route, category_terms): concepts made only of category words leave the concept list and set
     the kind (when unset) and the route (when a route code is among them)."""
@@ -132,6 +135,9 @@ _CONCEPTS = {"type": "array", "items": {"type": "string"},
              "description": "Clinical concept names as a clinician would say them, e.g. [\"hemoglobin\"]."}
 _KIND = {"type": "string", "enum": KINDS, "description": "Kind of record, when known."}
 TOOL_SCHEMAS = [
+    {"type": "function", "function": {
+        "name": "patient_info", "description": "This patient's gender and birth date.",
+        "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "get_values", "description": "Values of a concept for this patient: latest, first, min, max, count, distinct (number of different names, e.g. medications), mean, trend or all.",
         "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW,
@@ -233,12 +239,16 @@ class PatientTools:
             if contains:
                 out += contains
                 how[req] = {"match": "contains", "resolved": contains[:10], "n": len(contains)}
-            elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/._-]{2,}", req.strip()) and any(ch.isdigit() for ch in req):
-                # a drug code (formulary code or NDC), as some questions name drugs
-                w2, a2 = self._where(kind, None, None)
-                by_code = sorted({r[0] for r in self._con.execute(
-                    f"SELECT DISTINCT concept FROM events WHERE {w2} AND extra LIKE ? AND concept IS NOT NULL",
-                    a2 + [f'%"{req.strip()}"%'])})
+            elif "--" in req or _CODE.fullmatch(req.strip()):
+                # a drug code (formulary code or NDC, e.g. FURO40I, MVI), or a composite Medication name
+                # "Name--CODE--NDC_Package--..." as some questions write drugs: match any of its codes, else its name
+                parts = [x.strip() for x in req.split("--") if x.strip()]
+                codes = [x for x in parts if _CODE.fullmatch(x)] + [x.split("_")[0] for x in parts if "_" in x]
+                by_code = sorted({r[0] for code in codes for r in self._con.execute(
+                    f"SELECT DISTINCT concept FROM events WHERE {w} AND extra LIKE ? AND concept IS NOT NULL",
+                    a + [f'%"{code}"%'])})
+                if not by_code and len(parts) > 1:
+                    by_code = [c for c, n in normed.items() if n == _norm(parts[0])]
                 how[req] = {"match": "code" if by_code else "none", "resolved": by_code}
                 out += by_code
             else:
@@ -360,6 +370,12 @@ class PatientTools:
                  "time": g.date_issued} for g in groups]
         return self._log("search_records", {"query": query, "kind": kind, "window": window}, {"count": len(rows), "rows": rows, "kind": kind,
                                                                                        "window": resolve_window(window)})
+
+    def patient_info(self) -> dict:
+        """This patient's gender and birth date (the Patient resource)."""
+        g, b = self._con.execute("SELECT gender, birth_date FROM patients WHERE patient_id = ?", (self._pid,)).fetchone() or (None, None)
+        row = {k: v for k, v in {"handle": self._handle(self._pid), "concept": "Patient", "gender": g, "birth_date": b}.items() if v}
+        return self._log("patient_info", {}, {"count": 1, "rows": [row], "kind": "patient"})
 
     def call(self, name: str, arguments: dict) -> dict:
         """Dispatch one LLM tool call. Unknown tools or arguments raise ToolError (counted as tool errors)."""

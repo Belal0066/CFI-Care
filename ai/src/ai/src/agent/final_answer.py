@@ -30,7 +30,11 @@ from typing import Callable, Optional
 from src.agent.when import window_for
 
 KINDS = ["value", "list", "count", "boolean", "not_in_record", "cannot_determine"]
-FIELDS = {"value": None, "time": "time_local", "end_time": "time_end_local", "name": "concept", "route": "route"}
+FIELDS = {"value": None, "time": "time_local", "end_time": "time_end_local", "name": "concept", "route": "route",
+          "gender": "gender", "birth_date": "birth_date"}
+FIELD_ALIASES = {"value_num": "value", "value_text": "value", "concept": "name", "time_local": "time",
+                 "time_end_local": "end_time"}          # the row's own column names, as models often give them
+MED_KINDS = ("med_request", "med_admin", "input", "dispense", "med_statement")
 
 FINAL_SCHEMA = {"type": "function", "function": {
     "name": "final_answer",
@@ -53,10 +57,15 @@ WANT = [("first", re.compile(r"\b(?:first|earliest|initial)\b", re.I)),
 COUNT_Q = re.compile(r"\b(?:how many|number of|count|quantity of|total number)\b", re.I)
 YESNO_Q = re.compile(r"^\W*(?:has|have|had|did|does|do|is|was|were|are)\b|\bwas it\b|\bwere they\b|"
                      r"^\W*check (?:if|whether)\b", re.I)
+# "Can you tell me / Do you know / Could you check ..." wraps the real question: if/whether -> yes/no, wh- -> not
+WRAPPER = re.compile(r"^\W*(?:can|could|would|will|do|did)\s+you\s+(?:please\s+)?(?:tell me|know|let me know|check|"
+                     r"find out|confirm|determine|identify|specify|say|see)\b\s*", re.I)
+WH = re.compile(r"^\W*(?:what|when|which|how|who|where|whose)\b", re.I)
+IFQ = re.compile(r"^\W*(?:if|whether)\b", re.I)
 TIME_Q = re.compile(r"\b(?:since|until|before|after|ago|yesterday|today|during|between|"
                     r"(?:this|last) (?:year|month|week))\b|\bin \d{4}\b|\b\d{1,2}/\d{4}\b|\b\d{1,2}/\d{1,2}/\d{4}\b", re.I)
 KIND_CUES = [(re.compile(r"\bprescri", re.I), {"med_request"}),
-             (re.compile(r"\b(?:administered|given|intakes?)\b", re.I), {"med_admin", "input"}),
+             (re.compile(r"\b(?:administered|given|intakes?)\b", re.I), set(MED_KINDS)),
              (re.compile(r"\bdiagnos", re.I), {"condition"}),
              (re.compile(r"\b(?:microbiolog|cultures?\b|organisms?\b|swab)", re.I), {"micro_test", "micro_org", "micro_susc", "specimen"}),
              (re.compile(r"\blab(?:oratory)?\b", re.I), {"lab"}),
@@ -67,6 +76,32 @@ STOP = {"the", "and", "of", "for", "with", "unspecified", "test", "tests", "leve
 
 def _question(q: str) -> str:
     return REF_LINE.sub("", q or "").strip()
+
+
+def _yes_no(q: str) -> bool:
+    m = WRAPPER.match(q)
+    if m:
+        rest = q[m.end():]
+        return bool(IFQ.match(rest)) or (not WH.match(rest) and bool(YESNO_Q.match(rest)))
+    return bool(YESNO_Q.search(q))
+
+
+def _without(q: str, names: list) -> str:
+    """The question with the concept names it mentions removed (their words must not set the question's shape)."""
+    for n in sorted({str(x) for x in names if x}, key=len, reverse=True):
+        q = re.sub(re.escape(n), " ", q, flags=re.I)
+    return q
+
+
+def _stems(s: str) -> set[str]:
+    return {t[:5] for t in _tokens(s)}
+
+
+def _concept_named(q: str, requested: list, res: dict) -> bool:
+    """The call's concept is the question's: a resolved name, or a requested name (any word form, or a code) is in it."""
+    if any(_tokens(n) & _tokens(q) or n.casefold() in q.casefold() for n in _resolved(res)):
+        return True
+    return any(str(r).casefold() in q.casefold() or (_stems(str(r)) and _stems(str(r)) <= _stems(q)) for r in requested or [])
 
 
 def _tokens(s: str) -> set[str]:
@@ -119,11 +154,14 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
     if c is None:
         return [f"call {fa.get('call')!r} is not one of the tool calls made ({', '.join(calls) or 'none'})"]
     res, args, tool = c["result"], c["args"], c["tool"]
+    if fa.get("field") in FIELD_ALIASES:
+        fa["field"] = FIELD_ALIASES[fa["field"]]
     p: list[str] = []
-    # shape of the question
-    if COUNT_Q.search(q) and kind not in ("count", "not_in_record"):
+    # shape of the question (the concept's own words, e.g. "Reticulocyte Count", do not count)
+    qs = _without(q, list(args.get("concepts") or []) + _resolved(res))
+    if COUNT_Q.search(qs) and kind not in ("count", "not_in_record"):
         p.append("the question asks how many: answer with kind=count from a count/distinct/list call")
-    if YESNO_Q.search(q) and kind not in ("boolean", "not_in_record"):
+    if _yes_no(qs) and kind not in ("boolean", "not_in_record"):
         p.append("the question is a yes/no question: answer with kind=boolean")
     # time restriction: the window computed from the question's phrase, exactly; else at least some window
     want_w = window_for(question)
@@ -135,7 +173,7 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
         p.append("the question is restricted in time, but the referenced call has no window")
     # concepts named in the question
     names = _resolved(res)
-    if names and not any(_tokens(n) & _tokens(q) or n.casefold() in q.casefold() for n in names):
+    if names and not _concept_named(q, args.get("concepts") or [], res):
         p.append(f"the call's concept {names[:3]} is not the concept the question names")
     # record kind
     if res.get("kind") or args.get("kind"):
@@ -144,6 +182,8 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
         if cued and k not in set().union(*cued):
             p.append(f"the question's wording does not fit record kind {k!r}")
     if kind in ("value", "list"):
+        if tool == "patient_info" and fa.get("field") in ("gender", "birth_date"):
+            p = [x for x in p if "time phrase" not in x and "restricted in time" not in x]
         rows = fa.get("rows") or []
         field = fa.get("field")
         if not rows:
@@ -158,7 +198,7 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
             return p
         if any(_field_value(own[h], field) in (None, "") for h in rows):
             p.append(f"the referenced rows have no {field}")
-        want = _wants(q)
+        want = _wants(qs)
         if want and kind == "value":
             p += _order_problems(want, tool, args, res, [own[h] for h in rows])
         return p
@@ -177,6 +217,13 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
         p.append("not_in_record needs an exists call that returned 0")
     if (kind == "not_in_record" or n == 0):
         concepts = args.get("concepts")
+        k = res.get("kind") or args.get("kind")
+        if not concepts and k in MED_KINDS and recheck is not None:
+            # a medication may be recorded as an order, an administration, an ICU input or a dispense
+            m = sum(recheck(None, args.get("window"), o) for o in MED_KINDS if o != k)
+            if m:
+                p.append(f"there are {m} record(s) in the other medication record kinds in that window "
+                         f"({', '.join(o for o in MED_KINDS if o != k)}); look there before answering no")
         if concepts and recheck is not None:
             m = recheck(concepts, args.get("window"))
             if m:

@@ -15,11 +15,14 @@ ROWS = [  # patient, type, id, kind, concept, num, text, unit, time, end, enc, r
     ("pat-aaaa", "Observation", "a1", "lab", "Potassium", 3.9, None, "mEq/L", "2145-12-01T05:00:00", None, None, None),
     ("pat-aaaa", "Observation", "a2", "lab", "Potassium", 4.3, None, "mEq/L", "2145-12-09T03:46:00", None, None, None),
     ("pat-aaaa", "Observation", "a3", "chart", "Daily Weight", 40.0, None, "kg", "2145-12-02T08:00:00", None, None, None),
-    ("pat-aaaa", "MedicationRequest", "a4", "med_request", "Furosemide", None, None, None, "2145-12-03T10:00:00", None, None, "IV"),
+    ("pat-aaaa", "MedicationRequest", "a4", "med_request", "Furosemide", 40.0, None, "mg", "2145-12-03T10:00:00", None, None, "IV", '{"codes": ["FURO40I"]}'),
     ("pat-aaaa", "MedicationRequest", "a5", "med_request", "Furosemide", None, None, None, "2145-12-04T10:00:00", None, None, "IV"),
     ("pat-aaaa", "MedicationRequest", "a6", "med_request", "Warfarin", None, None, None, "2145-12-05T10:00:00", None, None, "PO"),
     ("pat-aaaa", "Condition", "a7", "condition", "Anxiety state, unspecified", None, None, None, "2145-12-08T19:47:00", None, None, None),
     ("pat-bbbb", "Observation", "b1", "lab", "Potassium", 6.1, None, "mEq/L", "2145-12-09T03:00:00", None, None, None),
+    ("pat-aaaa", "Observation", "a9", "lab", "Reticulocyte Count, Absolute", 0.12, None, "m/uL", "2145-12-02T06:00:00", None, None, None),
+    ("pat-aaaa", "MedicationRequest", "a10", "med_request", "Multivitamin", None, None, None, "2144-03-01T10:00:00", None, None, "IV", '{"codes": ["MVI"]}'),
+    ("pat-aaaa", "MedicationRequest", "a11", "med_request", "Magnesium Sulfate", None, None, None, "2144-03-02T10:00:00", None, None, "IV", '{"codes": ["MAG2PM", "00409672924"]}'),
 ]
 
 
@@ -28,8 +31,8 @@ def db(tmp_path):
     p = tmp_path / "ev.sqlite"
     con = sqlite3.connect(p)
     con.executescript(SCHEMA)
-    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL)", ROWS)
-    con.executemany("INSERT INTO patients VALUES (?,?,?)", [("pat-aaaa", "f", None), ("pat-bbbb", "m", None)])
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", [r + (None,) * (13 - len(r)) for r in ROWS])
+    con.executemany("INSERT INTO patients VALUES (?,?,?)", [("pat-aaaa", "female", "2100-05-01"), ("pat-bbbb", "male", "2090-01-01")])
     con.executescript(INDEXES)
     con.commit()
     return str(p)
@@ -228,7 +231,7 @@ def test_computed_window_is_given_to_the_model(db):
 def test_category_words_select_the_kind_not_a_concept(db):
     t = PatientTools("pat-aaaa", db)
     r = t.get_values("count", concepts=["prescriptions"], kind="med_request")
-    assert r["count"] == 3 and not r.get("unmatched") and r["category_terms"] == ["prescriptions"]
+    assert r["count"] == 5 and not r.get("unmatched") and r["category_terms"] == ["prescriptions"]
     r = t.get_values("count", concepts=["po drug prescription"])                # kind and route from the words
     assert r["count"] == 1 and r["kind"] == "med_request" and r["route"] == "PO"
     r = t.exists(concepts=["diagnosis"], kind="condition")
@@ -246,3 +249,89 @@ def test_category_count_answers_end_to_end(db):
               call("get_values", agg="count", concepts=["prescriptions"], kind="med_request", window={"from": "2145-01-01"}),
               fin(kind="count", call="C1"))
     assert not out["abstained"] and out["answer"] == "Answer: 3"
+
+
+
+# ---- group 1 (2026-12-15): checks follow the question, not the concept's own words; demographics; drug codes;
+#      router; medication absence across medication record kinds. Each case is a diagnosed dev50 failure.
+
+def test_words_inside_a_concept_name_do_not_set_the_question_shape(db):
+    # dev: "Reticulocyte Count, Absolute" value question was rejected as a how-many question
+    q = "Reference date: 2145-12-19. Identify the first measurement for the Reticulocyte Count, Absolute test since 2145."
+    out = run(db, q, call("get_values", agg="first", concepts=["Reticulocyte Count, Absolute"], kind="lab", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: 0.12")
+
+
+def test_a_true_count_question_still_needs_a_count(db):     # guard for the rule above
+    q = "Reference date: 2145-12-19. How many Reticulocyte Count, Absolute tests since 2145?"
+    out = run(db, q, call("get_values", agg="first", concepts=["Reticulocyte Count, Absolute"], kind="lab", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"), fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert out["abstained"]
+
+
+def test_polite_wrapper_around_a_wh_question_is_not_yes_no(db):
+    # dev: "Do you know what my first weight was ..." was forced to a yes/no
+    q = "Reference date: 2145-12-19. Do you know what my first weight was since 2145?"
+    out = run(db, q, call("get_values", agg="first", concepts=["weight"], kind="chart", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: 40 kg")
+
+
+def test_polite_wrapper_around_if_is_still_yes_no(db):      # guard
+    q = "Reference date: 2145-12-19. Can you tell me if the patient was prescribed warfarin since 2145?"
+    out = run(db, q, call("get_values", agg="latest", concepts=["warfarin"], kind="med_request", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="name"), fin(kind="value", call="C1", rows=["E1"], field="name"))
+    assert out["abstained"] and any("yes/no" in p for p in out["verifier"][0]["problems"])
+
+
+def test_requested_concept_word_forms_match_the_question(db):
+    # dev: "How much did I weigh" vs concept "weight" was rejected as a different concept
+    q = "Reference date: 2145-12-19. How much did I weigh when it was taken first since 2145?"
+    out = run(db, q, call("get_values", agg="first", concepts=["weight"], kind="chart", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: 40 kg")
+
+
+def test_drug_named_by_code_in_the_question(db):
+    # dev: "How much of FURO40I was I prescribed the first time?" rejected (resolved name Furosemide not in the question)
+    q = "Reference date: 2145-12-19. How much of FURO40I was I prescribed the first time?"
+    out = run(db, q, call("get_values", agg="first", concepts=["FURO40I"], kind="med_request"),
+              fin(kind="value", call="C1", rows=["E1"], field="value"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: 40 mg")
+
+
+def test_field_names_of_the_row_are_accepted_as_aliases(db):
+    # dev: first final answers used value_num / value_text / concept, which were not in the field enum
+    out = run(db, Q_LAST_K, call("get_values", agg="latest", concepts=["potassium"], window=W),
+              fin(kind="value", call="C1", rows=["E1"], field="value_num"))
+    assert out["answer"].startswith("Answer: 4.3 mEq/L")
+
+
+def test_demographics(db):
+    # dev: gender and birth date had no tool; both were answered from search text in run 2 and lost in the typed run
+    out = run(db, "Please confirm the gender of the patient.", call("patient_info"),
+              fin(kind="value", call="C1", rows=["E1"], field="gender"))
+    assert out["answer"].startswith("Answer: female")
+    out = run(db, "Can you tell me my date of birth?", call("patient_info"),
+              fin(kind="value", call="C1", rows=["E1"], field="birth_date"))
+    assert out["answer"].startswith("Answer: 2100-05-01") and "2090" not in json.dumps(out)
+
+
+def test_drug_codes_without_digits_and_composite_names(db):
+    # dev: "MVI" skipped the code lookup (no digit); "Magnesium Sulfate--MAG2PM--00409672924_Bag--BAG50" matched nothing
+    t = PatientTools("pat-aaaa", db)
+    assert t.exists(concepts=["MVI"], kind="med_request")["count"] == 1
+    r = t.exists(concepts=["Magnesium Sulfate--MAG2PM--00409672924_Bag--BAG50"], kind="med_request")
+    assert r["count"] == 1 and not r.get("unmatched")
+    assert t.exists(concepts=["zorbatrol"], kind="med_request").get("unmatched")       # guard: unknown stays unmatched
+    assert t.exists(concepts=["XQZ9"], kind="med_request").get("unmatched")            # guard: unknown code too
+
+
+def test_medication_absence_is_rechecked_in_the_other_medication_kinds(db):
+    # dev: "first drug administered since 2125" / "given using TD": administrations empty, prescriptions present
+    q = "Reference date: 2145-12-19. Was any medication administered to the patient since 2145?"
+    out = run(db, q, call("exists", kind="med_admin", window={"from": "2145-01-01"}), fin(kind="boolean", call="C1"),
+              call("exists", kind="med_request", window={"from": "2145-01-01"}), fin(kind="boolean", call="C2"))
+    assert any("other medication record kinds" in p for p in out["verifier"][0]["problems"])
+    assert not out["abstained"] and out["answer"] == "Answer: Yes."
