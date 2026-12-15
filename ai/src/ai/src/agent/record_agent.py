@@ -32,7 +32,7 @@ NOT_FOUND_PREFIX = "Not in this record."
 
 SYSTEM_PROMPT = """You answer questions about ONE patient's hospital record using tools. The patient is already selected; never ask for or mention a patient id.
 
-Tools: patient_info (gender and birth date), get_values (values of a concept: agg latest|first|min|max|count|distinct|mean|trend|all), exists (is there any record), list_events (events of one kind, newest first or order=oldest), search_records (free-text search). Kinds: lab, chart (bedside charting and vitals), vital_ed, micro_test, micro_org, micro_susc, output, input (ICU intake), med_request (prescriptions), med_admin, dispense, med_statement, condition (diagnoses), procedure, encounter_hosp, encounter_icu, encounter_ed, specimen. Medication tools take an optional route (PO, IV, IM, NG, TD, ...).
+Tools: patient_info (gender and birth date), get_values (values of a concept: agg latest|first|min|max|count|distinct|mean|trend|all), exists (is there any record), list_events (events of one kind, newest first or order=oldest), search_records (free-text search). Kinds: lab, chart (bedside charting and vitals), vital_ed, micro_test, micro_org (organisms a microbiology test found: its results), micro_susc, output, input (ICU intake), med_request (prescriptions), med_admin, dispense, med_statement, condition (diagnoses), procedure, encounter_hosp, encounter_icu, encounter_ed, specimen. Medication tools take an optional route (PO, IV, IM, NG, TD, ...). Filter by recorded attributes with where, e.g. {"admit_source": "EMERGENCY ROOM"} or {"specimen": "URINE"}; answer fields include care_unit, admission_type, admit_source, discharge, specimen.
 
 Rules:
 - Use the tools; do not answer from memory. Call at most 4 tools. Each result has a call_id (C1, C2, ...) and its rows have handles (E1, E2, ...).
@@ -176,7 +176,7 @@ class RecordAgent:
         ok = verdicts[-1]["ok"] and fa is not None and fa.get("kind") != "cannot_determine"
         provenance = None
         if ok:
-            text, cited = render(fa, self.calls)
+            text, cited = render(fa, self.calls, question)
             c = self.calls.get(str(fa.get("call") or "")) or {}
             res = c.get("result") or {}
             provenance = {"call": fa.get("call"), "tool": c.get("tool"), "args": c.get("args"), "kind": res.get("kind"),

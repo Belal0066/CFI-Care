@@ -335,3 +335,65 @@ def test_medication_absence_is_rechecked_in_the_other_medication_kinds(db):
               call("exists", kind="med_request", window={"from": "2145-01-01"}), fin(kind="boolean", call="C2"))
     assert any("other medication record kinds" in p for p in out["verifier"][0]["problems"])
     assert not out["abstained"] and out["answer"] == "Answer: Yes."
+
+
+# ---- group 2 (2026-12-15): record attributes the table already holds, as answer fields and filters.
+#      dev: "first careunit since 09/2136" could not be answered (units live in the encounter's extra);
+#      dev pool: admissions via an admit source, tests by specimen type, specimen name of a test.
+
+ATTR_ROWS = [  # patient, type, id, kind, concept, num, text, unit, time, end, enc, route, extra
+    ("pat-aaaa", "Encounter", "e1", "encounter_hosp", "inpatient encounter", None, None, None, "2136-09-03T10:00:00", "2136-09-09T12:00:00", "e1", None,
+     '{"type": "ambulatory", "admit_source": "EMERGENCY ROOM", "units": ["Emergency Department", "Medicine"]}'),
+    ("pat-aaaa", "Encounter", "e2", "encounter_hosp", "inpatient encounter", None, None, None, "2137-01-05T10:00:00", "2137-01-08T12:00:00", "e2", None,
+     '{"admit_source": "INTERNAL TRANSFER TO OR FROM PSYCH", "units": ["Psychiatry"]}'),
+    ("pat-aaaa", "Specimen", "s1", "specimen", "URINE", None, None, None, "2137-02-01T08:00:00", None, None, None, None),
+    ("pat-aaaa", "Specimen", "s2", "specimen", "BLOOD CULTURE", None, None, None, "2137-02-03T08:00:00", None, None, None, None),
+    ("pat-aaaa", "Observation", "m1", "micro_test", "URINE CULTURE", None, "pending", None, "2137-02-01T09:00:00", None, None, None, '{"specimen_id": "s1"}'),
+    ("pat-aaaa", "Observation", "m2", "micro_test", "Blood Culture, Routine", None, "pending", None, "2137-02-03T09:00:00", None, None, None, '{"specimen_id": "s2"}'),
+]
+
+
+@pytest.fixture()
+def adb(db):
+    con = sqlite3.connect(db)
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", ATTR_ROWS)
+    con.commit()
+    return db
+
+
+def test_care_unit_is_an_answer_field(adb):
+    q = "Reference date (for relative-time interpretation): 2140-01-01.\nFor the patient, specify the first careunit since 09/2136."
+    out = run(adb, q, call("list_events", kind="encounter_hosp", order="oldest", window={"from": "2136-09-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="care_unit"))
+    assert not out["abstained"] and out["answer"].startswith("Answer: Emergency Department")
+
+
+def test_filter_by_admit_source(adb):
+    t = PatientTools("pat-aaaa", adb)
+    r = t.get_values("latest", kind="encounter_hosp", where={"admit_source": "internal transfer to or from psych"})
+    assert r["count"] == 1 and r["rows"][0]["time_local"].startswith("2137-01-05")
+    assert t.exists(kind="encounter_hosp", where={"admit_source": "PHYSICIAN REFERRAL"})["count"] == 0
+
+
+def test_filter_by_specimen_and_specimen_field(adb):
+    t = PatientTools("pat-aaaa", adb)
+    r = t.list_events("micro_test", where={"specimen": "urine"})
+    assert r["count"] == 1 and r["rows"][0]["concept"] == "URINE CULTURE" and r["rows"][0]["extra"]["specimen"] == "URINE"
+    q = "Reference date (for relative-time interpretation): 2140-01-01.\nWhat was the specimen of the last test?"
+    out = run(adb, q, call("list_events", kind="micro_test", limit=1), fin(kind="value", call="C1", rows=["E1"], field="specimen"))
+    assert out["answer"].startswith("Answer: BLOOD CULTURE")
+
+
+def test_unknown_attribute_is_a_tool_error_not_an_empty_result(adb):
+    t = PatientTools("pat-aaaa", adb)
+    with pytest.raises(ToolError):
+        t.exists(kind="encounter_hosp", where={"colour": "blue"})
+    with pytest.raises(ToolError):
+        t.exists(kind="encounter_hosp", where={"admit_source": {"type": "STRING"}})
+
+
+def test_attribute_field_missing_on_the_row_is_rejected(adb):       # guard: no silent empty answer
+    q = "Reference date (for relative-time interpretation): 2140-01-01.\nWhat was the admission type of the last hospital stay?"
+    out = run(adb, q, call("list_events", kind="encounter_hosp", limit=1),
+              fin(kind="value", call="C1", rows=["E1"], field="admission_type"), fin(kind="value", call="C1", rows=["E1"], field="admission_type"))
+    assert out["abstained"] and any("no admission_type" in p for p in out["verifier"][0]["problems"])

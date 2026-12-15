@@ -46,6 +46,11 @@ _WINDOW = {"type": "object",
            "additionalProperties": False}
 ORDERS = ["newest", "oldest"]
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ][0-9:.+-Z]*)?$")
+# record attributes kept in events.extra, usable as filters (where) and as answer fields
+ATTRS = {"admit_source": "$.admit_source", "admission_type": "$.type", "discharge": "$.discharge",
+         "interpretation": "$.interpretation", "care_unit": "$.units", "specimen": None}
+_WHERE = {"type": "object", "description": "Optional filters on recorded attributes, text as recorded: admit_source, "
+          "admission_type, discharge, care_unit (encounters); specimen (e.g. URINE, BLOOD CULTURE); interpretation."}
 _ROUTE = {"type": "string", "description": "Optional administration route as recorded, e.g. PO, IV, IM, NG, TD."}
 OFFSET = re.compile(r"^\s*(\d{1,5})\s*([dmy])\s*$", re.I)
 UNMATCHED_NOTE = ("No record name of this patient matches these concepts, so this is not evidence of absence. "
@@ -141,17 +146,17 @@ TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_values", "description": "Values of a concept for this patient: latest, first, min, max, count, distinct (number of different names, e.g. medications), mean, trend or all.",
         "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW,
-                                                         "route": _ROUTE, "agg": {"type": "string", "enum": AGGS}},
+                                                         "route": _ROUTE, "where": _WHERE, "agg": {"type": "string", "enum": AGGS}},
                        "required": ["agg"], "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "exists", "description": "Whether this patient has any record of the concepts (or kind), with the count and the range searched.",
-        "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW, "route": _ROUTE},
+        "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW, "route": _ROUTE, "where": _WHERE},
                        "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "list_events", "description": "This patient's events of one kind, newest first (order=oldest for the earliest).",
         "parameters": {"type": "object", "properties": {"kind": _KIND, "window": _WINDOW,
                                                          "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS},
-                                                         "order": {"type": "string", "enum": ORDERS}, "route": _ROUTE},
+                                                         "order": {"type": "string", "enum": ORDERS}, "route": _ROUTE, "where": _WHERE},
                        "required": ["kind"], "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "search_records", "description": "Free-text search over this patient's records (hybrid retrieval).",
@@ -193,8 +198,27 @@ class PatientTools:
         return self._handle_of[resource_id]
 
     def _where(self, kind: Optional[str], window: Optional[dict], concepts: Optional[list[str]],
-               route: Optional[str] = None):
+               route: Optional[str] = None, where: Optional[dict] = None):
         sql, args = ["patient_id = ?"], [self._pid]
+        if where:
+            if not isinstance(where, dict):
+                raise ToolError("where must be an object of attribute: text")
+            for k, v in where.items():
+                if k not in ATTRS:
+                    raise ToolError(f"unknown attribute {k!r}; use one of {sorted(ATTRS)}")
+                if not isinstance(v, str) or not v.strip():
+                    raise ToolError(f"where.{k} must be the attribute's text, not {json.dumps(v)}")
+                v = v.strip().upper()
+                if k == "specimen":
+                    sql.append("json_extract(extra, '$.specimen_id') IN (SELECT resource_id FROM events WHERE "
+                               "patient_id = ? AND kind = 'specimen' AND upper(concept) = ?)")
+                    args += [self._pid, v]
+                elif k == "care_unit":
+                    sql.append("EXISTS (SELECT 1 FROM json_each(json_extract(extra, '$.units')) WHERE upper(value) = ?)")
+                    args.append(v)
+                else:
+                    sql.append(f"upper(json_extract(extra, '{ATTRS[k]}')) = ?")
+                    args.append(v)
         if route:
             sql.append("upper(route) = ?")
             args.append(str(route).strip().upper())
@@ -264,6 +288,15 @@ class PatientTools:
             if d.get("extra"):
                 d["extra"] = json.loads(d["extra"])
             out.append({k: v for k, v in d.items() if v is not None})
+        ids = {r["extra"]["specimen_id"] for r in out if isinstance(r.get("extra"), dict) and r["extra"].get("specimen_id")}
+        if ids:   # the specimen a test was run on, by name (Observation.specimen -> Specimen.type)
+            qs = ",".join("?" * len(ids))
+            names = dict(self._con.execute(f"SELECT resource_id, concept FROM events WHERE patient_id = ? AND "
+                                           f"kind = 'specimen' AND resource_id IN ({qs})", [self._pid, *ids]))
+            for r in out:
+                sid = (r.get("extra") or {}).get("specimen_id") if isinstance(r.get("extra"), dict) else None
+                if sid in names:
+                    r["extra"]["specimen"] = names[sid]
         return out
 
     def _log(self, name: str, args: dict, result: dict) -> dict:
@@ -272,12 +305,12 @@ class PatientTools:
 
     # ---------------------------------------------------------------- tools
     def get_values(self, agg: str, concepts: Optional[list[str]] = None, kind: Optional[str] = None,
-                   window: Optional[dict] = None, route: Optional[str] = None) -> dict:
+                   window: Optional[dict] = None, route: Optional[str] = None, where: Optional[dict] = None) -> dict:
         concepts, kind, route, cats = split_categories(concepts, kind, route)
         if agg not in AGGS:
             raise ToolError(f"unknown agg {agg!r}")
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
-        w, a = self._where(kind, window, resolved, route)
+        w, a = self._where(kind, window, resolved, route, where)
         window = resolve_window(window)
         sel = "SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra FROM events"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]
@@ -315,10 +348,10 @@ class PatientTools:
         return self._log("get_values", {"agg": agg, "concepts": concepts, "kind": kind, "window": window}, res)
 
     def exists(self, concepts: Optional[list[str]] = None, kind: Optional[str] = None,
-               window: Optional[dict] = None, route: Optional[str] = None) -> dict:
+               window: Optional[dict] = None, route: Optional[str] = None, where: Optional[dict] = None) -> dict:
         concepts, kind, route, cats = split_categories(concepts, kind, route)
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
-        w, a = self._where(kind, window, resolved, route)
+        w, a = self._where(kind, window, resolved, route, where)
         window = resolve_window(window)
         n, lo, hi = self._con.execute(f"SELECT COUNT(*), MIN(time_local), MAX(time_local) FROM events WHERE {w}", a).fetchone()
         res = {"exists": n > 0, "count": n, "first_time": lo, "last_time": hi, "concepts": how, "kind": kind,
@@ -332,11 +365,11 @@ class PatientTools:
         return self._log("exists", {"concepts": concepts, "kind": kind, "window": window}, res)
 
     def list_events(self, kind: str, window: Optional[dict] = None, limit: int = MAX_ROWS,
-                    order: str = "newest", route: Optional[str] = None) -> dict:
+                    order: str = "newest", route: Optional[str] = None, where: Optional[dict] = None) -> dict:
         if order not in ORDERS:
             raise ToolError(f"order must be one of {ORDERS}")
         limit = max(1, min(int(limit or MAX_ROWS), MAX_ROWS))
-        w, a = self._where(kind, window, None, route)
+        w, a = self._where(kind, window, None, route, where)
         window = resolve_window(window)
         direction = "DESC" if order == "newest" else "ASC"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]

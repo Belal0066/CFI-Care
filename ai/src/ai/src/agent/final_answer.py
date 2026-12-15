@@ -31,7 +31,10 @@ from src.agent.when import window_for
 
 KINDS = ["value", "list", "count", "boolean", "not_in_record", "cannot_determine"]
 FIELDS = {"value": None, "time": "time_local", "end_time": "time_end_local", "name": "concept", "route": "route",
-          "gender": "gender", "birth_date": "birth_date"}
+          "gender": "gender", "birth_date": "birth_date", "care_unit": ("extra", "units"),
+          "admission_type": ("extra", "type"), "admit_source": ("extra", "admit_source"),
+          "discharge": ("extra", "discharge"), "specimen": ("extra", "specimen"),
+          "interpretation": ("extra", "interpretation")}
 FIELD_ALIASES = {"value_num": "value", "value_text": "value", "concept": "name", "time_local": "time",
                  "time_end_local": "end_time"}          # the row's own column names, as models often give them
 MED_KINDS = ("med_request", "med_admin", "input", "dispense", "med_statement")
@@ -117,7 +120,12 @@ def fmt_time(t: str) -> str:
     return str(t).replace("T", " ")[:16]
 
 
-def _field_value(row: dict, field: str) -> Optional[str]:
+def _field_value(row: dict, field: str, last: bool = False) -> Optional[str]:
+    if isinstance(FIELDS.get(field), tuple):
+        v = (row.get("extra") or {}).get(FIELDS[field][1]) if isinstance(row.get("extra"), dict) else None
+        if isinstance(v, list):          # e.g. the care units of a stay, in order: the first, or the last one asked
+            v = (v[-1] if last else v[0]) if v else None
+        return v
     if field == "value":
         if row.get("value_num") is not None:
             return (fmt_number(row["value_num"]) + (" " + row["unit"] if row.get("unit") else "")).strip()
@@ -261,7 +269,7 @@ def _order_problems(want: str, tool: str, args: dict, res: dict, chosen: list[di
     return [f"the question asks for the {want} one, but the referenced call is {shown}"]
 
 
-def render(fa: dict, calls: dict[str, dict]) -> tuple[str, list[str]]:
+def render(fa: dict, calls: dict[str, dict], question: str = "") -> tuple[str, list[str]]:
     """(answer text, cited handles) for a VALID final answer."""
     kind = fa["kind"]
     c = calls.get(str(fa.get("call") or "")) or {}
@@ -275,5 +283,6 @@ def render(fa: dict, calls: dict[str, dict]) -> tuple[str, list[str]]:
         return "Answer: Not in this record.", []
     own = {r.get("handle"): r for r in res.get("rows") or [] if isinstance(r, dict)}
     rows = list(dict.fromkeys(fa.get("rows") or []))
-    vals = list(dict.fromkeys(_field_value(own[h], fa["field"]) for h in rows))
+    last = _wants(_question(question)) == "latest"
+    vals = list(dict.fromkeys(_field_value(own[h], fa["field"], last) for h in rows))
     return f"Answer: {'; '.join(vals)} [{', '.join(rows)}]", rows
