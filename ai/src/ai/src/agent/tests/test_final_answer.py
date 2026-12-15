@@ -481,3 +481,12 @@ def test_which_drug_with_a_route_field_is_still_allowed_for_route_questions(db):
     out = run(db, q, call("get_values", agg="latest", concepts=["furosemide"], kind="med_request", window={"from": "2145-01-01"}),
               fin(kind="value", call="C1", rows=["E1"], field="route"))
     assert not out["abstained"] and out["answer"].startswith("Answer: IV")
+
+
+def test_category_word_given_as_concept_still_shapes_the_question(db):
+    # dev (group 4 run): concepts=["output"] is a category word the tool drops; removing it from the question
+    # turned "which output documented last" into "which documented last" and the name check missed "250 ml"
+    q = "Reference date: 2145-12-19. The patient had which lab documented last since 2145?"
+    out = run(db, q, call("get_values", agg="latest", concepts=["lab"], kind="lab", window={"from": "2145-01-01"}),
+              fin(kind="value", call="C1", rows=["E1"], field="value"), fin(kind="value", call="C1", rows=["E1"], field="name"))
+    assert "asks for a name" in out["verifier"][0]["problems"][0] and out["answer"].startswith("Answer: Potassium")

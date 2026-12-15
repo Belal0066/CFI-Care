@@ -171,7 +171,8 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
         fa["field"] = FIELD_ALIASES[fa["field"]]
     p: list[str] = []
     # shape of the question (the concept's own words, e.g. "Reticulocyte Count", do not count)
-    qs = _without(q, list(args.get("concepts") or []) + _resolved(res))
+    used = [c for c in args.get("concepts") or [] if c not in (res.get("category_terms") or [])]   # not category words
+    qs = _without(q, used + _resolved(res))
     if COUNT_Q.search(qs) and kind not in ("count", "not_in_record"):
         p.append("the question asks how many: answer with kind=count from a count/distinct/list call")
     if _yes_no(qs) and kind not in ("boolean", "not_in_record"):
