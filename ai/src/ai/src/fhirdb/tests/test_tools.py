@@ -117,3 +117,41 @@ def test_drug_code_resolves_to_name(db):
     r = t.get_values("latest", ["NS1000"])
     assert r["concepts"]["NS1000"]["match"] == "code" and r["rows"][0]["value_num"] == 1000
     assert not PatientTools("B", db).exists(["NS1000"])["exists"]                       # code of A only
+
+
+# ---- dev run 2026-12-15: false zeros from unmatched names, "first" read from newest-first lists, date arithmetic
+
+def test_unmatched_concept_is_not_absence(db):
+    t = PatientTools("A", db)
+    r = t.get_values("count", ["prescriptions"], kind="lab")
+    assert r["unmatched"] == ["prescriptions"] and "not evidence of absence" in r["note"]
+    e = t.exists(["warfarin"])                       # B's drug: unmatched for A, still not "exists"
+    assert e["exists"] is False and e["unmatched"] == ["warfarin"]
+    assert "unmatched" not in t.get_values("count", ["hemoglobin"])          # a matched name has no flag
+    assert t.get_values("count", kind="lab")["count"] == 4                     # without concepts: every lab event
+
+
+def test_list_events_order(db):
+    t = PatientTools("A", db)
+    assert t.list_events("lab", limit=1)["rows"][0]["time_local"].startswith("2150-01-03")
+    o = t.list_events("lab", limit=1, order="oldest")
+    assert o["rows"][0]["time_local"].startswith("2150-01-01") and o["order"] == "oldest"
+    with pytest.raises(ToolError):
+        t.list_events("lab", order="sideways")
+
+
+def test_relative_window(db):
+    t = PatientTools("A", db)
+    # 2 days before 2150-01-03 is 2150-01-01: all three hemoglobins
+    assert t.get_values("count", ["hemoglobin"], window={"ref": "2150-01-03", "from_ago": "2d"})["count"] == 3
+    assert t.get_values("count", ["hemoglobin"], window={"ref": "2150-01-03", "from_ago": "1d"})["count"] == 2
+    # months and years, and "to" offsets ("until yesterday")
+    assert t.get_values("count", ["hemoglobin"], window={"ref": "2150-02-03", "from_ago": "1m"})["count"] == 1
+    assert t.get_values("count", ["hemoglobin"], window={"ref": "2150-01-03", "to_ago": "1d"})["count"] == 2
+    assert t.get_values("count", ["hemoglobin"], window={"ref": "2151-01-03", "from_ago": "1y"})["count"] == 1
+    r = t.get_values("count", ["hemoglobin"], window={"ref": "2150-01-03", "from_ago": "2d"})
+    assert r["window"]["from"] == "2150-01-01"                                 # the computed edge is reported
+    with pytest.raises(ToolError):
+        t.get_values("count", ["hemoglobin"], window={"from_ago": "2d"})       # an offset needs a reference date
+    with pytest.raises(ToolError):
+        t.get_values("count", ["hemoglobin"], window={"ref": "2150-01-03", "from_ago": "two days"})

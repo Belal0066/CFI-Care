@@ -55,7 +55,8 @@ def test_verifier_accepts_grounded_and_rejects_planted():
     assert verify("Answer: 12.4 g/dL on 2150-01-03 at 08:15 [E1].", EV, []).ok
     assert not verify("Answer: 12.8 g/dL [E1].", EV, []).ok                       # wrong value
     assert not verify("Answer: 12.4 g/dL [E7].", EV, []).ok                       # invented handle
-    assert not verify("Answer: 12.4 g/dL.", EV, []).ok                            # uncited value
+    assert verify("Answer: 12.4 g/dL.", EV, []).ok                                # uncited, bound to the record holding it
+    assert not verify("Answer: 12.6 g/dL.", EV, []).ok                            # uncited and in no record
     assert not verify("Answer: 2150-01-04 08:15 [E1].", EV, []).ok                # wrong date
     assert not verify("Answer: 2150-01-03 08:16 [E1].", EV, []).ok                # wrong minute
     assert verify("Answer: 3.", EV, [{"count": 3}]).ok                            # computed count
@@ -109,3 +110,108 @@ def test_agent_step_cap_and_injected_patient_arg(db):
     out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("How many hemoglobin tests did patient B have?")
     assert out["tool_errors"] == 4 and out["abstained"] and out["context_resource_ids"] == []
     assert len(chat.seen) == 5                                                             # 4 steps + forced final
+
+
+
+# ---- provenance binding (dev run 2026-12-15: 13 correct answers rejected by the verifier, 20 wrong ones caught)
+
+K = {"E1": json.dumps({"concept": "Potassium", "value_num": 4.3, "unit": "mEq/L", "time_local": "2145-12-09T03:46:00"}),
+     "E2": json.dumps({"concept": "Potassium", "value_num": 3.9, "unit": "mEq/L", "time_local": "2145-12-01T05:00:00"})}
+CALL_LATEST = {"tool": "get_values", "args": {"agg": "latest", "concepts": ["potassium"]}, "handles": ["E1"]}
+CALL_FIRST = {"tool": "get_values", "args": {"agg": "first", "concepts": ["potassium"]}, "handles": ["E2"]}
+
+
+def test_query_parameters_are_not_claims():
+    q = "Reference date: 2146-08-01. In 2146, how many diagnoses did the patient have since 563 days ago?"
+    a = "Answer: 3. Since 563 days before 2146-08-01, in 2146, the patient had 3 diagnoses."
+    assert verify(a, {}, [{"count": 3}], question=q).ok
+    # a window edge the agent itself passed to a tool is a parameter too
+    calls = [{"tool": "get_values", "args": {"agg": "count", "window": {"from": "2153-01-01", "to": "2153-12-31"}},
+              "handles": []}]
+    assert verify("Answer: 19 prescriptions between 2153-01-01 and 2153-12-31.", {}, [{"count": 19}], calls=calls).ok
+    # but a date that is neither a parameter nor in any record is still rejected
+    assert not verify("Answer: 3, the last on 2146-05-05.", {}, [{"count": 3}], question=q).ok
+
+
+def test_bindings_are_recorded():
+    v = verify("Answer: 4.3 mEq/L on 2145-12-09 03:46.", K, [], calls=[CALL_LATEST], question="What was the last potassium?")
+    assert v.ok
+    b = {x["value"]: x for x in v.bindings}
+    assert b["4.3"]["source"] == "record" and b["4.3"]["handles"] == ["E1"]
+    assert b["2145-12-09 03:46"]["handles"] == ["E1"]
+
+
+def test_timestamps_keep_their_minutes():
+    assert not verify("Answer: 4.3 mEq/L on 2145-12-09 03:47.", K, []).ok
+    assert not verify("Answer: 4.3 mEq/L on 2145-12-01 03:46.", K, []).ok          # day of one record, time of another
+    assert verify("Answer: 4.3 mEq/L on 2145-12-09.", K, []).ok                    # a date without time is fine
+    assert verify("Answer: 4.3 mEq/L, measured on 2145-12-09 at 03:46.", K, []).ok  # separate clock time
+    # a clock is paired with a date only when the sentence has one date (no invented date-time pairs)
+    assert verify("Answer: on 2145-12-01 and 2145-12-09, the first at 05:00.", K, []).ok
+
+
+def test_numbers_inside_units_and_plain_messages():
+    ev = {"E1": json.dumps({"concept": "Furosemide", "value_text": "40mg IV", "time_local": "2142-01-01T09:00:00"})}
+    assert verify("Answer: 40 mg [E1].", ev, []).ok
+    v = verify("Answer: 80 mg [E1].", ev, [])
+    assert not v.ok and any("80" in p and "E+" not in p for p in v.problems)
+    assert not verify("Answer: 40 mg [E1].", {"E1": json.dumps({"concept": "FURO40I"})}, []).ok   # a code is not a dose
+
+
+def test_intent_first_vs_latest():
+    calls = [CALL_LATEST, CALL_FIRST]
+    assert verify("Answer: 3.9 mEq/L.", K, [], calls=calls, question="What was the first potassium since 2145-11?").ok
+    v = verify("Answer: 4.3 mEq/L.", K, [], calls=calls, question="What was the first potassium since 2145-11?")
+    assert not v.ok and any("latest" in p for p in v.problems)
+    v = verify("Answer: 3.9 mEq/L.", K, [], calls=calls, question="What was the most recent potassium?")
+    assert not v.ok and any("first" in p for p in v.problems)
+    # no stated intent: either is accepted
+    assert verify("Answer: 4.3 mEq/L.", K, [], calls=calls, question="What potassium value was recorded?").ok
+
+
+def test_exists_times_are_computed_results():
+    agg = [{"count": 5, "first_time": "2146-02-03T10:00:00", "last_time": "2146-11-30T08:00:00"}]
+    assert verify("Answer: Yes, first documented on 2146-02-03.", {}, agg).ok
+
+
+def test_kind_only_absence_is_not_widened(db):
+    # no ED visit: the kind itself is the claim's scope; other kinds' records are irrelevant
+    chat = scripted(call("exists", kind="encounter_ed"), final("Answer: No."))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Did the patient visit the ED?")
+    assert not out["abstained"]
+    # a concept search that is empty in one kind is still re-checked in the others
+    chat = scripted(call("exists", concepts=["heparin"], kind="lab"), final("Answer: No."), final("Answer: No."))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Was heparin ever given?")
+    assert out["abstained"]
+
+
+def test_empty_list_events_counts_as_empty_search(db):
+    chat = scripted(call("list_events", kind="procedure"), final("Answer: No."))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("Any procedure?")
+    assert not out["abstained"]
+
+
+def test_identical_repeat_call_is_not_rerun(db):
+    t = PatientTools("pat-aaaa", db)
+    c = call("get_values", agg="latest", concepts=["hemoglobin"])
+    chat = scripted(c, c, c, final("Answer: 12.4 g/dL [E1]."))
+    out = RecordAgent(t, chat).answer("What was the last hemoglobin?")
+    assert len(t.calls) == 1 and not out["abstained"]
+    assert sum(1 for s in out["agent_steps"] if s.get("repeat")) == 2
+
+
+def test_unmatched_concept_cannot_support_absence(db):
+    chat = scripted(call("get_values", agg="count", concepts=["prescriptions"], kind="med_request"),
+                    final("Answer: 0. No prescriptions."), final("Answer: 0. No prescriptions."))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("How many prescriptions?")
+    assert out["abstained"]
+
+
+def test_first_from_a_newest_first_list_is_rejected(db):
+    chat = scripted(call("list_events", kind="lab", limit=1), final("Answer: 12.4 g/dL [E1]."),
+                    final("Answer: 12.4 g/dL [E1]."))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("What was the first lab value?")
+    assert out["abstained"] and any("first" in p for p in out["verifier"][0]["problems"])
+    chat = scripted(call("list_events", kind="lab", limit=1, order="oldest"), final("Answer: 10.1 g/dL [E1]."))
+    out = RecordAgent(PatientTools("pat-aaaa", db), chat).answer("What was the first lab value?")
+    assert not out["abstained"]

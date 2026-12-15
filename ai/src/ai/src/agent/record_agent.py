@@ -35,7 +35,9 @@ Tools: get_values (values of a measured concept, with agg latest|first|min|max|c
 Rules:
 - Use the tools; do not answer from memory. Call at most 4 tools.
 - Times in the record are local clock times; give them as YYYY-MM-DD HH:MM.
-- If the question gives a reference date, turn relative times ("31 months ago", "this year") into a window from that date.
+- If the question gives a reference date, express relative times as a window relative to it and let the tool do the date arithmetic: "since 31 months ago" is {"ref": "<reference date>", "from_ago": "31m"}, "until yesterday" is {"ref": ..., "to_ago": "1d"}. Use from/to only for dates the question states.
+- Concepts are clinical names (e.g. "potassium", "Insulin - Regular"). To count or list every event of a kind (all prescriptions, all ICU stays, all diagnoses), leave concepts out and set kind. A result marked "unmatched" means no record has that name; it is not evidence of absence.
+- list_events returns the newest events first; use order "oldest" for the earliest ones.
 - Every record you return gets a handle like E3. Cite the handles you rely on in square brackets, e.g. [E3].
 - Answer format: the first line is "Answer: <the direct answer>" with its citation(s); then at most two short sentences of support. A count, mean or change computed by a tool needs no citation.
 - If the searches find nothing, answer "Answer: No." (yes/no questions) or "Answer: Not in this record." Do this only after a search came back empty.
@@ -75,26 +77,43 @@ class RecordAgent:
         self.steps: list[dict] = []
         self.tool_errors = 0
         self._last_empty: Optional[dict] = None
+        self.calls: list[dict] = []          # successful calls with the handles they returned (provenance)
+        self._seen: set[str] = set()
 
     def _run_tool(self, name: str, raw_args: str) -> str:
         try:
             args = json.loads(raw_args or "{}")
             if not isinstance(args, dict):
                 raise ToolError("arguments must be a JSON object")
+            key = name + json.dumps(args, sort_keys=True)
+            if key in self._seen:   # an identical call returns the same result: do not spend a tool run on it
+                self.steps.append({"tool": name, "args": args, "repeat": True})
+                return json.dumps({"note": "You already made this exact call; its result is above. "
+                                           "Make a different call or write the final answer."})
             res = self.tools.call(name, args)
+            self._seen.add(key)     # only successful calls: a refused call (e.g. an injected patient_id) counts every time
         except (ToolError, json.JSONDecodeError, TypeError) as e:
             self.tool_errors += 1
             self.steps.append({"tool": name, "args": raw_args, "error": str(e)[:300]})
             return json.dumps({"error": str(e)[:300]})
         collect(res, self.evidence, self.aggregates)
+        # which end of the timeline the returned rows are: a truncated list is only its newest (or oldest) rows
+        ordered = args.get("agg") if name == "get_values" else (
+            ("latest" if res.get("order", "newest") == "newest" else "first") if name == "list_events" and res.get("truncated")
+            else None)
+        self.calls.append({"tool": name, "args": args, "ordered": ordered,
+                           "handles": [r["handle"] for r in res.get("rows") or [] if isinstance(r, dict) and r.get("handle")]})
         n = res.get("count", len(res.get("rows") or []))
-        if n == 0 and name in ("exists", "get_values"):
-            self._last_empty = {"concepts": args.get("concepts"), "window": args.get("window")}
+        # an unmatched concept name is not an empty search (it is not evidence of absence)
+        if n == 0 and name in ("exists", "get_values", "list_events") and not res.get("unmatched"):
+            self._last_empty = {"concepts": args.get("concepts"), "window": args.get("window"), "kind": args.get("kind")}
         self.steps.append({"tool": name, "args": args, "count": n})
         return _clip(res)
 
     def _recheck_empty(self) -> int:
-        if self._last_empty is None:
+        """Re-run the last empty search at the claim's scope. A named concept may be stored under another kind,
+        so the kind filter is dropped; a search by kind alone ("no ED visit") already has the right scope."""
+        if self._last_empty is None or not self._last_empty.get("concepts"):
             return 0
         return self.tools.exists(concepts=self._last_empty["concepts"], kind=None,
                                  window=self._last_empty["window"])["count"]
@@ -125,8 +144,10 @@ class RecordAgent:
             if "cannot determine" in draft.lower():
                 break
             vd = verify(draft, self.evidence, self.aggregates,
-                        self._recheck_empty if self._last_empty is not None else None)
-            verdicts.append({"ok": vd.ok, "problems": vd.problems[:8], "absence_claim": vd.absence_claim})
+                        self._recheck_empty if self._last_empty is not None else None,
+                        question=question, calls=self.calls)
+            verdicts.append({"ok": vd.ok, "problems": vd.problems[:8], "absence_claim": vd.absence_claim,
+                             "bindings": vd.bindings[:16]})
             if vd.ok or attempt == MAX_CORRECTIONS:
                 break
             messages.append({"role": "user", "content": "Your answer failed the evidence check:\n- " + "\n- ".join(vd.problems[:8])

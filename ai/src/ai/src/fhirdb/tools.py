@@ -12,16 +12,21 @@ map lives in code (`citations`), and the answer cites handles only.
 Tools
   get_values(concepts, kind?, window?, agg)   latest | first | min | max | count | mean | trend | all
   exists(concepts, kind?, window?)            count, first and last time, and what was searched
-  list_events(kind, window?, limit?)          matching events, newest first
+  list_events(kind, window?, limit?, order?)  matching events, newest first (or oldest first)
   search_records(query, kind?, window?, k?)   hybrid retrieval + filters (+ reranker), for free text
 Concepts are resolved against THIS patient's own concept names (exact, then whole-word containment,
-then a small abbreviation table), and every result reports how each concept was resolved.
+then a small abbreviation table), and every result reports how each concept was resolved. When no name
+matches, the result says so ("unmatched"): that is not evidence of absence.
+A window is absolute ({"from", "to"}) or relative to a reference date ({"ref", "from_ago", "to_ago"}, offsets
+like "319d", "36m", "2y"); the code does the date arithmetic and reports the absolute edges it used.
 """
 from __future__ import annotations
 
+import calendar
 import json
 import re
 import sqlite3
+from datetime import date, timedelta
 from typing import Any, Optional
 
 KINDS = ["lab", "chart", "vital_ed", "micro_test", "micro_org", "micro_susc", "output", "input", "med_request",
@@ -34,8 +39,46 @@ ABBREV = {"hgb": "hemoglobin", "hb": "hemoglobin", "bp": "blood pressure", "hr":
           "glu": "glucose", "mg": "magnesium", "ca": "calcium", "icu": "icu"}
 MAX_ROWS = 25
 
-_WINDOW = {"type": "object", "description": "Optional local date range, inclusive (YYYY-MM-DD).",
-           "properties": {"from": {"type": "string"}, "to": {"type": "string"}}, "additionalProperties": False}
+_WINDOW = {"type": "object",
+           "description": ("Optional local date range, inclusive. Absolute: from/to as YYYY-MM-DD. Relative to the "
+                           "question's reference date: ref (YYYY-MM-DD) with from_ago and/or to_ago as a number and d, m "
+                           "or y, e.g. {\"ref\": \"2115-10-13\", \"from_ago\": \"319d\"} for 'since 319 days ago', "
+                           "{\"ref\": ..., \"to_ago\": \"1d\"} for 'until yesterday'."),
+           "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "ref": {"type": "string"},
+                          "from_ago": {"type": "string"}, "to_ago": {"type": "string"}},
+           "additionalProperties": False}
+ORDERS = ["newest", "oldest"]
+OFFSET = re.compile(r"^\s*(\d{1,5})\s*([dmy])\s*$", re.I)
+UNMATCHED_NOTE = ("No record name of this patient matches these concepts, so this is not evidence of absence. "
+                  "Call again without concepts to count or list every event of the kind, or use search_records.")
+
+
+def _shift(d: date, n: int, unit: str) -> date:
+    if unit == "d":
+        return d - timedelta(days=n)
+    months = n * (12 if unit == "y" else 1)
+    y, m = divmod(d.year * 12 + d.month - 1 - months, 12)
+    return date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
+
+
+def resolve_window(window: Optional[dict]) -> Optional[dict]:
+    """Absolute {from, to} (YYYY-MM-DD) for a window given absolutely or relative to a reference date."""
+    if not window:
+        return None
+    out = {k: str(window[k])[:10] for k in ("from", "to") if window.get(k)}
+    if window.get("from_ago") or window.get("to_ago"):
+        try:
+            ref = date.fromisoformat(str(window.get("ref") or "")[:10])
+        except ValueError:
+            raise ToolError("a relative window needs ref as YYYY-MM-DD (the question's reference date)")
+        for k in ("from", "to"):
+            off = window.get(f"{k}_ago")
+            if off:
+                m = OFFSET.match(str(off))
+                if not m:
+                    raise ToolError(f"{k}_ago must look like 319d, 36m or 2y, not {off!r}")
+                out[k] = _shift(ref, int(m.group(1)), m.group(2).lower()).isoformat()
+    return out or None
 _CONCEPTS = {"type": "array", "items": {"type": "string"},
              "description": "Clinical concept names as a clinician would say them, e.g. [\"hemoglobin\"]."}
 _KIND = {"type": "string", "enum": KINDS, "description": "Kind of record, when known."}
@@ -50,9 +93,10 @@ TOOL_SCHEMAS = [
         "parameters": {"type": "object", "properties": {"concepts": _CONCEPTS, "kind": _KIND, "window": _WINDOW},
                        "additionalProperties": False}}},
     {"type": "function", "function": {
-        "name": "list_events", "description": "This patient's events of one kind, newest first.",
+        "name": "list_events", "description": "This patient's events of one kind, newest first (order=oldest for the earliest).",
         "parameters": {"type": "object", "properties": {"kind": _KIND, "window": _WINDOW,
-                                                         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}},
+                                                         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS},
+                                                         "order": {"type": "string", "enum": ORDERS}},
                        "required": ["kind"], "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "search_records", "description": "Free-text search over this patient's records (hybrid retrieval).",
@@ -100,6 +144,7 @@ class PatientTools:
                 raise ToolError(f"unknown kind {kind!r}")
             sql.append("kind = ?")
             args.append(kind)
+        window = resolve_window(window)
         if window:
             if window.get("from"):
                 sql.append("substr(time_local, 1, 10) >= ?")
@@ -169,9 +214,12 @@ class PatientTools:
             raise ToolError(f"unknown agg {agg!r}")
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
         w, a = self._where(kind, window, resolved)
+        window = resolve_window(window)
         sel = "SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra FROM events"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]
         res: dict = {"agg": agg, "count": n, "concepts": how, "kind": kind, "window": window}
+        if concepts and not resolved:
+            res.update(unmatched=list(concepts), note=UNMATCHED_NOTE)
         if agg == "count" or n == 0:
             return self._log("get_values", {"agg": agg, "concepts": concepts, "kind": kind, "window": window}, res)
         if agg in ("latest", "first"):
@@ -200,24 +248,32 @@ class PatientTools:
                window: Optional[dict] = None) -> dict:
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
         w, a = self._where(kind, window, resolved)
+        window = resolve_window(window)
         n, lo, hi = self._con.execute(f"SELECT COUNT(*), MIN(time_local), MAX(time_local) FROM events WHERE {w}", a).fetchone()
         res = {"exists": n > 0, "count": n, "first_time": lo, "last_time": hi, "concepts": how,
                "searched": {"kind": kind or "all kinds", "window": window or "whole record",
                             "concept_names_matched": resolved if resolved is not None else "any"}}
+        if concepts and not resolved:
+            res.update(unmatched=list(concepts), note=UNMATCHED_NOTE)
         if n:
             res["rows"] = self._rows(self._con.execute(
                 f"SELECT resource_id, concept, time_local FROM events WHERE {w} ORDER BY time_local DESC LIMIT 3", a))
         return self._log("exists", {"concepts": concepts, "kind": kind, "window": window}, res)
 
-    def list_events(self, kind: str, window: Optional[dict] = None, limit: int = MAX_ROWS) -> dict:
+    def list_events(self, kind: str, window: Optional[dict] = None, limit: int = MAX_ROWS,
+                    order: str = "newest") -> dict:
+        if order not in ORDERS:
+            raise ToolError(f"order must be one of {ORDERS}")
         limit = max(1, min(int(limit or MAX_ROWS), MAX_ROWS))
         w, a = self._where(kind, window, None)
+        window = resolve_window(window)
+        direction = "DESC" if order == "newest" else "ASC"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]
         rows = self._rows(self._con.execute(
             f"SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra "
-            f"FROM events WHERE {w} ORDER BY time_local DESC LIMIT {limit}", a))
-        return self._log("list_events", {"kind": kind, "window": window, "limit": limit},
-                         {"count": n, "rows": rows, "truncated": n > limit})
+            f"FROM events WHERE {w} ORDER BY time_local {direction}, resource_id LIMIT {limit}", a))
+        return self._log("list_events", {"kind": kind, "window": window, "limit": limit, "order": order},
+                         {"count": n, "rows": rows, "truncated": n > limit, "order": order, "window": window})
 
     def search_records(self, query: str, kind: Optional[str] = None, window: Optional[dict] = None, k: int = 10) -> dict:
         if self._retriever is None:
@@ -227,6 +283,7 @@ class PatientTools:
         p = plan(query, self._cidx)
         if kind:
             p.resource_types = [KIND_TO_TYPE.get(kind, "Observation")]
+        window = resolve_window(window)
         if window:
             from src.retrieval.query_plan import _ts
             if window.get("from"):
