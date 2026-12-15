@@ -299,6 +299,7 @@ _PATIENT_REFERENCE = re.compile(
     r"|\bpatient(?:'s|\u2019s)\b"
     r"|\b(he|she|his|her|hers|him)\b"
     r"|\b(this|that) one\b"
+    r"|\b(i|i've|i'd|i'm|me|my|mine|myself)\b"          # the patient asking about their own record
     r"|\b(chart|charts|record|records|admission|discharge|discharged|encounter|encounters|hospital course|on file)\b"
     r"|\b(documented|recorded|prescribed|listed)\b"
     r"|\b(current|her|his|their)\s+(medications?|drugs?|prescriptions?|diagnos\w+|conditions?|egfr)\b"
