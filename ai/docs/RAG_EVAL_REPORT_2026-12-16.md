@@ -77,13 +77,15 @@ the 27 false-premise questions, where it looks for an item before saying the rec
 
 | Line | Supported wording |
 |---|---|
-| 1. Design | Built an agentic clinical RAG system (LangGraph, 2 MCP servers, ReAct planner over typed SQL-on-FHIR tools, planned hybrid retrieval, answers rendered and checked by code, patient-scoped access) |
+| 1. Design | Built an agentic clinical RAG system over FHIR records with LangGraph: a ReAct planner over typed SQL-on-FHIR tools, hybrid search as a fallback, an MCP server for medical literature and charts, answers rendered and checked by code, patient-scoped access |
 | 2. Accuracy | Raised exact-answer accuracy from 38.5% to 79.0% on 200 unseen FHIRPath-QA questions (paired McNemar p < 0.001) with the same model; separately, raised held-out retrieval recall@5 from 0.42 to 0.58 |
 | 3. Safety | Cut confident wrong answers from 51% to 7.5%; declined 24 of 27 false-premise questions (baseline 17) |
-| 4. Isolation | 0 cross-patient leaks in 5,000 automated retrieval tests and 20 adversarial prompts |
+| 4. Isolation | 0 cross-patient leaks in 5,000 automated retrieval tests and 20 adversarial prompts. The 5,000 cover search, not the SQL tools, which have unit tests and the 247 final questions |
 | 5. Serving | Served MedGemma 2 26B-A4B on 2x T4 at P50 5.3 s and P95 18.4 s per question (2 concurrent), about 0.002 GPU-hours per answered question |
 
 Do not write that search or reranking caused the accuracy gain, that the system reached 90%, or "proven zero leakage".
+Correction, same day: this table first said "2 MCP servers". There is one server (`mcps/main.py`) with two tools, `get_medical_data` and
+`render_clinical_viz`. No question in this evaluation used it, so none of these numbers measure it.
 
 ## 7. Limits
 
