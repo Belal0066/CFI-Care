@@ -77,8 +77,10 @@ KIND_CUES = [(re.compile(r"\bprescri", re.I), {"med_request"}),
 # what the question asks for, to check the referenced field (the concept's own words are removed first)
 WHEN_Q = re.compile(r"^\W*when\b|\b(?:what|which)\s+(?:time|date|day)\b|\bat what time\b|\btiming\b", re.I)
 TIME_WORDS = re.compile(r"\b(?:when|time|times|date|dates|day|timing|o'clock)\b", re.I)
-NAME_Q = re.compile(r"\bnames?\b|\b(?:which|what)\s+(?:kind|type|output|drug|medication|medicine|lab|test|procedure|"
+NAME_Q = re.compile(r"\bnames?\b|\b(?:which|what)\s+(?:was|is|were|are)\s+the\s+(?:\w+\s+)?(?:drug|medication|medicine|organism|"
+                    r"specimen|diagnosis|procedure)\b|\b(?:which|what)\s+(?:kind|type|output|drug|medication|medicine|lab|test|procedure|"
                     r"diagnosis|organism|specimen|unit|careunit|intake|input)\b", re.I)
+SPECIMEN_Q = re.compile(r"\bspecimens?\b", re.I)
 ORGANISM_Q = re.compile(r"\borganisms?\b", re.I)
 STOP = {"the", "and", "of", "for", "with", "unspecified", "test", "tests", "level", "total", "count", "value", "other"}
 
@@ -222,8 +224,11 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
             p.append("the question asks for a value or a name, not a time: reference the field that holds it")
         elif WHEN_Q.search(qt) and f not in ("time", "end_time", "birth_date"):
             p.append("the question asks when: answer with field=time (or end_time)")
-        elif f == "value" and NAME_Q.search(qt) and not re.search(r"\b(?:value|result|measurement|level|amount|dose|weight|how much)\b", qt, re.I):
-            p.append("the question asks for a name: answer with field=name")
+        elif f == "value" and NAME_Q.search(qt) and not re.search(r"\b(?:value|result|measurement|level|amount|dose|dosage|weight|how much)\b", qt, re.I):
+            p.append("the question asks for the specimen: answer with field=specimen of a lab or microbiology row"
+                     if SPECIMEN_Q.search(qt) else "the question asks for a name: answer with field=name")
+        elif f == "value" and ORGANISM_Q.search(qt):
+            p.append("the question asks for an organism: answer with field=name")
         chosen = [own[h] for h in rows]
         if ORGANISM_Q.search(q) and (res.get("kind") or args.get("kind")) not in (None, "micro_org"):
             p.append('organisms are records of kind micro_org, not of the test; use get_values or list_events with '

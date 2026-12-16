@@ -38,6 +38,7 @@ Rules:
 - Use the tools; do not answer from memory. Call at most 4 tools. Each result has a call_id (C1, C2, ...) and its rows have handles (E1, E2, ...).
 - Concepts are clinical names ("potassium", "Insulin - Regular"). For every event of a kind (all prescriptions, all diagnoses, all ICU stays) leave concepts out and set kind. "unmatched" means no record has that name; it is not evidence of absence.
 - If a result has "found_in", the records are under another kind: call again with that kind. Medications given or received may be recorded as med_request, med_admin or input.
+- A "test" is kind lab unless the question says microbiology or culture. The specimen of a test is field=specimen of its row.
 - Organisms: kind micro_org, e.g. the first organism of a urine test = get_values {"agg": "first", "kind": "micro_org", "where": {"specimen": "URINE"}}.
 - A named item (an output, an intake, a lab) goes in concepts with get_values, e.g. {"agg": "latest", "concepts": ["Foley"], "kind": "output"}. Drug codes (FURO40I, an NDC, or NAME--CODE--NDC) go in concepts as written.
 - "How many medications/drugs" counts different medications: get_values agg=distinct.

@@ -73,10 +73,11 @@ CATEGORY = {"prescription": "med_request", "prescriptions": "med_request", "pres
             "lab": "lab", "labs": "lab", "laboratory": "lab", "procedure": "procedure", "procedures": "procedure",
             "output": "output", "outputs": "output", "intake": "input", "intakes": "input", "input": "input",
             "inputs": "input", "hospital": "encounter_hosp", "admission": "encounter_hosp",
-            "admissions": "encounter_hosp", "icu": "encounter_icu", "careunit": "encounter_icu"}
+            "admissions": "encounter_hosp", "icu": "encounter_icu", "careunit": "encounter_icu",
+            "organism": "micro_org", "organisms": "micro_org", "specimen": "specimen", "specimens": "specimen"}
 CATEGORY_FILLER = {"medication", "medications", "med", "meds", "drug", "drugs", "order", "orders", "visit", "visits",
                    "stay", "stays", "test", "tests", "result", "results", "event", "events", "record", "records",
-                   "fluid", "fluids", "any", "all", "the", "of", "a", "an", "total", "number"}
+                   "fluid", "fluids", "medicine", "medicines", "any", "all", "the", "of", "a", "an", "total", "number"}
 ROUTE_WORDS = {"po", "iv", "im", "ng", "td", "sc", "sl", "pr", "inh", "ivpb", "subq"}
 
 
@@ -91,7 +92,10 @@ def split_categories(concepts: Optional[list], kind: Optional[str], route: Optio
     keep, dropped = [], []
     for c in concepts:
         toks = re.findall(r"[a-z]+", str(c).casefold())
-        if toks and all(t in CATEGORY or t in CATEGORY_FILLER or t in ROUTE_WORDS for t in toks):
+        if str(c).strip().casefold() in KINDS:              # a record kind given as a concept ("med_request") is the kind
+            dropped.append(c)
+            kind = kind or str(c).strip().casefold()
+        elif toks and all(t in CATEGORY or t in CATEGORY_FILLER or t in ROUTE_WORDS for t in toks):
             dropped.append(c)
             kinds = {CATEGORY[t] for t in toks if t in CATEGORY}
             if kind is None and len(kinds) == 1:
@@ -215,6 +219,8 @@ class PatientTools:
                     raise ToolError(f"records of kind {kind} have no specimen; name the item in concepts with get_values")
                 if k in ("care_unit", "admit_source", "admission_type", "discharge") and kind not in (None, *ENC_KINDS):
                     raise ToolError(f"{k} is recorded on encounters only, not on kind {kind}")
+                if k == "specimen":
+                    v = self._specimen(v)
                 if k == "specimen":   # the record's own specimen, or (organisms) the specimen of the test it came from
                     spec = "SELECT resource_id FROM events WHERE patient_id = ? AND kind = 'specimen' AND upper(concept) = ?"
                     sql.append(f"(json_extract(extra, '$.specimen_id') IN ({spec}) OR json_extract(extra, '$.derived_from') IN "
@@ -262,6 +268,19 @@ class PatientTools:
                 sql.append("(" + " OR ".join(ors or ["0"]) + ")")
                 args += oargs
         return " AND ".join(sql), args
+
+    def _specimen(self, asked: str) -> str:
+        """This patient's specimen name for the one asked: exact, or the only one containing it as whole words."""
+        own = sorted({r[0] for r in self._con.execute("SELECT DISTINCT upper(concept) FROM events WHERE patient_id = ? AND "
+                                                      "kind = 'specimen' AND concept IS NOT NULL", (self._pid,))})
+        if asked in own:
+            return asked
+        near = [s for s in own if re.search(r"(?<![0-9A-Z])" + re.escape(asked) + r"(?![0-9A-Z])", s)]
+        if len(near) == 1:
+            return near[0]
+        if near:
+            raise ToolError(f"several specimens match {asked!r}: {near}; use the exact name")
+        return asked          # not a specimen of this patient: the query returns 0, which is the truth
 
     @staticmethod
     def _has_code(n: int) -> str:

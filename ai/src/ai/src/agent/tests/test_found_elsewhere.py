@@ -26,6 +26,11 @@ ROWS = [  # patient, type, id, kind, concept, num, text, unit, time, end, enc, r
     (P, "Observation", "c1", "output", "Chest Tube #1", 80.0, None, "ml", "2150-01-05T09:00:00", None, None, None, None),
     (P, "Observation", "c2", "output", "Chest Tube #1", 70.0, None, "ml", "2150-01-04T09:00:00", None, None, None, None),
     (P, "Specimen", "s1", "specimen", "BLOOD CULTURE", None, None, None, "2150-01-01T00:00:00", None, None, None, None),
+    (P, "Specimen", "s3", "specimen", "Staph aureus swab", None, None, None, "2150-01-03T00:00:00", None, None, None, None),
+    (P, "Observation", "t3", "micro_test", "STAPH AUREUS CULTURE", None, None, None, "2150-01-03T00:00:00", None, None, None, X(specimen_id="s3")),
+    (P, "Observation", "o4", "micro_org", "STAPH AUREUS COAG +", None, "___", None, "2150-01-03T00:00:00", None, None, None, X(derived_from="t3")),
+    (P, "Observation", "l1", "lab", "Sodium", 140.0, None, "mEq/L", "2150-01-01T07:00:00", None, None, None, X(specimen_id="s4")),
+    (P, "Specimen", "s4", "specimen", "Blood", None, None, None, "2150-01-01T07:00:00", None, None, None, None),
     (P, "Specimen", "s2", "specimen", "SPUTUM", None, None, None, "2150-01-02T00:00:00", None, None, None, None),
     (P, "Observation", "t1", "micro_test", "Blood Culture, Routine", None, None, None, "2150-01-01T00:00:00", None, None, None, X(specimen_id="s1")),
     (P, "Observation", "t2", "micro_test", "RESPIRATORY CULTURE", None, None, None, "2150-01-02T00:00:00", None, None, None, X(specimen_id="s2")),
@@ -169,3 +174,39 @@ def test_absence_still_needs_evidence(db):                                     #
     assert run(db, "Was any medicine given by TD?", call("exists", kind="med_admin", route="TD"), fin(kind="not_in_record"))["abstained"]
     assert run(db, "Was zorbatrol prescribed?", call("exists", concepts=["zorbatrol"], kind="med_request"), fin(kind="not_in_record"))["abstained"]
     assert run(db, "Was insulin prescribed?", call("exists", concepts=["insulin"], kind="med_request"), fin(kind="not_in_record"))["abstained"]
+
+
+# --- second round: words the model puts in the wrong argument ------------------------------------------------------
+@pytest.mark.parametrize("word,kind", [("med_request", "med_request"), ("med_admin", "med_admin"), ("organism", "micro_org"),
+                                       ("specimen", "specimen"), ("medicine", "med_request")])
+def test_a_kind_given_as_a_concept_is_the_kind(db, word, kind):
+    r = PatientTools(P, db).get_values("first", [word], kind if word != "specimen" else None)
+    assert r["kind"] == kind and "unmatched" not in r and r["category_terms"] == [word]
+
+
+def test_part_of_a_specimen_name_finds_it_only_when_unique(db):
+    t = PatientTools(P, db)
+    assert t.get_values("first", kind="micro_org", where={"specimen": "swab"})["rows"][0]["concept"] == "STAPH AUREUS COAG +"
+    assert t.get_values("first", kind="micro_org", where={"specimen": "blood culture"})["count"] == 2
+    assert t.exists(kind="micro_org", where={"specimen": "BLOOD"})["count"] == 0     # guard: exact "Blood" is the lab specimen
+    assert t.exists(kind="micro_org", where={"specimen": "URINE"})["count"] == 0     # guard: absent stays absent
+
+
+def test_a_dose_is_not_the_name_of_the_medication(db):
+    lst = call("get_values", agg="first", kind="output")
+    inp = call("get_values", agg="first", kind="input")
+    q = "What was the medication first given to the patient?"
+    assert run(db, q, inp, fin(kind="value", call="C1", rows=["E1"], field="value"))["abstained"]
+    assert "Fentanyl" in run(db, q, inp, fin(kind="value", call="C1", rows=["E1"], field="name"))["answer"]
+    for ok in ("What was the dosage of the first medication?", "What was the first output?"):     # guards
+        assert not run(db, ok, inp if "dosage" in ok else lst, fin(kind="value", call="C1", rows=["E1"], field="value"))["abstained"]
+
+
+def test_organism_and_specimen_questions_need_their_field(db):
+    org = call("get_values", agg="first", kind="micro_org", where={"specimen": "swab"})
+    q = "What is the organism name from the first Staph aureus swab test result?"
+    assert run(db, q, org, fin(kind="value", call="C1", rows=["E1"], field="value"))["abstained"]
+    assert "STAPH AUREUS COAG +" in run(db, q, org, fin(kind="value", call="C1", rows=["E1"], field="name"))["answer"]
+    q = "What was the specimen's name that was first tested?"
+    lab = call("get_values", agg="first", concepts=["specimen"], kind="lab")
+    assert run(db, q, lab, fin(kind="value", call="C1", rows=["E1"], field="specimen"))["answer"].startswith("Answer: Blood")
