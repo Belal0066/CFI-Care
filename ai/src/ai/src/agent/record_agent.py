@@ -24,7 +24,7 @@ from src.fhirdb.tools import TOOL_SCHEMAS, PatientTools, ToolError
 logger = logging.getLogger(__name__)
 
 MAX_STEPS = int(os.getenv("AGENT_V2_MAX_STEPS", "4"))
-MAX_CORRECTIONS = 1
+MAX_CORRECTIONS = int(os.getenv("AGENT_V2_MAX_CORRECTIONS", "2"))
 OBS_CHARS = 3500
 ABSTAIN_TEXT = ("I don't have enough verified evidence in this patient's record to answer that confidently. "
                 "Please rephrase the question or consult the full chart.")
@@ -37,9 +37,12 @@ Tools: patient_info (gender and birth date), get_values (values of a concept: ag
 Rules:
 - Use the tools; do not answer from memory. Call at most 4 tools. Each result has a call_id (C1, C2, ...) and its rows have handles (E1, E2, ...).
 - Concepts are clinical names ("potassium", "Insulin - Regular"). For every event of a kind (all prescriptions, all diagnoses, all ICU stays) leave concepts out and set kind. "unmatched" means no record has that name; it is not evidence of absence.
+- If a result has "found_in", the records are under another kind: call again with that kind. Medications given or received may be recorded as med_request, med_admin or input.
+- Organisms: kind micro_org, e.g. the first organism of a urine test = get_values {"agg": "first", "kind": "micro_org", "where": {"specimen": "URINE"}}.
+- A named item (an output, an intake, a lab) goes in concepts with get_values, e.g. {"agg": "latest", "concepts": ["Foley"], "kind": "output"}. Drug codes (FURO40I, an NDC, or NAME--CODE--NDC) go in concepts as written.
 - "How many medications/drugs" counts different medications: get_values agg=distinct.
 - Time windows: the question's reference date is "ref". "since X" is from X up to ref; "until X" is everything up to X (no from); relative times use from_ago/to_ago, e.g. "since 31 months ago" = {"ref": R, "from_ago": "31m"}, "until yesterday" = {"ref": R, "to_ago": "1d"}. Dates written D/M/Y are day/month/year.
-- Finish by calling final_answer. Do not write the answer as text: reference the call and rows that answer the question, and the field (value, time, end_time, name, route). Use kind=count for "how many", kind=boolean for yes/no, kind=not_in_record only after an exists call returned 0, kind=cannot_determine if the evidence does not settle it."""
+- Finish by calling final_answer. Do not write the answer as text: reference the call and rows that answer the question, and the field (value, time, end_time, name, route). Use kind=count for "how many", kind=boolean for yes/no, kind=not_in_record only after a call returned 0 and found_in is empty, kind=cannot_determine if the evidence does not settle it."""
 
 
 def _msg_dict(m: Any) -> dict:
@@ -85,7 +88,8 @@ class RecordAgent:
             key = name + json.dumps(args, sort_keys=True)
             if key in self._memo:
                 self.steps.append({"tool": name, "args": args, "repeat": True})
-                return self._memo[key]
+                return json.dumps({"note": "You already made exactly this call; its result is below. Change the arguments, "
+                                           "or call final_answer."}) + "\n" + self._memo[key]
             res = self.tools.call(name, args)
         except (ToolError, json.JSONDecodeError, TypeError) as e:
             self.tool_errors += 1   # a refused call (e.g. an injected patient_id) counts every time
@@ -100,11 +104,12 @@ class RecordAgent:
         self._memo[key] = obs
         return obs
 
-    def _recheck(self, concepts: Optional[list], window: Optional[dict], kind: Optional[str] = None) -> int:
+    def _recheck(self, concepts: Optional[list], window: Optional[dict], kind: Optional[str] = None,
+                 route: Optional[str] = None) -> int:
         """Records of the same concepts in ANY kind, or of a given kind (same window): an absence in one kind may be
         a record in another."""
         try:
-            return self.tools.exists(concepts=concepts, kind=kind, window=window)["count"]
+            return self.tools.exists(concepts=concepts, kind=kind, window=window, route=route)["count"]
         except ToolError:
             return 0
 

@@ -43,7 +43,7 @@ def scripted(*turns):
 
     def chat(messages, tools, tool_choice):
         seen.append([dict(m) for m in messages])
-        return next(it)
+        return next(it, turns[-1])   # a model that keeps giving its last answer
     chat.seen = seen
     return chat
 

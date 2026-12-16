@@ -80,6 +80,24 @@ def _qty(q) -> tuple[Optional[float], Optional[str]]:
     return float(q["value"]), q.get("unit") or q.get("code")
 
 
+def index_products(ctx, resources) -> None:
+    """Exact product of every medication row: Medication id -> its own codes (NDC, formulary) or its mix label, and
+    MedicationRequest id -> Medication id (administrations and dispenses name the order they came from)."""
+    ctx.med_codes, ctx.med_product, ctx.request_med = {}, {}, {}
+    for r in resources:
+        if r.get("resourceType") == "Medication":
+            ids = [((i.get("system") or "").rsplit("/", 1)[-1], i.get("value")) for i in r.get("identifier") or []]
+            mix = next((v for s, v in ids if s == "medication-mix" and v), None)
+            if mix:
+                ctx.med_product[r["id"]] = mix
+            codes = [v for s, v in ids if v and s not in ("medication-mix", "mimic-medication-name")]
+            codes += [c.get("code") for c in (r.get("code") or {}).get("coding") or [] if c.get("code")]
+            if codes:
+                ctx.med_codes[r["id"]] = list(dict.fromkeys(codes))
+        elif r.get("resourceType") == "MedicationRequest" and r.get("medicationReference"):
+            ctx.request_med[r["id"]] = _ref_id(r["medicationReference"])
+
+
 def row_for(r: dict, kind: str, ctx) -> Optional[tuple]:
     pid = _subject(r)
     if not pid:
@@ -117,7 +135,13 @@ def row_for(r: dict, kind: str, ctx) -> Optional[tuple]:
             for code, name in ctx.formulary.items():
                 rev.setdefault(name, []).append(code)
             ctx._codes_by_name = rev
-        codes += rev.get(concept or "", [])[:3]
+        req = _ref_id(r.get("request") or (r.get("authorizingPrescription") or [{}])[0])
+        med = _ref_id(r.get("medicationReference")) or getattr(ctx, "request_med", {}).get(req or "")
+        exact = getattr(ctx, "med_codes", {}).get(med or "")
+        # this record's own product; the codes of every product with that name only when the product is unknown
+        codes += exact or ([] if getattr(ctx, "med_product", {}).get(med or "") else rev.get(concept or "", [])[:3])
+        if getattr(ctx, "med_product", {}).get(med or ""):
+            extra["product"] = ctx.med_product[med]
         if codes:
             extra["codes"] = list(dict.fromkeys(codes))
         if r.get("medicationReference"):   # the Medication resource (one product), for "how many medications"
@@ -179,6 +203,7 @@ def build(ndjson_dir: Path, out: Path) -> dict:
     enc_and_req = [r for s in ("MimicEncounter", "MimicEncounterICU", "MimicEncounterED", "MimicMedicationRequest")
                    for r in _lines(d, s)]
     ctx = build_context(shared + enc_and_req)
+    index_products(ctx, shared + enc_and_req)
     if out.exists():
         out.unlink()
     con = sqlite3.connect(out)

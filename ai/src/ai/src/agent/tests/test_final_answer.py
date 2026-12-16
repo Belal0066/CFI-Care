@@ -48,7 +48,7 @@ def fin(**args):
 
 def run(db, question, *turns, pid="pat-aaaa"):
     it = iter(turns)
-    return RecordAgent(PatientTools(pid, db), lambda m, t, c: next(it)).answer(question)
+    return RecordAgent(PatientTools(pid, db), lambda m, t, c: next(it, turns[-1])).answer(question)
 
 
 Q_LAST_K = "Reference date: 2145-12-19. What was the last potassium value since 563 days ago?"

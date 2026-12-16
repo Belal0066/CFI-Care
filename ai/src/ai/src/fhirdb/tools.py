@@ -32,6 +32,8 @@ from typing import Any, Optional
 KINDS = ["lab", "chart", "vital_ed", "micro_test", "micro_org", "micro_susc", "output", "input", "med_request",
          "med_admin", "dispense", "med_statement", "condition", "procedure", "encounter_hosp", "encounter_icu",
          "encounter_ed", "specimen"]
+MED_KINDS = ("med_request", "med_admin", "input", "dispense", "med_statement")
+ENC_KINDS = ("encounter_hosp", "encounter_icu", "encounter_ed")
 AGGS = ["latest", "first", "min", "max", "count", "distinct", "mean", "trend", "all"]
 ABBREV = {"hgb": "hemoglobin", "hb": "hemoglobin", "bp": "blood pressure", "hr": "heart rate", "rr": "respiratory rate",
           "temp": "temperature", "wbc": "white blood cells", "plt": "platelet count", "k": "potassium", "na": "sodium",
@@ -198,7 +200,7 @@ class PatientTools:
         return self._handle_of[resource_id]
 
     def _where(self, kind: Optional[str], window: Optional[dict], concepts: Optional[list[str]],
-               route: Optional[str] = None, where: Optional[dict] = None):
+               route: Optional[str] = None, where: Optional[dict] = None, how: Optional[dict] = None):
         sql, args = ["patient_id = ?"], [self._pid]
         if where:
             if not isinstance(where, dict):
@@ -209,6 +211,10 @@ class PatientTools:
                 if not isinstance(v, str) or not v.strip():
                     raise ToolError(f"where.{k} must be the attribute's text, not {json.dumps(v)}")
                 v = v.strip().upper()
+                if k == "specimen" and kind not in (None, "lab", "micro_test", "micro_org", "micro_susc", "specimen"):
+                    raise ToolError(f"records of kind {kind} have no specimen; name the item in concepts with get_values")
+                if k in ("care_unit", "admit_source", "admission_type", "discharge") and kind not in (None, *ENC_KINDS):
+                    raise ToolError(f"{k} is recorded on encounters only, not on kind {kind}")
                 if k == "specimen":   # the record's own specimen, or (organisms) the specimen of the test it came from
                     spec = "SELECT resource_id FROM events WHERE patient_id = ? AND kind = 'specimen' AND upper(concept) = ?"
                     sql.append(f"(json_extract(extra, '$.specimen_id') IN ({spec}) OR json_extract(extra, '$.derived_from') IN "
@@ -239,10 +245,59 @@ class PatientTools:
         if concepts is not None:
             if not concepts:
                 sql.append("0")
-            else:
-                sql.append("concept IN (%s)" % ",".join("?" * len(concepts)))
-                args += concepts
+            else:   # a concept asked by product code means the records of that product, not all records of its name
+                ors, oargs = [], []
+                by_name = {c for h in (how or {}).values() if not h.get("codes") and not h.get("product") for c in h.get("all", h["resolved"])}
+                names = [c for c in concepts if not how or c in by_name]
+                if names:
+                    ors.append("concept IN (%s)" % ",".join("?" * len(names)))
+                    oargs += names
+                for h in (how or {}).values():
+                    if h.get("product"):
+                        ors.append("upper(json_extract(extra, '$.product')) = ?")
+                        oargs.append(h["product"].upper())
+                    elif h.get("codes"):
+                        ors.append(self._has_code(len(h["codes"])))
+                        oargs += [c.upper() for c in h["codes"]]
+                sql.append("(" + " OR ".join(ors or ["0"]) + ")")
+                args += oargs
         return " AND ".join(sql), args
+
+    @staticmethod
+    def _has_code(n: int) -> str:
+        return ("EXISTS (SELECT 1 FROM json_each(json_extract(extra, '$.codes')) WHERE upper(value) IN (%s))" % ",".join("?" * n))
+
+    def _elsewhere(self, concepts: Optional[list], kind: Optional[str], window: Optional[dict], route: Optional[str]) -> dict:
+        """Where the same thing IS recorded when a kind has none of it: {kind: count} in the same window and route.
+        Without concepts only medication kinds are comparable (an order, an administration, an ICU input, a dispense)."""
+        if not kind or (not concepts and kind not in MED_KINDS):
+            return {}
+        names, how = self.resolve(concepts) if concepts else (None, {})
+        if concepts and not names:
+            return {}
+        w, a = self._where(None, window, names, route, None, how)
+        found = dict(self._con.execute(f"SELECT kind, COUNT(*) FROM events WHERE {w} GROUP BY kind", a))
+        return {k: n for k, n in sorted(found.items(), key=lambda x: -x[1]) if k != kind and (concepts or k in MED_KINDS)}
+
+    def _note_elsewhere(self, res: dict, concepts, kind, window, route) -> None:
+        if res["count"]:
+            return
+        found = self._elsewhere(concepts, kind, window, route)
+        if found:
+            res["found_in"] = found
+            res["note"] = (f"No record of kind {kind}, but this is recorded under: "
+                           + ", ".join(f"{k} ({n})" for k, n in found.items()) + ". Call again with that kind.")
+
+    def _whole_test(self, rows: list[dict], kind: Optional[str], w: str, a: list) -> list[dict]:
+        """A microbiology test can find several organisms: never return only some of the last returned test's."""
+        t = ((rows[-1].get("extra") or {}).get("derived_from")) if rows and kind == "micro_org" else None
+        if not t:
+            return rows
+        have = {r["handle"] for r in rows}
+        more = self._rows(self._con.execute(
+            f"SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra FROM events "
+            f"WHERE {w} AND json_extract(extra, '$.derived_from') = ? ORDER BY resource_id", a + [t]))
+        return rows + [r for r in more if r["handle"] not in have]
 
     def resolve(self, concepts: list[str], kind: Optional[str] = None) -> tuple[list[str], dict]:
         """Map requested concept names to this patient's concept names."""
@@ -271,18 +326,27 @@ class PatientTools:
                         continue
             if contains:
                 out += contains
-                how[req] = {"match": "contains", "resolved": contains[:10], "n": len(contains)}
+                how[req] = {"match": "contains", "resolved": contains[:10], "n": len(contains), "all": contains}
             elif "--" in req or _CODE.fullmatch(req.strip()):
                 # a drug code (formulary code or NDC, e.g. FURO40I, MVI), or a composite Medication name
                 # "Name--CODE--NDC_Package--..." as some questions write drugs: match any of its codes, else its name
+                if "--" in req:
+                    label = [r[0] for r in self._con.execute(
+                        f"SELECT DISTINCT concept FROM events WHERE {w} AND upper(json_extract(extra, '$.product')) = ? "
+                        f"AND concept IS NOT NULL", a + [req.strip().upper()])]
+                    if label:
+                        how[req] = {"match": "product", "resolved": label, "product": req.strip()}
+                        out += label
+                        continue
                 parts = [x.strip() for x in req.split("--") if x.strip()]
                 codes = [x for x in parts if _CODE.fullmatch(x)] + [x.split("_")[0] for x in parts if "_" in x]
-                by_code = sorted({r[0] for code in codes for r in self._con.execute(
-                    f"SELECT DISTINCT concept FROM events WHERE {w} AND extra LIKE ? AND concept IS NOT NULL",
-                    a + [f'%"{code}"%'])})
+                by_code = sorted(r[0] for r in self._con.execute(
+                    f"SELECT DISTINCT concept FROM events WHERE {w} AND concept IS NOT NULL AND {self._has_code(len(codes))}",
+                    a + [c.upper() for c in codes])) if codes else []
+                how[req] = {"match": "code" if by_code else "none", "resolved": by_code, **({"codes": codes} if by_code else {})}
                 if not by_code and len(parts) > 1:
                     by_code = [c for c, n in normed.items() if n == _norm(parts[0])]
-                how[req] = {"match": "code" if by_code else "none", "resolved": by_code}
+                    how[req] = {"match": "name part" if by_code else "none", "resolved": by_code}
                 out += by_code
             else:
                 how[req] = {"match": "none", "resolved": []}
@@ -331,7 +395,8 @@ class PatientTools:
         if agg not in AGGS:
             raise ToolError(f"unknown agg {agg!r}")
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
-        w, a = self._where(kind, window, resolved, route, where)
+        w, a = self._where(kind, window, resolved, route, where, how)
+        how = {k: {x: y for x, y in h.items() if x != "all"} for k, h in how.items()}
         window = resolve_window(window)
         sel = "SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra FROM events"
         n = self._con.execute(f"SELECT COUNT(*) FROM events WHERE {w}", a).fetchone()[0]
@@ -340,6 +405,7 @@ class PatientTools:
             res["category_terms"] = cats
         if concepts and not resolved:
             res.update(unmatched=list(concepts), note=UNMATCHED_NOTE)
+        self._note_elsewhere(res, concepts, kind, window, route)
         if agg == "distinct":   # distinct concept names (e.g. distinct medications), with their first record
             names = [r[0] for r in self._con.execute(
                 f"SELECT concept FROM events WHERE {w} AND concept IS NOT NULL GROUP BY concept ORDER BY MIN(time_local)", a)]
@@ -352,7 +418,7 @@ class PatientTools:
         if agg in ("latest", "first"):
             order = "DESC" if agg == "latest" else "ASC"
             cur = self._con.execute(f"{sel} WHERE {w} ORDER BY time_local {order}, resource_id LIMIT 1", a)
-            res["rows"] = self._rows(cur)
+            res["rows"] = self._whole_test(self._rows(cur), kind, w, a)
         elif agg in ("min", "max"):
             order = "ASC" if agg == "min" else "DESC"
             cur = self._con.execute(f"{sel} WHERE {w} AND value_num IS NOT NULL ORDER BY value_num {order}, time_local ASC LIMIT 1", a)
@@ -375,7 +441,8 @@ class PatientTools:
                window: Optional[dict] = None, route: Optional[str] = None, where: Optional[dict] = None) -> dict:
         concepts, kind, route, cats = split_categories(concepts, kind, route)
         resolved, how = self.resolve(concepts, kind) if concepts else (None, {})
-        w, a = self._where(kind, window, resolved, route, where)
+        w, a = self._where(kind, window, resolved, route, where, how)
+        how = {k: {x: y for x, y in h.items() if x != "all"} for k, h in how.items()}
         window = resolve_window(window)
         n, lo, hi = self._con.execute(f"SELECT COUNT(*), MIN(time_local), MAX(time_local) FROM events WHERE {w}", a).fetchone()
         res = {"exists": n > 0, "count": n, "first_time": lo, "last_time": hi, "concepts": how, "kind": kind,
@@ -383,6 +450,7 @@ class PatientTools:
                             "concept_names_matched": resolved if resolved is not None else "any"}}
         if concepts and not resolved:
             res.update(unmatched=list(concepts), note=UNMATCHED_NOTE)
+        self._note_elsewhere(res, concepts, kind, window, route)
         if n:
             res["rows"] = self._rows(self._con.execute(
                 f"SELECT resource_id, concept, time_local FROM events WHERE {w} ORDER BY time_local DESC LIMIT 3", a))
@@ -400,8 +468,10 @@ class PatientTools:
         rows = self._rows(self._con.execute(
             f"SELECT resource_id, concept, value_num, value_text, unit, time_local, time_end_local, route, extra "
             f"FROM events WHERE {w} ORDER BY time_local {direction}, resource_id LIMIT {limit}", a))
-        return self._log("list_events", {"kind": kind, "window": window, "limit": limit, "order": order},
-                         {"count": n, "rows": rows, "truncated": n > limit, "order": order, "window": window})
+        rows = self._whole_test(rows, kind, w, a)
+        res = {"count": n, "rows": rows, "truncated": n > len(rows), "order": order, "window": window}
+        self._note_elsewhere(res, None, kind, window, route)
+        return self._log("list_events", {"kind": kind, "window": window, "limit": limit, "order": order}, res)
 
     def search_records(self, query: str, kind: Optional[str] = None, window: Optional[dict] = None, k: int = 10) -> dict:
         if self._retriever is None:

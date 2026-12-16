@@ -28,6 +28,7 @@ from decimal import Decimal
 from typing import Callable, Optional
 
 from src.agent.when import window_for
+from src.fhirdb.tools import MED_KINDS
 
 KINDS = ["value", "list", "count", "boolean", "not_in_record", "cannot_determine"]
 FIELDS = {"value": None, "time": "time_local", "end_time": "time_end_local", "name": "concept", "route": "route",
@@ -37,7 +38,6 @@ FIELDS = {"value": None, "time": "time_local", "end_time": "time_end_local", "na
           "interpretation": ("extra", "interpretation")}
 FIELD_ALIASES = {"value_num": "value", "value_text": "value", "concept": "name", "time_local": "time",
                  "time_end_local": "end_time"}          # the row's own column names, as models often give them
-MED_KINDS = ("med_request", "med_admin", "input", "dispense", "med_statement")
 
 FINAL_SCHEMA = {"type": "function", "function": {
     "name": "final_answer",
@@ -79,6 +79,7 @@ WHEN_Q = re.compile(r"^\W*when\b|\b(?:what|which)\s+(?:time|date|day)\b|\bat wha
 TIME_WORDS = re.compile(r"\b(?:when|time|times|date|dates|day|timing|o'clock)\b", re.I)
 NAME_Q = re.compile(r"\bnames?\b|\b(?:which|what)\s+(?:kind|type|output|drug|medication|medicine|lab|test|procedure|"
                     r"diagnosis|organism|specimen|unit|careunit|intake|input)\b", re.I)
+ORGANISM_Q = re.compile(r"\borganisms?\b", re.I)
 STOP = {"the", "and", "of", "for", "with", "unspecified", "test", "tests", "level", "total", "count", "value", "other"}
 
 
@@ -163,6 +164,9 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
         return [f"kind must be one of {KINDS}"]
     if kind == "cannot_determine":
         return []
+    if kind == "not_in_record" and str(fa.get("call") or "") not in calls:
+        # the reference is missing, not the evidence: the last exists call that returned 0 (all checks below still apply)
+        fa["call"] = next((i for i in reversed(list(calls)) if calls[i]["tool"] == "exists" and not calls[i]["result"].get("count")), None)
     c = calls.get(str(fa.get("call") or ""))
     if c is None:
         return [f"call {fa.get('call')!r} is not one of the tool calls made ({', '.join(calls) or 'none'})"]
@@ -220,29 +224,39 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
             p.append("the question asks when: answer with field=time (or end_time)")
         elif f == "value" and NAME_Q.search(qt) and not re.search(r"\b(?:value|result|measurement|level|amount|dose|weight|how much)\b", qt, re.I):
             p.append("the question asks for a name: answer with field=name")
+        chosen = [own[h] for h in rows]
+        if ORGANISM_Q.search(q) and (res.get("kind") or args.get("kind")) not in (None, "micro_org"):
+            p.append('organisms are records of kind micro_org, not of the test; use get_values or list_events with '
+                     'kind=micro_org (and where={"specimen": ...} if the question names a specimen)')
+        spec = _named(q, [_extra(r, "specimen") for r in res.get("rows") or [] if isinstance(r, dict)])
+        if spec and any(_extra(r, "specimen") != spec for r in chosen):
+            p.append(f"the question names the specimen {spec!r}, but a referenced row is from another specimen")
         want = _wants(qs)
         if want and kind in ("value", "list"):      # a list answer to "the last ..." must be the last rows too
-            p += _order_problems(want, tool, args, res, [own[h] for h in rows])
+            p += _order_problems(want, tool, args, res, chosen, _scope_rows(q, res))
         return p
     if kind == "count":
         if tool not in ("get_values", "list_events", "exists") or (tool == "get_values" and args.get("agg") not in ("count", "distinct")):
             p.append("kind=count needs a get_values call with agg=count or distinct, or an exists/list_events call")
         if res.get("unmatched"):
             p.append("that call matched no record name, so its count is not a count of the concept")
+        elif res.get("found_in"):
+            p.append(f"that kind has none, but there are records under {res['found_in']}; count those")
         return p
     # boolean and not_in_record
     if tool not in ("exists", "get_values", "list_events"):
         p.append("yes/no and absence need an exists, get_values or list_events call")
         return p
     n = res.get("count") or 0
-    if kind == "not_in_record" and (tool != "exists" or n):
-        p.append("not_in_record needs an exists call that returned 0")
+    if kind == "not_in_record" and n:
+        p.append("not_in_record needs a call that returned 0 records")
     if (kind == "not_in_record" or n == 0):
         concepts = args.get("concepts")
         k = res.get("kind") or args.get("kind")
         if not concepts and k in MED_KINDS and recheck is not None:
             # a medication may be recorded as an order, an administration, an ICU input or a dispense
-            m = sum(recheck(None, args.get("window"), o) for o in MED_KINDS if o != k)
+            by_route = (args["route"],) if args.get("route") else ()      # the same route, when the call had one
+            m = sum(recheck(None, args.get("window"), o, *by_route) for o in MED_KINDS if o != k)
             if m:
                 p.append(f"there are {m} record(s) in the other medication record kinds in that window "
                          f"({', '.join(o for o in MED_KINDS if o != k)}); look there before answering no")
@@ -257,9 +271,34 @@ def validate(question: str, fa: dict, calls: dict[str, dict],
     return p
 
 
-def _order_problems(want: str, tool: str, args: dict, res: dict, chosen: list[dict]) -> list[str]:
+def _extra(row: dict, key: str) -> Optional[str]:
+    return row["extra"].get(key) if isinstance(row.get("extra"), dict) else None
+
+
+def _named(q: str, values: list) -> Optional[str]:
+    """The longest of these recorded texts that the question names, as whole words."""
+    hit = [v for v in {str(x) for x in values if x} if re.search(r"(?<![0-9a-z])" + re.escape(v.casefold()) + r"(?![0-9a-z])", q.casefold())]
+    return max(hit, key=len) if hit else None
+
+
+def _scope_rows(q: str, res: dict) -> Optional[list[dict]]:
+    """The rows the question is about, when it names a specimen or a record name found in the result; else None."""
+    rows = [r for r in res.get("rows") or [] if isinstance(r, dict)]
+    spec, name = _named(q, [_extra(r, "specimen") for r in rows]), _named(q, [r.get("concept") for r in rows])
+    if not spec and not name:
+        return None
+    return [r for r in rows if (not spec or _extra(r, "specimen") == spec) and (not name or r.get("concept") == name)]
+
+
+def _order_problems(want: str, tool: str, args: dict, res: dict, chosen: list[dict], scope: Optional[list] = None) -> list[str]:
     agg = args.get("agg") if tool == "get_values" else None
     order = res.get("order") if tool == "list_events" else None
+    if (want, order) in (("first", "oldest"), ("latest", "newest")):
+        # the list is sorted from the end the question asks about: its first row in scope is the extreme, even if truncated
+        sc = scope if scope is not None else [r for r in res.get("rows") or [] if isinstance(r, dict)]
+        if sc and all(any(r is s for s in sc) and r.get("time_local") == sc[0].get("time_local") for r in chosen):
+            return []
+        return [f"the question asks for the {want} one, but the referenced rows are not the {want} matching rows of that list"]
     if agg == want or (want == "first" and order == "oldest" and len(chosen) == 1 and chosen[0] is (res.get("rows") or [None])[0]):
         return []
     if want == "latest" and order == "newest" and chosen and chosen[0] is (res.get("rows") or [None])[0]:
@@ -297,6 +336,9 @@ def render(fa: dict, calls: dict[str, dict], question: str = "") -> tuple[str, l
         return "Answer: Not in this record.", []
     own = {r.get("handle"): r for r in res.get("rows") or [] if isinstance(r, dict)}
     rows = list(dict.fromkeys(fa.get("rows") or []))
+    if fa["field"] == "name" and ORGANISM_Q.search(_question(question)) and _wants(_question(question)) in ("first", "latest"):
+        tests = {_extra(own[h], "derived_from") for h in rows} - {None}     # one test, all the organisms it found
+        rows += [h for h, r in own.items() if h not in rows and _extra(r, "derived_from") in tests]
     last = _wants(_question(question)) == "latest"
     vals = list(dict.fromkeys(_field_value(own[h], fa["field"], last) for h in rows))
     return f"Answer: {'; '.join(vals)} [{', '.join(rows)}]", rows
