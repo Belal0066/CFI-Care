@@ -60,24 +60,27 @@ Development questions whose published answer reproduces on our data (75; rule in
 | Baseline (`e355141`) | 22/75 (29%) | 20 to 40 | Hybrid search, then the model writes the answer |
 | rag-v2 (`bd151e4`) | 61/75 (81%) | 71 to 89 | Agent with typed tools over an event table, computed time windows, typed answer, checks in code |
 | First fixes (`2ff5f7d`) | 65/75 (87%) | 77 to 93 | Exact product codes, "found under another kind" hints, all organisms of a test, lists scoped to the named item |
-| Second fixes (`9a78b9e`) | UNMEASURED | | Record kinds given as concepts, partial specimen names, name and specimen questions need their own field |
+| **Second fixes (`9a78b9e`, frozen)** | **71/75 (95%)** | 87 to 98 | Record kinds given as concepts, partial specimen names, name and specimen questions need their own field |
 
 How to read it:
 
 - **29% to 81% is the solid step.** It also held on 50 dev questions opened only after `bd151e4` was frozen:
   16/50 to 33/50 (exact McNemar 19:2, p = 0.0002). On the 37 of those 50 that reproduce: 13/37 (35%) to 30/37 (81%).
   The filter was applied after that run, but it looks only at the gold query.
-- **81% to 87% is not yet proven.** 8 questions fixed, 4 broken, p = 0.39, and reruns alone move 1 to 3 answers in 50.
+- **The first fixes alone were not proven** (8 fixed, 4 broken, p = 0.39; reruns alone move 1 to 3 answers in 50). The second
+  round fixed 6 and broke none. Both rounds together: 11 fixed, 1 broken, p = 0.006, on questions we were tuning on.
+- On all 100 dev questions, including the 25 whose published answer does not reproduce: 25, 68, 72, 78.
 - The fixes were written by reading failures on these same questions, so the last two rows are optimistic by design.
+  Expect the confirmation score to be lower than 95%.
 - The number to quote is the 200-question confirmation set, run once after the final freeze. It is UNMEASURED.
 
 How each gain was found: take every wrong answer, trace it to the tool call that went wrong, fix the cause for all
 questions of that kind, add a test that fails without the fix, rerun all 100, and report what broke as well as what was fixed.
 
-### The 10 misses left after the first fixes
+### The 10 misses left after the first fixes, and what the second round did
 
 | Cause | Questions | Status |
 |---|---|---|
-| The model passed a record kind as if it were a clinical concept ("med_admin"), so the search found nothing | 3 | fixed in `9a78b9e`, rerun pending |
-| Specimen named in part ("swab"), or a specimen or organism question answered from the wrong field or record kind | 4 | fixed in `9a78b9e`, rerun pending |
+| The model passed a record kind as if it were a clinical concept ("med_admin"), so the search found nothing | 3 | 2 recovered; 1 still abstains |
+| Specimen named in part ("swab"), or a specimen or organism question answered from the wrong field or record kind | 4 | all 4 recovered |
 | The question and its published answer use a different convention from ours (26 prescriptions counted as 19; ordered dose or given dose; what counts as a microbiology "result") | 3 | left alone: matching them would fit the benchmark, not improve the system |

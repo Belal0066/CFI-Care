@@ -156,3 +156,9 @@ reproduce on our copy of the demo export; final buckets L 80, M 65, S 55; 0 shor
 therefore limited to questions whose gold reproduces on our export: a limitation to report with every number.
 No item content or gold was looked at for design or tuning (one logged incident, DECISIONS R2-06: the queries
 of 4 items were seen in a process listing on 2026-12-14; no gold, nothing changed).
+
+## rag-v2 final version (frozen 2026-12-16, before any confirmation run of rag-v2)
+
+Tag `rag-v2-freeze-2026-12-16` = commit `9a78b9e`. Kaggle bundle (`git archive` of `ai/src/ai`) sha256 starts
+`18c136e3600c9782`. Config `agent_v2.yaml`, default `AGENT_V2_MAX_CORRECTIONS` 2. The confirmation set, D2 and Block F are
+each run once on this version. No code changes after it, except a logged crash fix.

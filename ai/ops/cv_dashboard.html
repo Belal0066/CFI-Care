@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CFI-Care evaluation</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f7;--card:#fff;--ink:#17232b;--mute:#5a6a74;--line:#dbe2e6;--soft:#e8edf0;--s1:#257de0;--s2:#f47230;--quiet:#a3b1ba;--ok:#1f7a4d;--warn:#9a5700;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#10171b;--card:#182126;--ink:#e8eef1;--mute:#9aabb5;--line:#2a363d;--soft:#233037;--s1:#4a9bf0;--s2:#ee7a3f;--quiet:#5f717c;--ok:#4cc38a;--warn:#f0a33a;--bad:#ff8379}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:0 auto;padding:28px 20px 48px;display:grid;gap:32px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:8px 24px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:0 0 2px}
+p{margin:0}.mute{color:var(--mute);font-size:13px}.bad{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;min-width:0}
+#now .big{font-size:28px;font-weight:650;line-height:1.2;margin:2px 0 14px;text-wrap:balance}
+#now .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:8px}
+.track{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}.track i{display:block;height:100%;background:var(--s1);border-radius:6px;transition:width .6s}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px}
+.bars{display:grid;gap:10px;margin:14px 0 12px}
+.bar .t{display:flex;justify-content:space-between;gap:12px;font-size:14px}.bar b{font-weight:650;white-space:nowrap}
+.bar .track{height:10px;margin-top:3px;border-radius:0 4px 4px 0;background:transparent}.bar .track i{border-radius:0 4px 4px 0;background:var(--quiet)}.bar.hi .track i{background:var(--s1)}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px 24px;align-items:start}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:12px;padding:10px 0;border-top:1px solid var(--line)}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
+.st{font-size:13px;font-weight:600;color:var(--mute);padding-top:1px}.st.done{color:var(--ok)}.st.running{color:var(--s1)}.st.you{color:var(--warn)}
+li.locked .l,li.next .l{color:var(--mute)}.c{font-size:13px;color:var(--mute);white-space:nowrap;padding-top:1px}
+.chart{margin-top:14px}.chart svg{display:block;width:100%;height:130px}.chart .h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.key{display:inline-flex;align-items:center;gap:6px;margin-left:12px;font-size:13px;color:var(--mute)}.key i{width:12px;height:3px;border-radius:2px}
+details{margin-top:14px}summary{cursor:pointer;font-size:13px;color:var(--mute)}summary:focus-visible{outline:2px solid var(--s1);outline-offset:3px}
+pre{margin:8px 0 0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;overflow:auto;max-height:240px}
+#tip{position:fixed;pointer-events:none;display:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+@media(prefers-reduced-motion:reduce){.track i{transition:none}}
+</style></head><body><main>
+<header><h1>CFI-Care evaluation</h1><p id="upd" class="mute" role="status">Loading</p></header>
+<section id="now" class="card"></section>
+<section><h2>Results so far</h2><div id="res" class="grid"></div></section>
+<div class="split"><section><h2>Steps to the finish</h2><div class="card"><ol id="steps"></ol></div></section>
+<section><h2>Kaggle, 2x T4</h2><div class="card" id="kag"><p id="kst"></p><div id="ch"></div><details><summary>Run log</summary><pre id="log"></pre></details></div></section></div>
+</main><div id="tip"></div>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dur=s=>{const m=Math.max(1,Math.round(s/60));return m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`};
+const hm=t=>new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const ST={done:"Done",running:"Running",next:"Next",locked:"Later",you:"Needs you"};
+const set=(id,h)=>{const e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h}};
+const bar=(name,txt,p,hi)=>`<div class="bar ${hi?"hi":""}"><div class="t"><span>${esc(name)}</span><b>${txt}</b></div><div class="track"><i style="width:${p}%"></i></div></div>`;
+let CH={};
+function chart(id,title,unit,rows,cols,max){
+ const W=460,H=130,L=34,R=8,T=8,B=20,names=["GPU 0","GPU 1"],col=["var(--s1)","var(--s2)"];
+ if(rows.length<2)return `<div class="chart"><div class="h"><b>${title}</b></div><p class="mute">Collecting samples</p></div>`;
+ const x0=rows[0][0],x1=Math.max(rows.at(-1)[0],x0+60),X=t=>L+(t-x0)/(x1-x0)*(W-L-R),Y=v=>T+(1-v/max)*(H-T-B);
+ let g="";for(const v of [0,max/2,max])g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${v}</text>`;
+ g+=`<text x="${L}" y="${H-4}" font-size="11" fill="var(--mute)">${hm(x0)}</text><text x="${W-R}" y="${H-4}" text-anchor="end" font-size="11" fill="var(--mute)">${hm(x1)}</text>`;
+ cols.forEach((c,i)=>{g+=`<path fill="none" stroke="${col[i]}" stroke-width="2" stroke-linejoin="round" d="${rows.filter(r=>r[c]!=null).map((r,k)=>(k?"L":"M")+X(r[0]).toFixed(1)+" "+Y(r[c]).toFixed(1)).join("")}"/>`});
+ CH[id]={rows,cols,names,unit,x0,x1,L,R,W};
+ return `<div class="chart"><div class="h"><b>${title}</b><span>${names.map((n,i)=>`<span class="key"><i style="background:${col[i]}"></i>${n}: ${rows.at(-1)[cols[i]]??"no data"}${rows.at(-1)[cols[i]]==null?"":unit}</span>`).join("")}</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${title} over time"><g>${g}</g><line class="x" y1="${T}" y2="${H-B}" stroke="var(--mute)" visibility="hidden"/><rect data-c="${id}" x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent"/></svg></div>`;
+}
+document.addEventListener("pointermove",e=>{const r=e.target.closest?.("rect[data-c]"),tip=$("tip");document.querySelectorAll("line.x").forEach(l=>l.setAttribute("visibility","hidden"));
+ if(!r){tip.style.display="none";return}const c=CH[r.dataset.c],b=r.ownerSVGElement.getBoundingClientRect(),vx=(e.clientX-b.left)/b.width*c.W,t=c.x0+(vx-c.L)/(c.W-c.L-c.R)*(c.x1-c.x0);
+ const q=c.rows.reduce((a,x)=>Math.abs(x[0]-t)<Math.abs(a[0]-t)?x:a),l=r.ownerSVGElement.querySelector("line.x");l.setAttribute("x1",vx);l.setAttribute("x2",vx);l.setAttribute("visibility","visible");
+ tip.innerHTML=`<b>${hm(q[0])}</b><br>`+c.names.map((n,i)=>`${n}: ${q[c.cols[i]]??"no data"}${c.unit}`).join("<br>");tip.style.display="block";tip.style.left=Math.min(e.clientX+12,innerWidth-130)+"px";tip.style.top=e.clientY+12+"px"});
+async function tick(){
+ let d;try{d=await(await fetch("/status.json",{cache:"no-store"})).json()}catch{$("upd").textContent="The dashboard server stopped. Numbers below are the last ones it sent.";return}
+ const K=d.kaggle,S=d.steps,age=d.kaggle_t?Math.round(Date.now()/1000-d.kaggle_t):null,r=S.find(s=>s.status==="running"),you=S.find(s=>s.status==="you"),left=S.filter(s=>s.status!=="done").length;
+ $("upd").textContent=(age==null?"Connecting to Kaggle":age<60?`Kaggle checked ${age} s ago`:`Kaggle last reached ${dur(age)} ago`)+` · code ${d.head||""}`;
+ const i=S.indexOf(r),nx=S.slice(i+1).find(s=>s.status==="next"||s.status==="you");
+ if(r){const p=100*r.done/r.total;set("now",`<p class="mute">Running now</p><p class="big">${esc(r.label)}</p><div class="track" role="progressbar" aria-valuenow="${r.done}" aria-valuemax="${r.total}" aria-label="Progress"><i style="width:${p}%"></i></div><div class="row"><span><b>${r.done} of ${r.total}</b>${r.errors?` <span class="bad">· ${r.errors} errors</span>`:""}</span><span>${r.eta?`About ${dur(r.eta)} left`:"Measuring speed"}</span></div>${nx?`<p class="mute" style="margin-top:10px">Then: ${esc(nx.label)}</p>`:""}`)}
+ else if(you)set("now",`<p class="mute">Waiting for you</p><p class="big">${esc(you.label)}</p><p>${esc(you.detail)}</p>`);
+ else set("now",left?`<p class="mute">Nothing running</p><p class="big">${esc((S.find(s=>s.status==="next")||{}).label||"Waiting")} is next</p>`:`<p class="big">All steps are done</p>`);
+ const R=d.results||{};let h="";
+ for(const b of R.accuracy||[])h+=`<div class="card"><h3>${esc(b.title)}</h3><p class="mute">Correct answers</p><div class="bars">${b.rows.map(x=>bar(x.name,`${Math.round(100*x.k/x.n)}% (${x.k}/${x.n})`,100*x.k/x.n,x.hi)).join("")}</div><p class="mute">${esc(b.note)}</p></div>`;
+ if(R.recall)h+=`<div class="card"><h3>${esc(R.recall.title)}</h3><p class="mute">Share of the right records</p><div class="bars">${R.recall.rows.map(x=>bar(x.name,Math.round(100*x.v)+"%",100*x.v,x.hi)).join("")}</div><p class="mute">${esc(R.recall.note)}</p></div>`;
+ set("res",h||`<p class="mute">No results saved yet.</p>`);
+ set("steps",S.map(s=>`<li class="${s.status}"><span class="st ${s.status}">${ST[s.status]}</span><span class="l">${esc(s.label)}${s.detail?`<br><span class="mute">${esc(s.detail)}</span>`:""}</span><span class="c">${s.total&&s.done?`${s.done}/${s.total}`:s.total||""}</span></li>`).join(""));
+ set("kst",K.error?`<span class="bad">Kaggle is not reachable.</span> <span class="mute">Saved results are safe on this laptop. ${esc(K.error)}</span>`:`<span class="mute">Model server ${K.llama_up?"up":"down"} · search index ${K.qdrant_up?"up":"down"} · ${K.disk_free_gb} GB disk free</span>`);
+ if(!document.querySelector("#ch:hover"))set("ch",chart("u","GPU use","%",d.series,[3,4],100)+chart("m","GPU memory"," GB",d.series,[1,2],16));
+ const lg=Object.entries(K.logs||{}).map(([k,v])=>k+"\n"+v.join("\n")).join("\n\n")||"Nothing logged yet";if($("log").textContent!==lg)$("log").textContent=lg;
+}
+tick();setInterval(tick,3000);
+</script></body></html>
