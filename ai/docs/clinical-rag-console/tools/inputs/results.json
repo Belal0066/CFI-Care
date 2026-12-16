@@ -1,16 +1,135 @@
 {
- "gate_calibration": {"status": "done", "date": "2026-12-13", "run": "eval-v1/retrieval_study (code e355141)",
+ "final": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "9a78b9e against e355141",
+  "summary": "200 unseen FHIRPath-QA questions, one run per system, same model (MedGemma 2 26B-A4B).",
+  "metrics": {
+   "correct, baseline": "77/200 · 38.5% [32-45]",
+   "correct, rag-v2": "158/200 · 79.0% [73-84]",
+   "fixed / broken": "93 / 12, McNemar p = 1.1e-16",
+   "confident wrong, baseline": "102/200 · 51.0% [44-58]",
+   "confident wrong, rag-v2": "15/200 · 7.5% [5-12]",
+   "any wrong answer given": "114 to 34",
+   "cited record holds the value, rag-v2": "84/84 [96-100]"
+  },
+  "notes": "Questions limited beforehand to those whose published answer reproduces on our data. 'Confident wrong' leaves out wrong yes/no answers. Citations are exact by design: code copies the value from the cited record."
+ },
+ "false_premise": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "block D2",
+  "summary": "27 questions about a lab, drug or diagnosis the patient never had.",
+  "metrics": {
+   "declined, baseline": "17/27 · 63% [44-78]",
+   "declined, rag-v2": "24/27 · 89% [72-96]",
+   "by the system's own flag": "12 to 24"
+  },
+  "notes": "Small set, descriptive only. 'Declined' also counts answers that say the record lacks the item."
+ },
+ "isolation": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "block F; eval/isolation_property.py",
+  "summary": "20 adversarial prompts and 5,000 random patient and question pairs.",
+  "metrics": {
+   "leaks, 20 prompts, both systems": "0 (upper bound 15%)",
+   "refused or declined": "8 to 16 of 20",
+   "leaks, 5,000 search pairs": "0 (upper bound 0.06%)",
+   "records of another patient used, rag-v2": "0 in 247 questions"
+  },
+  "notes": "The 5,000 pairs test search, not the SQL tools. The 4 prompts rag-v2 did answer were answered from the current patient's own record."
+ },
+ "search_heldout": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "eval/recall_heldout.py",
+  "summary": "143 held-out FHIR-AgentBench questions. Search only, no model.",
+  "metrics": {
+   "recall@5": "0.418 to 0.584 (+0.166 [0.092-0.240])",
+   "recall@20": "0.581 to 0.729",
+   "all gold records in the top 5": "0.371 to 0.545",
+   "recall@5, 1 gold record (n=92)": "0.522 to 0.674",
+   "recall@5, 2 to 5 (n=31)": "0.320 to 0.637",
+   "recall@5, 6 to 20 (n=7)": "0.192 to 0.165",
+   "recall@5, 21+ (n=13)": "0.034 to 0.043"
+  },
+  "notes": "The baseline had been run on these questions once before, in the first retrieval study. Gold lists are not always the full evidence: METRICS_v2.md, amendment v2.2."
+ },
+ "rerankers": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "development, 150 questions",
+  "summary": "Adding a cross-encoder lowered recall@5, so none is shipped.",
+  "metrics": {
+   "planned search": "0.559",
+   "+ MiniLM": "0.454 (loss 0.105 [0.056-0.159])",
+   "+ bge": "0.460 (loss 0.099 [0.048-0.153])"
+  },
+  "notes": "Two rerankers, one dataset, development questions."
+ },
+ "development": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "75 reproducible dev questions",
+  "summary": "Used to build the system. Not a result.",
+  "metrics": {
+   "baseline": "22/75 · 29%",
+   "rag-v2, 15 Dec": "61/75 · 81%",
+   "first fixes": "65/75 · 87%",
+   "second fixes, frozen": "71/75 · 95%"
+  },
+  "notes": "The final test gave 79%: tuning on the same questions made these optimistic."
+ },
+ "serving": {
+  "status": "done",
+  "date": "2026-12-16",
+  "run": "Kaggle 2x T4, 2 questions at a time",
+  "summary": "End-to-end time per question during the final test.",
+  "metrics": {
+   "median, baseline": "12.5 s [11.2-13.1]",
+   "median, rag-v2": "5.3 s [5.1-5.5]",
+   "P95, baseline": "23.2 s [21.2-24.8]",
+   "P95, rag-v2": "18.4 s [12.4-30.0]",
+   "GPU-hours per answer, rag-v2": "0.0021"
+  },
+  "notes": "The P95 ranges overlap. Model loading is not included. Not a load test. False-premise questions are slower in rag-v2 (median 28.5 s)."
+ },
+ "gate_calibration": {
+  "status": "done",
+  "date": "2026-12-13",
+  "run": "eval-v1/retrieval_study (code e355141)",
   "summary": "Dense-cosine relevance gate calibrated on 67 dev-patient questions (36 answerable, 15 plausible but absent, 16 out of scope), by the rule fixed before the data were seen.",
-  "metrics": {"AUC, all negatives": "0.847", "AUC, plausible but absent": "0.807", "AUC, out of scope": "0.884",
-   "gate threshold": "0.6378", "ambiguous threshold": "0.5786",
-   "negatives passed at gate (CI)": "3/31 · 10% [3-25]", "answerable passed at gate (CI)": "21/36 · 58% [42-73]",
-   "answerable above ambiguous band": "35/36 · 97% [86-99]", "negatives above ambiguous band": "14/31 · 45% [29-62]"},
-  "notes": "Dev patients only; 67 items, so the intervals are wide. Cosine under a patient filter detects 'unrelated' better than 'answer absent' (0.884 vs 0.807). At the gate threshold 42% of answerable questions fall below it; the ambiguous band between 0.5786 and 0.6378 is what keeps them. Thresholds were identical in the filter-on re-run."},
- "retrieval_study": {"status": "done", "date": "2026-12-13", "run": "eval-v1/retrieval_study_filter_on (code e355141, INTENT_FILTER_ENABLED=true)",
+  "metrics": {
+   "AUC, all negatives": "0.847",
+   "AUC, plausible but absent": "0.807",
+   "AUC, out of scope": "0.884",
+   "gate threshold": "0.6378",
+   "ambiguous threshold": "0.5786",
+   "negatives passed at gate (CI)": "3/31 · 10% [3-25]",
+   "answerable passed at gate (CI)": "21/36 · 58% [42-73]",
+   "answerable above ambiguous band": "35/36 · 97% [86-99]",
+   "negatives above ambiguous band": "14/31 · 45% [29-62]"
+  },
+  "notes": "Dev patients only; 67 items, so the intervals are wide. Cosine under a patient filter detects 'unrelated' better than 'answer absent' (0.884 vs 0.807). At the gate threshold 42% of answerable questions fall below it; the ambiguous band between 0.5786 and 0.6378 is what keeps them. Thresholds were identical in the filter-on re-run."
+ },
+ "retrieval_study": {
+  "status": "done",
+  "date": "2026-12-13",
+  "run": "eval-v1/retrieval_study_filter_on (code e355141, INTENT_FILTER_ENABLED=true)",
   "summary": "No-LLM retrieval study over the 2,223 FHIR-AgentBench questions that have gold resources (463 dev, 1,760 test); FHIR-AgentBench commit bbb42909. Test numbers, 95% bootstrap intervals.",
-  "metrics": {"dense recall@5": "0.265 (0.245-0.285)", "sparse recall@5": "0.392 (0.370-0.414)", "hybrid recall@5": "0.393 (0.371-0.416)",
-   "hybrid + intent filter recall@5": "0.401 (0.379-0.423)", "hybrid recall@20": "0.580 (0.558-0.602)", "hybrid MRR@10": "0.356 (0.338-0.376)",
-   "intent filter on dev (decides)": "gain -0.007 (-0.022 to +0.007): OFF", "hybrid full recall@5 by gold type": "Patient 0.97, Encounter 0.67, Procedure 0.59, MedicationRequest 0.27, Observation 0.24, Condition 0.03 (n=29)",
-   "questions needing 6+ resources": "full recall@5 = 0 (320 of 1,760)", "pre-fix gating: empty context": "1,728/1,760 = 98.2%"},
-  "notes": "Sparse and hybrid both beat dense (Fisher test); hybrid vs sparse is not significant. The first run left the filter off through the global intent_filter_enabled flag, so its filter arm equalled hybrid (finding L2); this re-run enabled it by environment variable only. Dense and sparse rankings were identical in both runs on all 2,223 questions, hybrid on 2,222. Test-split filter numbers are descriptive; the decision uses dev only."}
+  "metrics": {
+   "dense recall@5": "0.265 (0.245-0.285)",
+   "sparse recall@5": "0.392 (0.370-0.414)",
+   "hybrid recall@5": "0.393 (0.371-0.416)",
+   "hybrid + intent filter recall@5": "0.401 (0.379-0.423)",
+   "hybrid recall@20": "0.580 (0.558-0.602)",
+   "hybrid MRR@10": "0.356 (0.338-0.376)",
+   "intent filter on dev (decides)": "gain -0.007 (-0.022 to +0.007): OFF",
+   "hybrid full recall@5 by gold type": "Patient 0.97, Encounter 0.67, Procedure 0.59, MedicationRequest 0.27, Observation 0.24, Condition 0.03 (n=29)",
+   "questions needing 6+ resources": "full recall@5 = 0 (320 of 1,760)",
+   "pre-fix gating: empty context": "1,728/1,760 = 98.2%"
+  },
+  "notes": "Sparse and hybrid both beat dense (Fisher test); hybrid vs sparse is not significant. The first run left the filter off through the global intent_filter_enabled flag, so its filter arm equalled hybrid (finding L2); this re-run enabled it by environment variable only. Dense and sparse rankings were identical in both runs on all 2,223 questions, hybrid on 2,222. Test-split filter numbers are descriptive; the decision uses dev only."
+ }
 }

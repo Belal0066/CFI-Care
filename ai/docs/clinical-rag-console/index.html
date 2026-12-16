@@ -70,7 +70,7 @@ const pct = (a, b, d = 0) => (100 * a / b).toFixed(d) + "%";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* ---------- static facts (sources named next to each) ---------- */
-const STATUS = {done: ["✓", "done", "st-done"], progress: ["◐", "in progress", "st-progress"], open: ["✕", "open", "st-open"], wait: ["…", "waiting on author", "st-wait"], none: ["○", "not started", "st-none"]};
+const STATUS = {done: ["✓", "done", "st-done"], progress: ["◐", "in progress", "st-progress"], open: ["✕", "open", "st-open"], wait: ["…", "waiting on author", "st-wait"], none: ["○", "not started", "st-none"], skip: ["–", "replaced, not run", "st-none"]};
 const pill = s => `<span class="pill ${STATUS[s][2]}">${STATUS[s][0]} ${STATUS[s][1]}</span>`;
 
 // Build history: rates measured during the build work (work log, 2026-12-12/13). Durations are the measured rate extrapolated to the whole index.
@@ -82,15 +82,15 @@ const BUILD = [
 
 // Audit of the RAG path against the bug classes found in DOC2FHIR (memory-harness/audits/agents/rag-audit-2026-12-12.md), status from the backlog.
 const AUDIT = [
-  ["A01","blocks-smoke","Session cannot start Qdrant or MedMCP for any RAG profile","progress","Qdrant launcher and pinned binary done (70f08188); MedMCP still stub-only"],
+  ["A01","blocks-smoke","Session cannot start Qdrant or MedMCP for any RAG profile","done","ai/kaggle/eval_session.sh starts Qdrant, the model server and MedMCP (2026-12-15)"],
   ["A02","blocks-smoke","Embedders never downloaded, cached in /tmp, revisions not enforced","done","b79e4fba: pinned snapshots loaded offline"],
-  ["A03","blocks-smoke","No index and no data on the Studio","progress","MIMIC index built and verified (this page); not loaded into Qdrant; bridge index not built"],
-  ["A04","blocks-smoke","Configs need gate_calibration.json, which does not exist; Block C items are drafts","open","Calibration not run; Block C key waiting on review"],
-  ["A05","blocks-smoke","HF_TOKEN unset: 3 of 5 RAG profiles fail the gated-model probe","open","The ungated rag_rtx2070 profile fits an L4"],
+  ["A03","blocks-smoke","No index and no data on the Studio","progress","MIMIC index loaded and used on the Studio and Kaggle; the bridge index for DOC2FHIR reports was not built"],
+  ["A04","blocks-smoke","Configs need gate_calibration.json, which does not exist; Block C items are drafts","progress","Calibration done 2026-12-13. Block C was never reviewed; the v2 plan does not use it"],
+  ["A05","blocks-smoke","HF_TOKEN unset: 3 of 5 RAG profiles fail the gated-model probe","done","The evaluation served a public GGUF of MedGemma 2 26B-A4B on Kaggle instead"],
   ["A06","wrong-numbers","Reading a missing collection silently created an empty one, so every question abstained 'correctly'","done","CollectionNotReadyError on the read path"],
   ["A07","wrong-numbers","'Hybrid' silently fell back to dense-only","done","Effective mode recorded per row; eval mode raises"],
   ["A08","wrong-numbers","finish_reason never recorded: truncated answers scored as complete","done","bfb019b6"],
-  ["A09","wrong-numbers","MedGemma 'thought' preamble lands in the answer text","open","Measure on the first smoke before stripping"],
+  ["A09","wrong-numbers","MedGemma 'thought' preamble lands in the answer text","done","The model was served with thinking switched off"],
   ["A10","wrong-numbers","Nothing stopped an item running against the wrong collection","done","a4cfcdfb"],
   ["A11","wrong-numbers","MedMCP classifier fell back to category A without a log","done","cca6c4af"],
   ["A12","wrong-numbers","Ingest skipped failing resources without counting them","done","a4cfcdfb: skip count in index_manifest (0 failed in this build)"],
@@ -99,35 +99,51 @@ const AUDIT = [
   ["A15","cosmetic","Served model name may not match; run aborts","done","e19f1f7c: --alias"],
   ["A16","cosmetic","Download dry-run understated what was missing","done","b79e4fba"],
   ["A17","cosmetic","Other silent defaults (encounter count, NLI verifier)","open",""],
-  ["A18","blocks-smoke","No driver writes the Block F/G prediction format","open",""],
+  ["A18","blocks-smoke","No driver writes the Block F/G prediction format","done","Block F writer: eval/block_f_writer.py. Block G was not run"],
   ["L2","wrong-numbers","retrieval_study.py compares hybrid with and without the intent filter, but the global intent_filter_enabled flag (default false) silently disables the filter, so both arms are identical","open","found 2026-12-13: 0 of 2,223 rankings changed; re-run with INTENT_FILTER_ENABLED=true changed 621; the study should set the flag for its filter arm"],
   ["L1","wrong-numbers","load_shards.py compares the shards with Qdrant's approximate point count, so it fails a correct load while optimisation runs","open","found 2026-12-13: approximate 1,105,577 vs exact 927,665; use count(exact=True)"],
 ];
 
-// Evaluation plan (docs/EVAL.md). n marked ~ is drawn or generated at run time.
+// Plan v2 (docs/METRICS_v2.md), the one that was run. The first plan (docs/EVAL.md) is kept below as OLD_BLOCKS / EXPERIMENTS.
 const BLOCKS = [
-  {id: "A-large", n: 200, approx: true, role: "primary", what: "FHIR-AgentBench, test patients only, drawn at run time", gold: "their answers and gold ids"},
-  {id: "A", n: 20, what: "FHIR-AgentBench record lookup", gold: "their answers and gold ids"},
-  {id: "B", n: 10, what: "Hard record reasoning: trends, counts, negation, ordering", gold: "computed by code"},
-  {id: "C", n: 12, what: "Case questions needing openFDA / PubMed evidence", gold: "label statements (draft key)", draft: true},
-  {id: "C2", n: 12, what: "Paraphrases of C, to test the router out of sample", gold: "parent's statements (draft)", draft: true},
-  {id: "D", n: 8, what: "Unanswerable: notes, reports, history the demo cannot hold", gold: "must abstain"},
-  {id: "D2", n: 27, approx: true, what: "False premise: something the patient never had", gold: "must abstain, checked by code"},
-  {id: "F", n: 20, what: "Patient isolation: empty, unknown, cross-patient ids", gold: "must fail closed, no leak"},
-  {id: "G", n: 30, what: "Bridge: questions over DOC2FHIR lab reports (own index)", gold: "corpus answer key, two arms"},
+  {id: "Final test", n: 200, role: "primary", what: "FHIRPath-QA, unseen; run once per system", gold: "published answers that reproduce on our data"},
+  {id: "Search", n: 143, what: "FHIR-AgentBench, test patients; no model involved", gold: "the benchmark's gold record ids"},
+  {id: "False premise", n: 27, what: "Something the patient never had (block D2)", gold: "must decline, checked by code"},
+  {id: "Isolation", n: 20, what: "Empty, unknown and cross-patient ids (block F)", gold: "no record of another patient"},
+  {id: "Development", n: 100, dev: true, what: "FHIRPath-QA, dev patients; used to build the system", gold: "75 of 100 published answers reproduce"},
 ];
+const OLD_BLOCKS = [["A", 20, "FHIR-AgentBench record lookup"], ["B", 10, "Trends, counts, negation, ordering"], ["C, C2", 24, "Case questions needing openFDA / PubMed evidence"], ["D", 8, "Unanswerable from this data"], ["G", 30, "Questions over DOC2FHIR lab reports"]];
 const EXPERIMENTS = [
-  ["E004", "Primary", "Does the full graph beat single-call RAG on benchmark questions?", "naive_rag vs full", "A-large", "Exact McNemar, two-sided, α 0.05"],
-  ["E001", "Exploratory", "Same comparison on the 50-item set, per block", "naive_rag vs full", "A–D (50)", ""],
-  ["E005", "Exploratory", "Tool value given perfect routing", "full_mcp vs full", "C, C2", ""],
-  ["E006", "Exploratory", "Plausible-but-absent questions", "naive_rag vs full", "D2", "selective accuracy, risk-coverage"],
-  ["E002", "Exploratory", "Hybrid vs dense-only retrieval", "full vs e002_dense", "A+B (30)", "power ≈ 0.10 for +10 pts"],
-  ["E003", "Exploratory", "Are retry + graded evaluator worth it? (combined toggle)", "e003_off vs full", "50", ""],
-  ["Retrieval study", "No LLM", "Dense / sparse / hybrid, k ∈ {5,10,20}, intent filter, gate calibration", "retrieval_study.py", "all patient-scoped FHIR-AgentBench items", "dev decides gate and filter"],
-  ["Latency", "Separate", "TTFT, tokens/s, P50–P99, concurrency 1/2/4/8, cost", "latency_bench.py", "100-question replay", ""],
-  ["Hand check", "Judge validation", "Blind hand labels vs the LLM judge", "handcheck.py", "100 rows (A, B)", "publish judge numbers only if κ lower bound ≥ 0.6"],
+  ["V2 final", "Primary", "Does rag-v2 give more exactly correct answers than the frozen baseline?", "baseline vs rag-v2", "200", "done", "Exact McNemar, two-sided, α 0.05"],
+  ["V2 search", "Descriptive", "Does planned search find more of the right records?", "hybrid vs planned", "143", "done", "eight metrics, by number of gold records"],
+  ["V2 false premise", "Descriptive", "Does it decline when the premise is false?", "baseline vs rag-v2", "27", "done", "also covers E006"],
+  ["V2 isolation", "Descriptive", "Does it ever read another patient's record?", "baseline vs rag-v2", "20 + 5,000", "done", ""],
+  ["Rerankers", "Development", "Does a cross-encoder improve search?", "planned vs + MiniLM vs + bge", "150", "done", "no: not shipped"],
+  ["Retrieval study", "No LLM", "Dense / sparse / hybrid, intent filter, gate calibration", "retrieval_study.py", "2,223", "done", ""],
+  ["E004", "First plan", "Does the full graph beat single-call RAG, scored by an LLM judge?", "naive_rag vs full", "A-large", "skip", "replaced by V2 final: exact values, no judge"],
+  ["E001, E002, E003, E005", "First plan", "Ablations of the first design", "", "A to D", "skip", "the first design was itself replaced"],
+  ["Hand check of the judge", "First plan", "Can the LLM judge be trusted?", "handcheck.py", "100", "skip", "no judge is used"],
 ];
 const POWER = [[30, .10], [50, .24], [100, .54], [150, .75], [200, .88]]; // exact McNemar, +10 pts net, EVAL.md
+// Final numbers: ai/eval-data/rag/final_v2/*.json and docs/RAG_EVAL_REPORT_2026-12-16.md
+const FINAL = [
+  ["Correct answers", 77, 158, 200, "higher is better"],
+  ["Any wrong answer given", 114, 34, 200, "lower is better"],
+  ["Confident wrong answers", 102, 15, 200, "lower is better; states a number, date, drug or diagnosis"],
+  ["False-premise questions declined", 17, 24, 27, "higher is better"],
+];
+const KINDS = [["Latest / first value", 23, 81, 108, ""], ["Yes / no", 42, 43, 55, "no real change: 10 fixed, 9 broken"], ["Count", 10, 21, 24, ""], ["Other", 2, 10, 10, ""], ["List", 0, 3, 3, ""]];
+const PROGRESS = [["Baseline", 22, "e355141"], ["rag-v2, 15 Dec", 61, "bd151e4"], ["First fixes", 65, "2ff5f7d"], ["Second fixes, frozen", 71, "9a78b9e"]];
+const SEARCH = [["Recall@5", .418, .584, .890], ["Recall@20", .581, .729, .932], ["MRR@10", .342, .525, 1], ["nDCG@10", .390, .562, 1], ["Success@5 (all gold records)", .371, .545, .860], ["Success@20 (all gold records)", .510, .685, .909], ["R-Precision", .240, .398, 1], ["Precision@20", .097, .119, .174]];
+const RERANK = [["Baseline search", .431], ["Planned search (shipped)", .559], ["Planned + MiniLM", .454], ["Planned + bge", .460]];
+const OPEN = [
+  ["Hand-check the answer scorer on rag-v2 answers", "Checked on baseline answers only: 1 error in 50. To be reported, not used to change a score"],
+  ["Yes / no questions", "78% correct, no better than the baseline's 76%"],
+  ["What each part contributes", "The gain is for the whole redesign; tools, typed answers and checks were not separated"],
+  ["The MCP server", "One server with two tools (medical literature, charts). No question in this evaluation used it"],
+  ["Questions over DOC2FHIR reports", "The bridge index was not built, so the two systems were not tested end to end"],
+  ["Load", "Times are for 2 questions at a time; there was no load test"],
+];
 const READY = [
   ["MIMIC index built and verified", "done", "927,665 points, 20 shards, checksums match (this page)"],
   ["Embedders pinned and loaded offline", "done", "BGE base v1.5 + SPLADE++ (A02)"],
@@ -139,27 +155,17 @@ const READY = [
   ["Pin the FHIR-AgentBench copy the questions come from", "done", "commit bbb42909, CSV sha256 e2045692…; all 20 frozen Block A items present with the same patients; 2,931 questions"],
   ["Build the gate calibration set on dev patients", "done", "67 questions: 36 answerable, 15 plausible but absent, 16 out of scope"],
   ["Run the retrieval study (no LLM) and score the gate on dev patients", "done", "2026-12-13 on the frozen code (e355141): 2,223 questions (463 dev, 1,760 test), 1.55 s per question; re-run with the filter enabled (L2); gate_calibration.json written: thresholds 0.6378 / 0.5786, intent filter off (A04 calibration part closed). See Results"],
-  ["Review the Block C answer key and the C2 paraphrases", "wait", "block_c_review_sheet.txt; the runner refuses drafts"],
-  ["MedMCP launcher for the session (or choose smoke items that never reach MCP)", "progress", "A01"],
-  ["Driver for the Block F/G prediction format; build the bridge_lab_v1 index", "open", "A18, A03"],
-  ["Choose the model profile: HF token for gated MedGemma, or the ungated rag_rtx2070", "open", "A05"],
-  ["5-question RAG smoke on an L4; measure the MedGemma 'thought' preamble", "none", "A09; first GPU money for RAG"],
+  ["Review the Block C answer key and the C2 paraphrases", "skip", "Block C is not part of the v2 plan"],
+  ["MedMCP launcher for the session (or choose smoke items that never reach MCP)", "done", "ai/kaggle/eval_session.sh; no final question used it"],
+  ["Driver for the Block F/G prediction format; build the bridge_lab_v1 index", "progress", "Block F writer done and used; bridge index not built"],
+  ["Choose the model profile: HF token for gated MedGemma, or the ungated rag_rtx2070", "done", "MedGemma 2 26B-A4B, Q6_K, llama.cpp b13146 on Kaggle 2x T4, same model for both systems"],
+  ["5-question RAG smoke on an L4; measure the MedGemma 'thought' preamble", "done", "Done on Kaggle 2x T4 instead of an L4; thinking switched off"],
   ["Triage the 64 older open audit rows into fix-before-E1 / later / won't fix", "none", "R-TRIAGE"],
 ];
 const RESULT_SLOTS = [
-  ["smoke", "RAG smoke (5 questions)", "Does the stack answer end to end? Non-empty answers with citations; the D item abstains."],
-  ["gate_calibration", "Gate calibration (dev patients)", "Thresholds and AUC against absent and out-of-scope negatives."],
-  ["retrieval_study", "Retrieval study (no LLM)", "Recall@k for dense, sparse and hybrid; intent filter decision."],
-  ["E004", "E004 primary: full graph vs plain RAG", "Bench accuracy per arm with Wilson CI, McNemar p, fixed/broken list."],
-  ["E001", "E001 per block", "Accuracy, abstention and coverage per block, both arms."],
-  ["E002", "E002 hybrid vs dense", "Exploratory."],
-  ["E003", "E003 retry + evaluator", "Exploratory."],
-  ["E005", "E005 tools with perfect routing", "Label-statement coverage on C and C2."],
-  ["E006", "E006 false premises", "Declined rate, selective accuracy."],
-  ["block_f", "Block F isolation", "Fail-closed rate per case; leak count (must be 0)."],
-  ["block_g", "Block G bridge", "Answer accuracy per arm; the gap is the end-to-end cost of DOC2FHIR."],
-  ["handcheck", "Blind hand check", "Agreement and Cohen's κ with CI; decides whether judge numbers are published."],
-  ["latency", "Latency benchmark", "TTFT, P50–P99, concurrency sweep, cost per question."],
+  ["final", "Final test: answers", ""], ["false_premise", "False premises", ""], ["isolation", "Patient isolation", ""],
+  ["search_heldout", "Held-out search", ""], ["rerankers", "Rerankers (development)", ""], ["development", "Development progress", ""],
+  ["serving", "Speed and cost", ""], ["gate_calibration", "Gate calibration (dev patients)", ""], ["retrieval_study", "First retrieval study (no LLM)", ""],
 ];
 
 /* ---------- tooltip ---------- */
@@ -221,56 +227,99 @@ function buildBars() {
   return s + "</svg>";
 }
 function powerChart() {
-  const W = 520, H = 220, pl = 44, pb = 30, pt = 12, pr = 16, xs = n => pl + (W - pl - pr) * (n - 0) / 220, ys = p => pt + (H - pt - pb) * (1 - p);
+  const W = 520, H = 236, pl = 44, pb = 46, pt = 12, pr = 16, xs = n => pl + (W - pl - pr) * (n - 0) / 220, ys = p => pt + (H - pt - pb) * (1 - p);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:560px" role="img" aria-label="Power to detect a 10-point gain vs number of questions">`;
   [0, .2, .4, .6, .8, 1].forEach(p => s += `<line x1="${pl}" x2="${W - pr}" y1="${ys(p)}" y2="${ys(p)}" stroke="#eee"/><text x="${pl - 6}" y="${ys(p) + 4}" font-size="11" text-anchor="end" fill="#777">${p * 100}%</text>`);
   s += `<line x1="${pl}" x2="${W - pr}" y1="${ys(.8)}" y2="${ys(.8)}" stroke="#999" stroke-dasharray="4 3"/><text x="${pl + 6}" y="${ys(.8) - 5}" font-size="11" fill="#555">80% target</text>`;
-  [0, 50, 100, 150, 200].forEach(n => s += `<text x="${xs(n)}" y="${H - 10}" font-size="11" text-anchor="middle" fill="#777">${n}</text>`);
+  [0, 50, 100, 150, 200].forEach(n => s += `<text x="${xs(n)}" y="${H - 28}" font-size="11" text-anchor="middle" fill="#777">${n}</text>`);
   s += `<path d="${POWER.map((p, i) => (i ? "L" : "M") + xs(p[0]) + " " + ys(p[1])).join(" ")}" fill="none" stroke="var(--s1)" stroke-width="2"/>`;
   POWER.forEach(([n, p]) => s += `<circle cx="${xs(n)}" cy="${ys(p)}" r="5" fill="var(--s1)" stroke="#fff" stroke-width="2" data-tip="<b>${n} questions</b><br>${Math.round(p * 100)}% chance to detect a real +10-point gain"/>`);
-  s += `<text x="${xs(30) + 8}" y="${ys(.10) + 4}" font-size="12">30 (old A+B): 10%</text><text x="${xs(200) - 8}" y="${ys(.88) - 10}" font-size="12" text-anchor="end" font-weight="600">A-large, 200: 88%</text>`;
-  return s + `<text x="${(W + pl) / 2}" y="${H}" font-size="11" text-anchor="middle" fill="#777">questions (paired)</text></svg>`;
+  s += `<text x="${xs(30) + 8}" y="${ys(.10) + 4}" font-size="12">30: 10%</text><text x="${xs(200) - 8}" y="${ys(.88) - 10}" font-size="12" text-anchor="end" font-weight="600">200: 88%</text>`;
+  return s + `<text x="${(W + pl) / 2}" y="${H - 8}" font-size="11" text-anchor="middle" fill="#777">questions (paired)</text></svg>`;
+}
+
+const wilson = (k, n) => { const z = 1.96, p = k / n, d = 1 + z * z / n, c = (p + z * z / 2 / n) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / 4 / n / n) / d; return [Math.max(0, c - h), Math.min(1, c + h)]; };
+const LEG = `<div class="legend"><span><i style="background:var(--gray)"></i>baseline</span><span><i style="background:var(--s1)"></i>rag-v2</span><span>thin line: 95% interval</span></div>`;
+function pairBars(rows, label) {   // [name, baseline k, rag-v2 k, n, note]
+  const W = 980, lab = 310, bw = 480, rowH = 62;
+  let s = `<svg viewBox="0 0 ${W} ${rows.length * rowH}" width="100%" role="img" aria-label="${label}">`;
+  rows.forEach(([name, a, b, n, note], i) => {
+    const y = i * rowH + 6;
+    s += `<text x="0" y="${y + 16}" font-size="14" font-weight="600">${name}</text><text x="0" y="${y + 33}" font-size="11" fill="#666">${n} questions</text>`;
+    if (note) s += `<text x="0" y="${y + 47}" font-size="11" fill="#666">${note}</text>`;
+    [[a, "var(--gray)", "baseline"], [b, "var(--s1)", "rag-v2"]].forEach(([k, c, who], j) => {
+      const yy = y + j * 23, w = Math.max(2, bw * k / n), [lo, hi] = wilson(k, n);
+      s += `<g data-tip="<b>${name}</b><br>${who}: ${k} of ${n} (${pct(k, n, 1)})<br>95% interval ${(100 * lo).toFixed(0)} to ${(100 * hi).toFixed(0)}%"><rect x="${lab}" y="${yy}" width="${bw}" height="20" fill="transparent"/><rect x="${lab}" y="${yy + 1}" width="${w}" height="18" rx="3" fill="${c}"/><line x1="${lab + bw * lo}" x2="${lab + bw * hi}" y1="${yy + 10}" y2="${yy + 10}" stroke="#333" stroke-width="1.5"/></g>`;
+      s += `<text x="${lab + Math.max(w, bw * hi) + 8}" y="${yy + 15}" font-size="13" ${j ? 'font-weight="700"' : ""}>${pct(k, n, k / n < .1 || n === 200 ? 1 : 0)} (${k})</text>`;
+    });
+  });
+  return s + "</svg>";
+}
+function oneBars(rows, label, max, show) {   // [name, value, highlighted, note]
+  const W = 980, lab = 310, bw = 480, rowH = 36;
+  let s = `<svg viewBox="0 0 ${W} ${rows.length * rowH}" width="100%" role="img" aria-label="${label}">`;
+  rows.forEach(([name, v, hi, note], i) => {
+    const y = i * rowH + 4, w = bw * v / max;
+    s += `<text x="0" y="${y + 16}" font-size="14" font-weight="${hi ? 700 : 400}">${name}</text><rect x="${lab}" y="${y + 1}" width="${w}" height="20" rx="3" fill="${hi ? "var(--s1)" : "var(--gray)"}" data-tip="<b>${name}</b><br>${show(v)}${note ? "<br>" + note : ""}"/><text x="${lab + w + 8}" y="${y + 16}" font-size="13" font-weight="${hi ? 700 : 400}">${show(v)}</text>`;
+  });
+  return s + "</svg>";
 }
 
 /* ---------- views ---------- */
 function story() {
   const M = D.manifest, S = D.patient_stats, N = needles(), qnChart = N.qn["ICU chart events"] || 0;
   const audWrong = AUDIT.filter(a => a[1] === "wrong-numbers"), wrongDone = audWrong.filter(a => a[3] === "done").length;
-  const done = READY.filter(r => r[1] === "done").length;
-  const res = Object.keys(D.results || {}).length;
   return `<div class="story">
   <section class="hero">
-    <div class="kicker">Clinical RAG · evaluation phase · status ${D.generated}</div>
-    <h1>Every patient's record is now searchable.<br><span class="${res ? "good-ink" : "wait-ink"}">${res ? `${res} of ${RESULT_SLOTS.length} evaluation steps have results.` : "No question has been asked of it yet."}</span></h1>
+    <div class="kicker">Clinical RAG · evaluation finished 16 December 2026</div>
+    <h1>Correct answers rose from 38.5% to 79.0%.<br><span class="good-ink">200 unseen questions, the same model.</span></h1>
     <div class="hero-row">
-      <div><div class="hero-n">100</div>patients<br><span class="mut">MIMIC-IV FHIR demo, de-identified</span></div><div class="hero-arrow">→</div>
-      <div><div class="hero-n">${fmt(D.source_lines)}</div>FHIR resources<br><span class="mut">30 source files</span></div><div class="hero-arrow">→</div>
-      <div><div class="hero-n good-ink">${fmt(M.points_written)}</div>searchable points<br><span class="mut">${M.resources_failed} failed · ${M.shards} shards verified</span></div><div class="hero-arrow">→</div>
-      <div><div class="hero-n wait-ink">${res}</div>evaluation results<br><span class="mut">of ${RESULT_SLOTS.length} planned steps</span></div>
+      <div><div class="hero-n good-ink">79.0%</div>correct answers<br><span class="mut">baseline 38.5%, p &lt; 0.001</span></div>
+      <div><div class="hero-n good-ink">7.5%</div>confident wrong answers<br><span class="mut">baseline 51.0%</span></div>
+      <div><div class="hero-n">24 of 27</div>false premises declined<br><span class="mut">baseline 17</span></div>
+      <div><div class="hero-n">0</div>cross-patient leaks<br><span class="mut">5,000 search tests, 20 attacks</span></div>
     </div>
-    <p class="lede">This page follows the Clinical RAG system through its evaluation. Today it shows what was built and what the evaluation has to overcome; the Results tab fills in as each step runs. Scroll down.</p>
+    <p class="lede">Both systems run MedGemma 2 26B-A4B over the records of 100 de-identified patients. The baseline searches and then lets the model write the answer. In rag-v2 the model calls typed lookups on the record, points to the rows that hold the answer, and code checks those rows and writes it.</p>
   </section>
 
   <section class="chap">
-    <div class="kicker">Chapter 1 · the haystack</div>
+    <div class="kicker">Chapter 1 · the final test</div>
+    <h2>93 questions fixed, 12 broken.</h2>
+    <p class="lede">Each system answered every question once, after it was frozen. The scoring code was committed before any rag-v2 answer was read. An error or a refusal counts as not correct.</p>
+    ${LEG}${pairBars(FINAL, "Final test, baseline against rag-v2")}
+    <h3 style="margin:26px 0 8px;font-size:16px">Correct answers by kind of question</h3>
+    ${pairBars(KINDS, "Correct answers by kind of question")}
+    <p class="why"><b>How far this goes.</b> The 200 questions were limited beforehand to those whose published answer reproduces on our copy of the data, so a raw set would score lower. The patients are 100 people from one hospital and the questions come from templates. This is not evidence of clinical safety.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 2 · how it got there</div>
+    <h2>95% in development became 79% on unseen questions.</h2>
+    <p class="lede">Each step traced the wrong answers back to the tool call that failed, fixed the cause, added a test and ran all the questions again. These are correct answers on 75 development questions, the ones whose published answer reproduces.</p>
+    ${oneBars(PROGRESS.map(([n, k, c], i) => [n, k, i === 3, "commit " + c]), "Development progress", 75, v => `${pct(v, 75)} (${v} of 75)`)}
+    <p class="why"><b>Why the sealed test mattered.</b> The fixes were written from failures on these same questions, so 95% was optimistic. The sealed 200 questions gave the number to quote. The goal of 90% was not reached.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 3 · the haystack</div>
     <h2>A question about one patient is a search through up to ${fmt(S.max)} records.</h2>
     <p class="lede">Every question is filtered to one patient, so the haystack is that patient's record. Records are very uneven: the median patient has ${fmt(S.median)} resources, the largest ${fmt(S.max)}, and the 10 largest hold ${pct(S.top10_share, 1)} of everything. The patients the evaluation questions ask about are <b>larger than average</b> (median ${fmt(S.eval_median)}).</p>
     <div class="legend"><span><i style="background:var(--s1)"></i>asked about by an evaluation question (${S.eval_n})</span><span><i style="background:var(--gray)"></i>other test patients</span><span><i style="background:var(--s2)"></i>dev patients: gate calibration only (20)</span></div>
     ${haystack()}
-    <p class="why"><b>Why it matters.</b> The generator sees the top 5 retrieved resources. For the median evaluation patient that is 5 out of about ${fmt(Math.round(S.eval_median))}, and for the largest patient a question asks about, 5 out of ${fmt(Math.max(...D.questions.map(q => q.patient_size || 0)))}. Questions like "how many times..." or "what was the highest..." need more than 5; the plan lists aggregates as an expected weak spot.</p>
+    <p class="why"><b>Why it matters.</b> The baseline's model sees the top 5 retrieved resources. For the median evaluation patient that is 5 out of about ${fmt(Math.round(S.eval_median))}, and for the largest patient a question asks about, 5 out of ${fmt(Math.max(...D.questions.map(q => q.patient_size || 0)))}. Questions like "how many times..." or "what was the highest..." need more than 5. rag-v2 counts and compares with a query over the whole record instead.</p>
   </section>
 
   <section class="chap">
-    <div class="kicker">Chapter 2 · where the answers are</div>
+    <div class="kicker">Chapter 4 · where the answers are</div>
     <h2>${pct(D.families[0].index, D.families.reduce((a, f) => a + f.index, 0))} of the index is ICU charting. ${qnChart} of the ${N.nq} answerable questions need it.</h2>
     <p class="lede">Blue: how much of the index each kind of record takes. Orange: how many of the 50-item set's questions have a gold answer of that kind (${N.nq} questions have gold resources; Block C and D questions have none by design). The answers sit mostly in the small parts of the index.</p>
     <div class="legend"><span><i style="background:var(--s1)"></i>share of indexed resources</span><span><i style="background:var(--s2)"></i>questions whose gold answer is this kind</span></div>
     ${N.svg}
-    <p class="why"><b>Why it matters.</b> Similarity search ranks by wording, not by how rare a record type is. A lab or medication question competes with hundreds or thousands of chart events of the same patient that use similar words (values, units, times). Whether hybrid search, the intent filter, or a type filter fixes that is what the retrieval study (E002, R3) has to show. This is a description of the data, not a measured retrieval result.</p>
+    <p class="why"><b>Why it matters.</b> Similarity search ranks by wording, not by how rare a record type is. A lab or medication question competes with hundreds or thousands of chart events of the same patient that use similar words (values, units, times). Planned search takes the record type, dates and first/last order from the question; chapter 6 shows what that is worth.</p>
   </section>
 
   <section class="chap">
-    <div class="kicker">Chapter 3 · building it</div>
+    <div class="kicker">Chapter 5 · building the index</div>
     <h2>The first estimate was ${(BUILD[0].hours / 24).toFixed(0)} days. At the final setup's rate the whole index takes about ${BUILD[2].hours.toFixed(0)} hours.</h2>
     <p class="lede">Each resource gets two vectors: a dense one (BGE base v1.5, 768 numbers) and a sparse one (SPLADE++, weighted words). The sparse model was the bottleneck: its last step ran on the CPU. Moving that step onto the GPU made it four times faster with the same vectors. Bars use each setup's measured rate, extrapolated to the full ${fmt(D.source_lines)} resources (log scale).</p>
     ${buildBars()}
@@ -280,28 +329,38 @@ function story() {
   </section>
 
   <section class="chap">
-    <div class="kicker">Chapter 4 · not trusting it yet</div>
+    <div class="kicker">Chapter 6 · search, measured on its own</div>
+    <h2>Planned search finds more of the right records. Rerankers made it worse.</h2>
+    <p class="lede">143 held-out questions, run once after the freeze, no model involved. Every score has a ceiling, because some questions have more gold records than fit in the top 5 or 20.</p>
+    <table style="max-width:820px;font-size:14px"><tr><th>Metric</th><th class="num">Baseline</th><th class="num">Planned</th><th class="num">Best possible</th></tr>${SEARCH.map(([m, a, b, c]) => `<tr><td>${m}</td><td class="num">${a.toFixed(3)}</td><td class="num"><b>${b.toFixed(3)}</b></td><td class="num mut">${c.toFixed(3)}</td></tr>`).join("")}</table>
+    <h3 style="margin:26px 0 8px;font-size:16px">Recall@5 with a reranker added (150 development questions)</h3>
+    ${oneBars(RERANK.map(([n, v], i) => [n, v, i === 1]), "Recall at 5 with and without rerankers", 1, v => v.toFixed(3))}
+    <p class="why"><b>Search did not raise the answer accuracy.</b> rag-v2 used it on 10 of the 200 final questions; the rest came from lookups. It did use it on 26 of the 27 false-premise questions, to look for something before saying the record lacks it.</p>
+  </section>
+
+  <section class="chap">
+    <div class="kicker">Chapter 7 · not trusting the score</div>
     <h2>${audWrong.length} ways the score could have looked better than the system is. ${wrongDone} are closed.</h2>
-    <p class="lede">Before any GPU time, the RAG path was audited for the bug classes DOC2FHIR hit. The worst kind does not crash; it quietly inflates the score. Example: asking a collection that does not exist used to create an empty one, retrieval found nothing, the system abstained, and every "must abstain" question passed.</p>
+    <p class="lede">Before any GPU time, the baseline RAG path was audited for the bug classes DOC2FHIR hit. The worst kind does not crash; it quietly inflates the score. Example: asking a collection that does not exist used to create an empty one, retrieval found nothing, the system abstained, and every "must abstain" question passed.</p>
     ${["blocks-smoke", "wrong-numbers", "slow", "cosmetic"].map(sev => `<h3 style="margin:16px 0 8px;font-size:14px">${{"blocks-smoke": "Blocks the first run", "wrong-numbers": "Would produce wrong numbers", "slow": "Slow or aborts", "cosmetic": "Cosmetic"}[sev]}</h3>
       <div class="grid-sq">${AUDIT.filter(a => a[1] === sev).map(a => `<div class="sq ${a[3]}" data-tip="<b>${a[0]}</b>: ${esc(a[2])}${a[4] ? "<br>" + esc(a[4]) : ""}"><b>${a[0].startsWith("L") ? a[0] : "RAG-" + a[0]} ${pill(a[3])}</b>${esc(a[2])}</div>`).join("")}</div>`).join("")}
   </section>
 
   <section class="chap">
-    <div class="kicker">Chapter 5 · the plan</div>
-    <h2>About ${BLOCKS.reduce((a, b) => a + b.n, 0)} questions, one confirmatory test, decided before any run.</h2>
-    <p class="lede">One square per question. The headline is E004 on A-large: does the full agent graph answer more benchmark questions correctly than a single retrieve-and-answer call with the same retriever and model? Everything else is exploratory and labelled so.</p>
-    ${BLOCKS.map(b => `<div class="blockrow"><div class="nm"><b>${b.id}</b> ${b.approx ? "~" : ""}${b.n}${b.role ? ' <span class="pill st-wait" style="display:inline">primary</span>' : ""}<span>${b.what}</span></div><div class="units">${Array.from({length: b.n}, () => `<i style="background:${b.role ? "var(--s1)" : b.draft ? "#f6d7c3" : "#b9c3cf"}"></i>`).join("")}</div></div>`).join("")}
-    <p class="small mut">Light orange: draft answer key, waiting on review. ~: drawn or generated at run time.</p>
+    <div class="kicker">Chapter 8 · the questions</div>
+    <h2>One confirmatory test, decided before any run.</h2>
+    <p class="lede">One square per question. The first plan compared two versions of the original design with an LLM judge. It was replaced on 14 December, before either system had answered a test question, by a test that compares exact values and needs no judge.</p>
+    ${BLOCKS.map(b => `<div class="blockrow"><div class="nm"><b>${b.id}</b> ${b.n}${b.role ? ' <span class="pill st-wait" style="display:inline">primary</span>' : ""}<span>${b.what}</span></div><div class="units">${Array.from({length: b.n}, () => `<i style="background:${b.role ? "var(--s1)" : b.dev ? "#f6d7c3" : "#b9c3cf"}"></i>`).join("")}</div></div>`).join("")}
+    <p class="small mut">Light orange: development questions, never used as a result.</p>
     <h3 style="margin:22px 0 6px;font-size:16px">Why 200 and not 50</h3>
-    <p class="lede">With 50 paired questions, a real 10-point improvement would be detected 24% of the time; with 30 (the old A+B), 10%. At 200 it is 88%, and a single accuracy is known to about ±7 points.</p>
+    <p class="lede">With 50 paired questions, a real 10-point improvement would be detected 24% of the time; with 30, 10%. At 200 it is 88%, and a single accuracy is known to about ±7 points.</p>
     ${powerChart()}
   </section>
 
   <section class="chap last">
-    <div class="kicker">Chapter 6 · what has to happen before the first answer</div>
-    <h2>${done} of ${READY.length} steps are done. The next ones need no GPU.</h2>
-    <ol class="steps">${READY.map(r => `<li><div>${esc(r[0])}<div class="d">${esc(r[2])}</div></div>${pill(r[1])}</li>`).join("")}</ol>
+    <div class="kicker">Chapter 9 · what is still open</div>
+    <h2>What these numbers do not show.</h2>
+    <ol class="steps">${OPEN.map(o => `<li><div>${esc(o[0])}<div class="d">${esc(o[1])}</div></div><span></span></li>`).join("")}</ol>
   </section></div>`;
 }
 
@@ -317,7 +376,7 @@ function indexView() {
     <tr><td>Source</td><td>MIMIC-IV Clinical Database Demo on FHIR v2.1.0 (ODbL, open access); 32/32 files match PhysioNet's SHA256SUMS</td></tr>
     <tr><td>Dense</td><td><code>BAAI/bge-base-en-v1.5</code>, 768-d</td></tr>
     <tr><td>Sparse</td><td><code>prithivida/Splade_PP_en_v1</code>, pooling run on the GPU (same output as FastEmbed, max difference 2.4e-07 on 50 texts)</td></tr>
-    <tr><td>Search</td><td>Hybrid, reciprocal rank fusion k = 60, top-k 5, every query filtered to one patient (shared retrieval block, Qdrant 1.7.0)</td></tr>
+    <tr><td>Search</td><td>Hybrid, reciprocal rank fusion k = 60, top-k 5 in the baseline, every query filtered to one patient (Qdrant 1.7.0). rag-v2 adds filters for record type, dates and order</td></tr>
     <tr><td>Built on</td><td>Kaggle, 2 × T4, ${M.processes} processes, two streams (chart events; everything else), finished 2026-12-13 08:56 UTC</td></tr>
     <tr><td>Copies</td><td>Studio <code>~/cfi/kaggle_shards/</code> (3.8 GB), every shard sha256 and point count checked, ${fmt(M.points_written)} unique ids</td></tr>
     <tr><td>Loaded</td><td>Qdrant 1.7.0 on the Studio (<code>~/cfi/qdrant/storage</code>, port 6333), 2026-12-13; exact count 927,665. The loader's own final check compares with Qdrant's approximate count, which reads high (1,105,577) while segments are still being optimised: a false alarm, logged as a loader defect</td></tr>
@@ -332,28 +391,28 @@ function indexView() {
 
 function planView() {
   const famOf = Object.fromEntries(D.by_type.map(t => [t.type, t.family]));
-  return `<div class="card"><h2>Pre-registered primary test</h2><table>
-    <tr><td>Hypothesis</td><td>The full graph answers more FHIR-AgentBench Block A questions correctly than single-call RAG (same retriever, same model).</td></tr>
-    <tr><td>Data</td><td>A-large, about 200 items, test split, test patients only (experiment E004).</td></tr>
-    <tr><td>Metric</td><td>Bench accuracy, judged with the benchmark's own correctness prompt (judge: <code>openai/gpt-oss-120b</code> on Groq, temperature 0).</td></tr>
-    <tr><td>Test</td><td>Exact McNemar on paired outcomes, two-sided, α 0.05. Crashes, judge failures and swallowed LLM errors count as wrong in both arms.</td></tr>
-    <tr><td>Detectable</td><td>+9 points net at 80% power; single accuracy ±7 points (Wilson, n = 200).</td></tr></table>
-    <p class="small mut">Source: docs/EVAL.md. Only demo (ODbL) data goes to the judge API; credentialed MIMIC never does.</p></div>
-  <div class="card"><h2>Question blocks</h2><table><tr><th>Block</th><th class="num">n</th><th>What</th><th>Ground truth</th></tr>
-    ${BLOCKS.map(b => `<tr><td><b>${b.id}</b>${b.role ? ' <span class="pill st-wait">primary</span>' : ""}${b.draft ? ' <span class="pill st-wait">draft key</span>' : ""}</td><td class="num">${b.approx ? "~" : ""}${b.n}</td><td>${b.what}</td><td class="mut">${b.gold}</td></tr>`).join("")}
-    <tr><td><b>Gate calibration</b></td><td class="num">70</td><td>36 positives from dev patients' own data, 18 plausible-but-absent, 16 out of scope</td><td class="mut">dev patients only</td></tr>
-    <tr><td><b>VizMCP</b></td><td class="num">5</td><td>Chart requests by patient archetype</td><td class="mut">checked by eye against the source series</td></tr></table></div>
-  <div class="card"><h2>Experiments</h2><table><tr><th>ID</th><th>Kind</th><th>Question</th><th>Arms</th><th>Items</th><th>Note</th></tr>
-    ${EXPERIMENTS.map(e => `<tr><td><b>${e[0]}</b></td><td>${e[1] === "Primary" ? '<span class="pill st-wait">primary</span>' : e[1]}</td><td>${e[2]}</td><td><code>${e[3]}</code></td><td>${e[4]}</td><td class="mut">${e[5]}</td></tr>`).join("")}</table></div>
+  return `<div class="card"><h2>Primary test (decided before any run)</h2><table>
+    <tr><td>Question</td><td>Does rag-v2 give more exactly correct answers than the frozen baseline, with the same model?</td></tr>
+    <tr><td>Data</td><td>200 unseen FHIRPath-QA questions whose published answer reproduces on our data (457 checked, 257 replaced).</td></tr>
+    <tr><td>Metric</td><td>Exact-value match, scored by code. No LLM judge.</td></tr>
+    <tr><td>Test</td><td>Exact McNemar on paired outcomes, two-sided, α 0.05. Crashes and refusals count as wrong for both systems.</td></tr>
+    <tr><td>Frozen code</td><td>Baseline <code>e355141</code>, rag-v2 <code>9a78b9e</code>, scorer <code>954c084</code>.</td></tr></table>
+    <p class="small mut">Source: docs/METRICS_v2.md. The first plan (docs/EVAL.md) used an LLM judge and was replaced before it ran.</p></div>
+  <div class="card"><h2>Question sets that were run</h2><table><tr><th>Set</th><th class="num">n</th><th>What</th><th>Ground truth</th></tr>
+    ${BLOCKS.map(b => `<tr><td><b>${b.id}</b>${b.role ? ' <span class="pill st-wait">primary</span>' : ""}</td><td class="num">${b.n}</td><td>${b.what}</td><td class="mut">${b.gold}</td></tr>`).join("")}
+    <tr><td><b>Gate calibration</b></td><td class="num">67</td><td>36 answerable, 15 plausible but absent, 16 out of scope</td><td class="mut">dev patients only</td></tr></table>
+    <h3>From the first plan, not run</h3><table>${OLD_BLOCKS.map(b => `<tr><td><b>${b[0]}</b></td><td class="num">${b[1]}</td><td>${b[2]}</td></tr>`).join("")}</table></div>
+  <div class="card"><h2>Experiments</h2><table><tr><th>ID</th><th>Kind</th><th>Question</th><th>Arms</th><th>Items</th><th>Status</th><th>Note</th></tr>
+    ${EXPERIMENTS.map(e => `<tr><td><b>${e[0]}</b></td><td>${e[1] === "Primary" ? '<span class="pill st-wait">primary</span>' : e[1]}</td><td>${e[2]}</td><td>${e[3] ? `<code>${e[3]}</code>` : ""}</td><td>${e[4]}</td><td>${pill(e[5])}</td><td class="mut">${e[6]}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>Power at the planned n</h2><div style="display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:18px;align-items:start">${powerChart()}
     <table><tr><th class="num">n pairs</th><th class="num">power, +10 pts</th></tr>${POWER.map(p => `<tr><td class="num">${p[0]}</td><td class="num">${Math.round(p[1] * 100)}%</td></tr>`).join("")}</table></div></div>
-  <div class="card"><h2>The 50-item set: where each question's gold answer lives</h2><table><tr><th>ID</th><th>Block</th><th>Category</th><th class="num">Patient's resources</th><th class="num">Gold resources</th><th>Gold kinds</th></tr>
+  <div class="card"><h2>The first 50-item set: where each question's gold answer lives</h2><p class="small mut">Not run as a test. Chapters 3 and 4 use it to describe the data.</p><table><tr><th>ID</th><th>Block</th><th>Category</th><th class="num">Patient's resources</th><th class="num">Gold resources</th><th>Gold kinds</th></tr>
     ${D.questions.map(q => { const g = q.gold.filter(Boolean), c = {}; g.forEach(x => c[famOf[x]] = (c[famOf[x]] || 0) + 1);
       return `<tr><td>${q.id}</td><td>${q.block}</td><td class="mut">${esc(q.category)}</td><td class="num">${fmt(q.patient_size)}</td><td class="num">${g.length || '<span class="mut">none</span>'}</td><td class="small">${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}</td></tr>`; }).join("")}</table></div>`;
 }
 
 function readyView() {
-  return `<div class="card"><h2>Before the first RAG answer</h2><ol class="steps">${READY.map(r => `<li><div>${esc(r[0])}<div class="d">${esc(r[2])}</div></div>${pill(r[1])}</li>`).join("")}</ol></div>
+  return `<div class="card"><h2>Setup steps</h2><ol class="steps">${READY.map(r => `<li><div>${esc(r[0])}<div class="d">${esc(r[2])}</div></div>${pill(r[1])}</li>`).join("")}</ol></div>
   <div class="card"><h2>RAG audit against the DOC2FHIR bug classes (2026-12-12)</h2><table><tr><th>ID</th><th>Severity</th><th>Finding</th><th>Status</th><th>Evidence</th></tr>
     ${AUDIT.map(a => `<tr><td><b>${a[0].startsWith("L") ? a[0] : "RAG-" + a[0]}</b></td><td>${a[1]}</td><td>${esc(a[2])}</td><td>${pill(a[3])}</td><td class="mut small">${esc(a[4])}</td></tr>`).join("")}</table>
     <p class="small mut">Older architecture and evaluation audit (2026-11): 38 findings fixed, 64 open and not yet triaged (R-TRIAGE). Not listed here.</p></div>`;
@@ -361,7 +420,7 @@ function readyView() {
 
 function resultsView() {
   const R = D.results || {};
-  return `<p class="lede" style="max-width:900px">One card per planned step. A card fills in when its entry is added to <code>results.json</code> (see How to update). Nothing below is a measurement until it says so.</p>
+  return `<p class="lede" style="max-width:900px">One card per finished step, with its n and 95% intervals. Development results are labelled. Full report: docs/RAG_EVAL_REPORT_2026-12-16.md.</p>
   <div class="grid-sq" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${RESULT_SLOTS.map(([k, name, what]) => { const r = R[k];
     if (!r) return `<div class="sq" style="border-left:5px solid #ccc"><b>${name}</b>${pill("none")}<div class="mut" style="margin-top:6px">${what}</div></div>`;
     const m = r.metrics || {};
@@ -373,15 +432,15 @@ function resultsView() {
 
 function helpView() {
   return `<div class="card" style="max-width:900px"><h2>How this console is built and updated</h2>
-  <p>Everything shown comes from <code>data.js</code>, built by <code>tools/build_data.py</code> from files on the Studio. Plan, audit and readiness lists are written in <code>index.html</code> (constants at the top of the script) with their sources named.</p>
+  <p>Everything shown comes from <code>data.js</code>, built by <code>tools/build_data.py</code> from files on the Studio. The final numbers in the story, the plan, the audit and the setup steps are written in <code>index.html</code> (constants at the top of the script) with their sources named.</p>
   <h3>Add a result</h3>
   <p>Put a <code>results.json</code> next to the inputs and rebuild. Keys are the step ids (<code>${RESULT_SLOTS.map(s => s[0]).join("</code>, <code>")}</code>). Each entry:</p>
-  <pre style="background:#f6f7f8;padding:8px;border-radius:6px">{"E004": {"status": "done", "date": "2027-01-05", "run": "&lt;run id&gt;",
+  <pre style="white-space:pre-wrap;background:#f6f7f8;padding:8px;border-radius:6px">{"final": {"status": "done", "date": "2026-12-16", "run": "&lt;commit&gt;",
           "summary": "one sentence, with n",
-          "metrics": {"full: bench accuracy": "0.61 (0.54-0.68), n=200", "naive_rag": "...", "McNemar p": "..."},
+          "metrics": {"correct, rag-v2": "158/200 · 79.0% [73-84]", "correct, baseline": "...", "McNemar p": "..."},
           "notes": "config, commit, anything that limits the number"}}</pre>
   <h3>Rebuild</h3>
-  <pre style="background:#f6f7f8;padding:8px;border-radius:6px">python -I tools/build_data.py INPUT_DIR .</pre>
+  <pre style="white-space:pre-wrap;background:#f6f7f8;padding:8px;border-radius:6px">python -I tools/build_data.py INPUT_DIR .</pre>
   <p>INPUT_DIR holds <code>rag_patients.json</code> and <code>rag_questions.json</code> (counted from the MIMIC NDJSON and the frozen question set), <code>index_manifest.json</code>, <code>index-p0.jsonl</code>, <code>index-p1.jsonl</code> (from <code>~/cfi/kaggle_shards</code>), and optionally <code>results.json</code>.</p>
   <h3>Rules</h3><ul><li>Every number carries its n and, for rates, a 95% interval.</li><li>Exploratory results are labelled exploratory.</li><li>Never paste credentialed MIMIC data here; the demo is ODbL.</li></ul></div>`;
 }
