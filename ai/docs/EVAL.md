@@ -8,6 +8,8 @@
 >
 > The harness was revised after an audit (`audits/clinical-ai-evaluation.md`). The changes are listed in [Changes after the audit](#changes-after-the-audit); the Block C answer key is a **draft** until its review sheet is done.
 
+> **Status 2026-12-16.** The **v2** test is done: baseline 38.5%, rag-v2 79.0% correct on 200 unseen questions (frozen automatic score). Results, limits and allowed claims: [RAG_EVAL_REPORT_2026-12-16.md](RAG_EVAL_REPORT_2026-12-16.md). The **v1** test described in this file (E001 to E006: judged accuracy, faithfulness, MCP routing, the latency benchmark) was **not run**, so it has no results. Only its retrieval study and gate calibration were run. The 20 isolation questions (Block F) and 27 false-premise questions (D2) were used in v2.
+
 ## Data
 
 - **Patients:** MIMIC-IV Clinical Database Demo on FHIR v2.1.0: 100 patients, 929k FHIR R4 resources, ODbL open access. It has **no free-text notes**, so the system retrieves over structured resources only.

@@ -3,6 +3,8 @@
 ## Status
 Accepted (current implementation),  rationale reconstructed, not sourced
 
+**Update 2026-12-16 (the text below is the original record):** the contract bug described under Negative is fixed: `OCRAdapter._normalize_output` reads `raw_markdown` and parses `raw_json.pages[].parsing_res_list[]` into layout blocks. The LLM still sees flat text only; the blocks are used after extraction to ground evidence (page and bounding box). There is now a measured comparison with a classical OCR: on the same 200 pages PaddleOCR-VL's text was missing 3 of 2,880 result values on clean scans and 96 on photos, against 35 and 1,813 for Tesseract 5.3.4 at default settings ([report](../EVAL_REPORT_2026-12-13.md), section 4.3).
+
 ## Context
 Scanned clinical documents are heterogeneous: photographs, low-quality scans, tables, mixed layouts, occasionally handwriting. The OCR stage needs to turn a page image into text (and ideally structure) usable by the mapping stage downstream.
 

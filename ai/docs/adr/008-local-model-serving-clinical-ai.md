@@ -3,6 +3,8 @@
 ## Status
 Accepted (implemented, `ai-code-updates` branch),  contemporaneous rationale, written alongside the code it describes, not reconstructed after the fact.
 
+**Update 2026-12-16 (the text below is the original record):** Groq is reachable only through three explicit opt-in flags, `QUERY_REWRITER_USE_GROQ`, `MEDMCP_USE_GROQ` and `VIZ_USE_GROQ_NORMALIZER`, each also requiring `GROQ_API_KEY`. PubMed, openFDA and RxNav receive drug and condition search terms whenever MedMCP is used. The evaluation of 2026-12-16 used MedGemma 2 26B-A4B (Q6_K) on llama.cpp, not the 4B default named below.
+
 ## Context
 ADR-006 documents why DOC2FHIR's Mapper stage runs a local, self-hosted LLM instead of a hosted API, for data-residency reasons. The Clinical AI System has the same shape of decision,  `InfraConfig.llm_backend` (`src/shared/config.py:47`) selects between a local `llama.cpp` model and a remote Lightning AI endpoint,  but nothing documented why local is the default here. This subsystem is arguably the more sensitive of the two: it reasons directly over a specific patient's retrieved encounter history and answers natural-language clinical questions about them, not just document text being converted to structured fields.
 

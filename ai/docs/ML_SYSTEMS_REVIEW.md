@@ -1,5 +1,7 @@
 # ML Systems Review (Huyen framework)
 
+> **Note, 2026-12-16.** Written before either subsystem was measured. Both now have a held-out evaluation with frozen data, code and scorers: [RAG](RAG_EVAL_REPORT_2026-12-16.md), [DOC2FHIR](EVAL_REPORT_2026-12-13.md). Statements below that evaluation is missing are out of date. The graded retrieval evaluator is now on by default.
+
 An evaluation of `ai/` against Chip Huyen's *Designing Machine Learning Systems* (O'Reilly, Ch. 1-7): what already applies, what could be applied, and what should be applied, in that priority order. This is a diagnostic document, not an ADR — it doesn't propose a specific implementation, it names gaps against a published framework so they can be triaged deliberately.
 
 ## Framing: why most of the book doesn't apply the way you'd expect

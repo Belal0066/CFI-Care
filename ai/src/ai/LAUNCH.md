@@ -197,8 +197,8 @@ kill -9 <PID>
 
 ### MCP Classification Failing
 Ensure you have either:
-- `GROQ_API_KEY` set (for Groq LLM)
-- Or local llama.cpp running with `LLAMACPP_API_BASE`
+- Local llama.cpp running, at `LLAMACPP_API_BASE` or the default `http://localhost:8000/v1`
+- Or Groq, opted in with `MEDMCP_USE_GROQ=true` and `GROQ_API_KEY`, with `LLAMACPP_API_BASE` unset
 
 ## Development Workflow
 

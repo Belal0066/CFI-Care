@@ -3,6 +3,8 @@
 ## Status
 Accepted (current implementation)
 
+**Update 2026-12-16 (the text below is the original record):** still a single multi-intent graph, but the confidence gate described below is gone: its 0.70 threshold could never be reached. `classify_intent` now makes two separate decisions: does the question need the patient record, and does it need outside evidence (drug label, interaction, literature, guideline wording), the second by an explicit cue detector (`ExternalEvidenceDetector`). `route_intent` sends outside-only questions to MedMCP, record questions to the record, and questions that need both to the record first and MedMCP after reasoning. New risk: the detector is a list of patterns, 75% right on one split of 24 questions it had not seen. Two consequences below are also out of date: the graph now has automated tests (`src/agent/tests/`), and exhausted audit retries end in `abstain`, not in an unverified answer. With `AGENT_V2=1`, record questions go to the `record_agent` node instead of retrieve, reason, generate and audit ([RAG_DECISIONS.md](../RAG_DECISIONS.md)).
+
 ## Context
 The Clinical AI System needed to answer both patient-specific questions (grounded in that patient's own records) and general medical questions (drug safety, treatment guidelines,  not necessarily patient-specific), through a single conversational entry point, while keeping citation-audit self-correction as a first-class part of the flow rather than exception-handling bolted on afterward.
 

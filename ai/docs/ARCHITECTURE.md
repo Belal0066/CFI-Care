@@ -1,5 +1,7 @@
 # AI Section Architecture — DOC2FHIR ↔ Clinical AI System
 
+> **Note, 2026-12-16.** The change log below is a record of earlier work. Since then, an API request without a `patient_id` is refused (422), the retriever refuses an empty id, and a second answer path, the record agent, was added behind `AGENT_V2=1`. Current behaviour: [SYSTEM_OVERVIEW.md](SYSTEM_OVERVIEW.md). Measured results: [RAG](RAG_EVAL_REPORT_2026-12-16.md), [DOC2FHIR](EVAL_REPORT_2026-12-13.md).
+
 The `ai/` tree currently holds two subsystems that were developed independently
 and, until now, never lived on the same branch:
 

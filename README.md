@@ -26,7 +26,7 @@
 
 ## Key Features
 - **Collaborative Health Records**: Git-like version control for medical data with branching and merging.  
-- **Intelligence Layer**: A citation-verified clinical RAG copilot (hybrid retrieval, claim auditing, abstains when evidence is missing) and a document-to-FHIR pipeline (VLM-based OCR, LLM extraction, optional human-review gate). Core patient-data models run locally by default; see [ai/README.md](./ai/README.md).  
+- **Intelligence Layer**: A citation-verified clinical RAG copilot (hybrid retrieval, claim auditing, abstains when evidence is missing) and a document-to-FHIR pipeline (VLM-based OCR, LLM extraction, optional human-review gate). Core patient-data models run locally by default. Measured on held-out data: the RAG agent answered 79% of 200 unseen questions correctly (the earlier version: 38.5% by the same automatic score, about 44% when read by hand), and document-to-FHIR reached a field F1 of 0.855 on 200 report images. Details and limits: [ai/README.md](./ai/README.md#measured-results).  
 - **Cross-Platform Access**: Web and mobile applications for patients, doctors, and caregivers.  
 - **Secure Infrastructure**: Role-based access control (RBAC), encryption, and compliance with FHIR/HL7 standards.  
 - **IoT & Wearables Integration**: Continuous health monitoring via Apple HealthKit, Google Health Connect, and smart devices.  

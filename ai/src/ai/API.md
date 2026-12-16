@@ -9,7 +9,7 @@
 1. [System Overview](#1-system-overview)
 2. [FastAPI Backend (Port 8001)](#2-fastapi-backend-port-8001)
 3. [MCP Internet Engine (Port 8002)](#3-mcp-internet-engine-port-8002)
-4. [llama.cpp / MedGemma LLM (Port 8000)](#4-llamacpp--medgemma-llm-port-8000)
+4. [LLM Backend (MedGemma)](#4-llm-backend-medgemma)
 5. [Agentic Graph (In-Process Python API)](#5-agentic-graph-in-process-python-api)
 6. [Deterministic Pipeline (Tickets 4-10 Python API)](#6-deterministic-pipeline-tickets-4-10-python-api)
 7. [Internal Service Connections](#7-internal-service-connections)
@@ -200,7 +200,7 @@ curl http://localhost:8001/patient/patient-001
 
 ### 2.4 `POST /chat` (SSE Streaming)
 
-Main chat endpoint. Dual-mode: local RAG or internet MCP. Returns a Server-Sent Events (SSE) stream.
+Main chat endpoint. Two modes: `auto` (the agent graph, needs a `patient_id`) and `mcp` (internet evidence only, no patient data). Returns a Server-Sent Events (SSE) stream.
 
 **Source:** `src/api/FastAPI_Backend.py:262`
 
@@ -213,7 +213,8 @@ Main chat endpoint. Dual-mode: local RAG or internet MCP. Returns a Server-Sent 
     {"role": "user", "content": "Hello"},
     {"role": "assistant", "content": "How can I help?"}
   ],
-  "mode": "rag",
+  "mode": "auto",
+  "patient_id": "patient-123",
   "score_threshold": 0.65,
   "top_k": 10,
   "temperature": 0.2
@@ -224,7 +225,8 @@ Main chat endpoint. Dual-mode: local RAG or internet MCP. Returns a Server-Sent 
 |-------|------|---------|-------------|
 | `query` | string | — | User query/question |
 | `history` | array | `[]` | Conversation history `[{role, content}]` |
-| `mode` | string | `"rag"` | `"rag"` for local Qdrant, `"mcp"` for internet MCP |
+| `mode` | string | `"auto"` | `"auto"` for the full agent, `"mcp"` for internet evidence only |
+| `patient_id` | string | none | **Required** in `auto` mode and for chart requests in any mode; 422 otherwise |
 | `score_threshold` | float | `0.65` | Minimum similarity score for RAG retrieval |
 | `top_k` | integer | `10` | Max documents to retrieve |
 | `temperature` | float | `0.2` | LLM temperature |
@@ -246,7 +248,7 @@ The response is a `text/event-stream` with these event types:
 }
 ```
 
-In RAG mode, `content` fields include `score`, `patient_id`, `resource_type`.
+In auto mode, `content` fields include `score`, `patient_id`, `resource_type`.
 
 **`type: "token"`** — Streaming LLM token:
 ```json
@@ -272,7 +274,7 @@ In RAG mode, `content` fields include `score`, `patient_id`, `resource_type`.
 src/api/FastAPI_Backend.py:277-353
 ```
 
-1. Query rewriting via Groq (if history present) — `src/agent/query_rewriter.py`
+1. Query rewriting on the local model (if history present; Groq only if opted in): `src/agent/query_rewriter.py`
 2. `POST {MCP_SERVER_URL}/mcp/query` — fetches internet data (PubMed, OpenFDA)
 3. Builds classification + entities + raw_data into context string
 4. Sends context event with sources
@@ -280,24 +282,19 @@ src/api/FastAPI_Backend.py:277-353
 
 Special handling for classification `G` (harmful/pseudoscience): returns error event immediately.
 
-#### RAG Mode Flow (`mode: "rag"`)
+#### Auto Mode Flow (`mode: "auto"`, default)
 
-```
-src/api/FastAPI_Backend.py:355-424
-```
+1. Query rewriting on the local model (if history present)
+2. A chart request goes to VizMCP
+3. Everything else runs the agent graph with `patient_id` (`_run_agent_graph`): the question is routed to the patient's record, to outside evidence, or to both
 
-1. Query rewriting via Groq (if history present)
-2. `IngestionService.get_embedding(query)` — FastEmbed CPU (bge-base-en-v1.5)
-3. `qdrant_client.search()` — Qdrant hybrid search on `text-dense` vector
-4. Filters by `score_threshold`, limits by `top_k`
-5. Sends context event with retrieved documents
-6. Streams MedGemma reasoning via `/v1/chat/completions`
+The old `"rag"` mode was removed: it searched every patient's data.
 
-**cURL Example (RAG):**
+**cURL Example (auto):**
 ```bash
 curl -X POST http://localhost:8001/chat \
   -H "Content-Type: application/json" \
-  -d '{"query": "diabetes symptoms", "mode": "rag"}' \
+  -d '{"query": "What was the last creatinine?", "mode": "auto", "patient_id": "patient-123"}' \
   --no-buffer
 ```
 
@@ -314,7 +311,7 @@ curl -X POST http://localhost:8001/chat \
 import requests
 import json
 
-payload = {"query": "What is diabetes?", "mode": "rag", "temperature": 0.2}
+payload = {"query": "What was the last creatinine?", "mode": "auto", "patient_id": "patient-123", "temperature": 0.2}
 with requests.post("http://localhost:8001/chat", json=payload, stream=True) as r:
     for line in r.iter_lines():
         if not line:
@@ -585,7 +582,7 @@ classify → route_intent → (rag_retrieve → reason → generate)
 - `mode == "chat"` → `generate` (no retrieval)
 - `mode == "local"` → `rag_retrieve` → `reason` → `generate`
 - `mode == "mcp"` → `mcp_search` → `generate`
-- `mode == "auto"` → if patient data + known intent → RAG, else → MCP
+- `mode == "auto"` → chart request → `visualize`; needs only outside evidence → `mcp_search`; everything else → the record (`rag_retrieve`, or `record_agent` when `AGENT_V2=1`)
 
 ### 5.3 Invocation Pattern
 
@@ -835,6 +832,8 @@ Checked by `src/ui/utils_ui.py:8-12` via TCP socket:
 
 ### 8.2 Groq API Details
 
+**Off by default.** Both uses below run on the local model unless a flag is set: `QUERY_REWRITER_USE_GROQ=true` for the rewriter, `MEDMCP_USE_GROQ=true` (with `LLAMACPP_API_BASE` unset) for the MCP router. Each also needs `GROQ_API_KEY`.
+
 **Used for two purposes:**
 1. **Query rewriting** (`src/agent/query_rewriter.py:74`): Resolves conversational pronouns in queries
 2. **MCP query classification** (`mcps/router.py:43`): Classifies queries and extracts entities
@@ -857,9 +856,7 @@ response = client.chat.completions.create(
 )
 ```
 
-**Fallback:** If `GROQ_API_KEY` is not set:
-- Query rewriting is **skipped** (returns original query)
-- MCP router falls back to the active LLM backend (`config.active_llm_base_url` — local 4B or Lightning 27B) or uses `ChatGroq` with dummy key (will fail)
+**Without the flags:** the rewriter and the MCP router both use the local inference endpoint.
 
 ### 8.3 PubMed API Details
 
@@ -909,11 +906,11 @@ The Redis password is read from the environment only; there is no default in sou
 
 | Key | Used By | Required? | Fallback |
 |-----|---------|-----------|----------|
-| `GROQ_API_KEY` | `query_rewriter.py`, `mcps/router.py` | No | Query rewriting skipped; MCP uses local llama.cpp |
+| `GROQ_API_KEY` | `query_rewriter.py`, `mcps/router.py` | No | Not used unless an opt-in flag is set; the local model is used |
 | `LLAMACPP_API_KEY` | `mcps/router.py` | No | `"sk-no-token"` dummy |
 | `LIGHTNING_ACCESS_TOKEN` | `FastAPI_Backend.py`, `nodes.py` | No (if public port) | Only needed when Lightning AI port is set to Private |
 | `HF_TOKEN` | (optional) | No | HuggingFace model downloads |
-| `LLAMACPP_API_BASE` | `mcps/router.py` | No | MCP uses Groq instead |
+| `LLAMACPP_API_BASE` | `mcps/router.py` | No | `http://localhost:8000/v1` |
 
 ### 9.4 API Key Configuration
 

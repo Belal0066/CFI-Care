@@ -2,7 +2,7 @@
 
 **A deterministic, citation-backed clinical reasoning copilot** — an agentic RAG system that reasons over longitudinal patient data using hybrid (dense + sparse) vector search, routes between local and internet-sourced evidence via a self-correcting LangGraph agent, and never emits a clinical claim without a traceable source.
 
-**Status:** deterministic pipeline (29/29 checks passing) is stable; the agentic LangGraph layer runs end-to-end via the dashboard but has no dedicated automated test suite yet — see [Honest Status](#honest-status).
+**Status (2026-12-16):** two answer paths exist. The baseline path (hybrid search, then the model writes) is what runs by default. The newer record agent, rag-v2 (`AGENT_V2=1`), answered 79.0% of 200 unseen questions correctly against 38.5% for the baseline on the frozen automatic score. See [Results](#results) and [Honest Status](#honest-status).
 
 ## Table of Contents
 - [What This Solves](#what-this-solves)
@@ -32,7 +32,7 @@ graph TD
 
     FastAPI --> LGA{LangGraph Agent}
     LGA --> IC[Intent Classifier — regex]
-    IC --> RLogic{route_intent<br/>viz intent → visualize<br/>is_mcp_query → MCP first<br/>confidence gate @ 0.70}
+    IC --> RLogic{route_intent<br/>chart request → visualize<br/>needs only outside evidence → MCP<br/>everything else → the record}
 
     RLogic -- "patient-context intent" --> RPC[rag_retrieve]
     RLogic -- "general/drug-safety intent,<br/>or is_mcp_query" --> MCP[MCPToolManager<br/>MCP protocol, retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest]
@@ -73,12 +73,13 @@ Full annotated diagrams (including the LangGraph state machine with its confiden
 |---|---|
 | Deterministic pipeline (preprocessing → patient state → indexing → retrieval → reasoning) | ✅ **Implemented & tested** — 29/29 checks, see [Results](#results) |
 | Hybrid retrieval (dense + sparse, RRF fusion) | ✅ **Implemented** — `src/retrieval/service.py`, tested |
-| LangGraph agent (`src/agent/graph/`) — intent routing, self-correcting citation audit | ✅ **Implemented, runs end-to-end** — exercised via the dashboard; no dedicated automated test suite yet |
-| MCP internet retrieval (PubMed / OpenFDA / MedlinePlus) | ✅ **Implemented & tested** — `mcps/`, unit + integration tests |
-| FHIR R4 ingestion | ⚠️ **Code exists, not the active data source** — production data currently comes from a JSON/Redis path; HAPI FHIR is defined in `docker-compose.yml` but not started by `launch.sh` |
+| LangGraph agent (`src/agent/graph/`): routing, citation check | ✅ **Implemented & tested**: graph, routing and failure tests in `src/agent/tests/`, run end-to-end in the evaluation |
+| Record agent, rag-v2 (`src/agent/record_agent.py`, `src/fhirdb/`) | ✅ **Implemented, tested and measured**, ⚠️ **opt-in**: needs `AGENT_V2=1` and an event table (`AGENT_V2_DB`). Measured through the evaluation runner, not through the FastAPI service |
+| MCP internet retrieval (PubMed / OpenFDA / RxNav) | ✅ **Implemented & tested**: `mcps/`. MedlinePlus only builds a search link, it fetches nothing. Answer quality with MCP evidence is not measured |
+| FHIR R4 ingestion | ✅ **Implemented**: `scripts/ingest_fhir_ndjson.py` indexed the MIMIC-IV demo (927,109 resources, 0 failed). The dashboard still uses the older JSON/Redis path |
 | `src/agent/workflow.py` (older LangGraph DDx workflow) | ❌ **Superseded** by `src/agent/graph/workflow.py`, kept only because a test script still imports it |
 | Rate limiting, audit logging, monitoring | ❌ **Not implemented** |
-| Per-patient isolation on `/chat` (`mode="auto"`) | ⚠️ **Gap** — `FastAPI_Backend.py`'s agentic path hardcodes `patient_id: None` and `patient_state: {}` into the graph's initial state; `HybridRetriever` then falls back to an unfiltered search across the whole Qdrant collection rather than one patient's data. The retrieval code itself (`retrieve_patient_context` in `src/agent/graph/nodes.py`) correctly *accepts* a `patient_id`, this endpoint just never supplies one — safe only under the "one patient per collection" deployment assumption noted elsewhere in this doc, not enforced by the code. |
+| Per-patient isolation | ✅ **Enforced**: `/chat` (`auto`) and chart requests return 422 without a `patient_id`, the retriever refuses an empty id, and 5,000 search tests found no other patient's record. ⚠️ There is no authentication, so nothing checks that the caller may see that patient |
 
 This table is kept honest on purpose — see [`context.md`](context.md) for the full module-by-module breakdown, known bugs, and dead code, maintained as a living index rather than aspirational documentation. For the system-wide view (including DOC2FHIR) and the reasoning behind key architectural choices, see [`../../docs/SYSTEM_OVERVIEW.md`](../../docs/SYSTEM_OVERVIEW.md), [`../../docs/FAILURE_MODES.md`](../../docs/FAILURE_MODES.md), and [`../../docs/adr/`](../../docs/adr/).
 
@@ -86,25 +87,28 @@ This table is kept honest on purpose — see [`context.md`](context.md) for the 
 
 - **Manual RRF instead of Qdrant's native fusion API** — `qdrant-client==1.7.0` predates `Prefetch`/`FusionQuery`, so `HybridRetriever` (`src/retrieval/service.py`) implements Reciprocal Rank Fusion by hand over separate dense and `NamedSparseVector` sparse queries.
 - **SPLADE sparse + BGE dense, not dense-only** — sparse vectors (`prithivida/Splade_PP_en_v1`) catch exact clinical terms (drug names, lab codes) that dense embeddings alone under-rank; fused via RRF rather than either search running alone.
-- **Confidence-gated routing, biased toward the safer failure mode** — `route_intent` sends *low*-confidence intent classifications (< 0.70) to broad local RAG rather than to MCP — a wrong guess stays grounded in the patient's own data instead of triggering an ungrounded internet search. Only *high*-confidence classifications outside the RAG-intent set (drug-safety/guideline-style questions) route to MCP. See `src/agent/graph/workflow.py::route_intent`.
+- **Routing asks what evidence the question needs.** `classify_intent` decides separately whether a question needs the patient record and whether it needs outside evidence (drug label, interaction, literature, guideline). Outside-only questions go to MedMCP, record questions to the record, and mixed ones to the record first. An earlier confidence gate (0.70) could never be reached and was removed. The outside-evidence detector is a list of patterns: 75% right on one split of 24 questions it had not seen.
 - **Two-path retrieval with automatic fallback** — `retrieve_patient_context` tries `HybridRetriever` (Qdrant, primary) first; on any exception it falls back to `ContextRetriever`, a separate in-memory, intent-strategy-based retriever driven by the compiled `PatientState` rather than vector search. Both paths converge on the same `EncounterGroup` shape before reasoning, so a Qdrant outage degrades retrieval quality instead of taking the agent down.
 - **Citation audit as a graph node, not a prompt instruction** — `audit_claims` structurally checks each claim's `source_node_ids` against the IDs actually present in the retrieved `encounter_groups`, and can force a bounded regeneration (max 2 retries), rather than relying on the LLM to self-police citations.
 - **Deterministic reasoning is intentionally bounded** — `ClinicalReasoner` never calls out to general medical knowledge; it only reasons over documents it was actually given. External medical knowledge only enters through the explicit, separately-routed MCP path.
 
 ## Results
 
-From the most recent benchmark run against the deterministic + MedGemma pipeline (see [`results/`](results/) for full reports):
+Tested once on 2026-12-16 on 200 unseen FHIRPath-QA questions over 100 de-identified patients (MIMIC-IV demo on FHIR), after both systems were frozen. Both used MedGemma 2 26B-A4B (Q6_K) on 2x T4.
 
-| Metric | Value | Target | Status |
-|---|---|---|---|
-| Faithfulness (claim support) | 1.000 | > 0.95 | ✅ |
-| Hallucination rate | 0.000 | < 0.05 | ✅ |
-| Deterministic pipeline P95 latency | 0.18 ms | < 12000 ms | ✅ |
-| Retrieval Recall@3 | 0.575 | > 0.90 | ❌ below target |
-| Retrieval Recall@10 | 1.000 | > 0.95 | ✅ (near-trivial on a 10-document corpus) |
-| Mean MRR | 1.000 | — | reference (same caveat) |
+| | Baseline | rag-v2 (`AGENT_V2=1`) |
+|---|---|---|
+| Correct, frozen automatic score | 77 (38.5%) | **158 (79.0%, 95% CI 73 to 84)** |
+| Correct, after reading all 400 answers (not blind) | 88 (44.0%) | 159 (79.5%) |
+| Confident wrong answers, frozen automatic score | 102 (51.0%) | **15 (7.5%)** |
+| False-premise questions declined | 17 of 27 | **24 of 27** |
+| Time per question, P50 / P95 (2 at a time) | 12.5 s / 23.2 s | **5.3 s / 18.4 s** |
 
-The recall numbers are reported as-is, not smoothed over: they were measured against a 10-document corpus, which is too small to be a meaningful recall benchmark at these targets — see [`results/optimization_results_2026-06-12.md`](results/optimization_results_2026-06-12.md) for the full analysis and the plan to re-run against a 100+ document corpus.
+Search on its own was tested separately: recall@5 rose from 0.418 to 0.584 on 143 held-out questions. Search is not what raised answer accuracy.
+
+Full report, limits and what may be claimed: [`../../docs/RAG_EVAL_REPORT_2026-12-16.md`](../../docs/RAG_EVAL_REPORT_2026-12-16.md). Every question, step by step: [`../../docs/clinical-rag-console/index.html`](../../docs/clinical-rag-console/index.html).
+
+**Older numbers, superseded.** The reports in [`results/`](results/) from June 2026 (faithfulness 1.000, hallucination 0.000, recall@10 1.000) came from a 10-document corpus. They do not show how the system performs and should not be quoted.
 
 ## Quick Start
 
@@ -150,10 +154,10 @@ Or via the FastAPI backend directly:
 ```bash
 curl -X POST http://localhost:8001/chat \
   -H "Content-Type: application/json" \
-  -d '{"query": "What was the treatment progression?", "mode": "auto"}'
+  -d '{"query": "What was the treatment progression?", "mode": "auto", "patient_id": "patient-123"}'
 ```
 
-`ChatRequest` (`src/api/FastAPI_Backend.py`) takes `query`, `history`, `mode` (`"rag"` / `"mcp"` / `"auto"`), `score_threshold`, `top_k`, and `temperature` — **not** `patient_id`; see the isolation gap noted in [Honest Status](#honest-status). `FastAPI_Backend.py` also exposes `/health`, `/ingest`, and `/patient/{patient_id}` (the last takes `patient_id` as a path parameter, for direct Redis lookup — unrelated to `/chat`).
+`ChatRequest` (`src/api/FastAPI_Backend.py`) takes `query`, `patient_id` (required in `auto` mode, 422 otherwise), `history`, `mode` (`"auto"`, the default, or `"mcp"`), `score_threshold`, `top_k`, and `temperature`. `FastAPI_Backend.py` also exposes `/health`, `/ingest`, and `/patient/{patient_id}` (the last takes `patient_id` as a path parameter, for direct Redis lookup — unrelated to `/chat`).
 
 ## Project Structure
 
@@ -193,13 +197,17 @@ python scripts/test_ingestion.py
 python scripts/test_ddx.py        # requires a running LLM backend
 ```
 
-The agentic LangGraph layer (`src/agent/graph/`) is currently only exercised through manual dashboard interaction — it has no automated test suite. That's the single largest testing gap in the system; see [Honest Status](#honest-status).
+```bash
+# Agent graph, record agent, event tables and evaluation scorers
+PYTHONPATH=$PWD python3 -m pytest src/agent/tests src/fhirdb/tests eval/tests
+```
 
 ## Roadmap
 
-- [ ] Dedicated test suite for the LangGraph agent (`src/agent/graph/`)
+- [ ] Fix the record agent's answer check: it blocked a right answer in 10 of its 42 misses (needs a new unseen test set)
+- [ ] Say so when a question names a patient other than the open one
+- [ ] Serve rag-v2 through the FastAPI service and measure it there
 - [ ] MCP-1: deterministic vitals-chart tool from FHIR Observation arrays
-- [ ] Larger (100+ doc) retrieval-recall benchmark corpus
 - [ ] PII-scrubbing sub-agent for internet search queries
 - [ ] Rate limiting, audit logging, monitoring
 

@@ -3,6 +3,8 @@
 ## Status
 Accepted (implemented, `ai-code-updates` branch),  contemporaneous rationale.
 
+**Update 2026-12-16 (the text below is the original record):** evidence is matched against the normalised OCR text and its layout blocks. A repeated string is placed by document order and reported as ambiguous; text that cannot be found is flagged for review. The unit is the layout block, so a table cell is grounded to its whole block. When the model quotes no evidence, the item is located in the OCR text by its name and value.
+
 ## Context
 `EvidenceSpan.bbox: Optional[list[float]] = None` (`gateway/intermediate_schema.py`) existed as a schema field, and `fhir_mapper.py`'s `_evidence_extension` already turned a populated `bbox` into a real FHIR extension,  but nothing anywhere in the pipeline ever set it. Investigating why surfaced a second, more consequential bug: `OCRAdapter._normalize_output` (`gateway/adapters/ocr.py`) never recognized PaddleOCR-VL's actual `/parse_api` response shape (`raw_markdown` plus a `raw_json` string containing `pages[].parsing_res_list[]`), so `extracted_text` always fell through to `str(raw_output)`,  a stringified dict, base64 `original_file_url` blob included,  and `layouts` was always empty. This affected the *default* mapping path too, not just the structured one: every document's Mapper call was built from that stringified fallback, not real text.
 

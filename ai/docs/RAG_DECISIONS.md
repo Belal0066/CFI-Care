@@ -73,7 +73,8 @@ How to read it:
 - The fixes were written by reading failures on these same questions, so the last two rows are optimistic by design.
   Expect the confirmation score to be lower than 95%.
 - **The number to quote: 158/200 (79.0%) against 77/200 (38.5%)** on the 200-question confirmation set, run once after the final
-  freeze ([report](RAG_EVAL_REPORT_2026-12-16.md)). The drop from 95% on dev to 79% on unseen questions is the cost of tuning on
+  freeze ([report](RAG_EVAL_REPORT_2026-12-16.md)). This is the frozen automatic score. Reading all 400 answers afterwards (not blind)
+  showed it was too hard on the baseline: about 44% to 79.5% is the fairer pair (report, section 8). The drop from 95% on dev to 79% on unseen questions is the cost of tuning on
   the same 100 questions, and the reason a sealed set was kept.
 
 How each gain was found: take every wrong answer, trace it to the tool call that went wrong, fix the cause for all

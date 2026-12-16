@@ -1,5 +1,7 @@
 # Engineering Demo Walkthrough — DOC2FHIR
 
+> **Note, 2026-12-16.** **The default path has changed since this was written.** The structured path (extract, map in code, validate, review gate) is now the default. The path called "default" below, where the LLM writes the whole bundle, is the legacy path and runs only with `DOC2FHIR_STRUCTURED_PIPELINE_ENABLED=false`. So Document 1 shows the legacy path, and Documents 2 and 3 show what runs out of the box. Measured results: [EVAL_REPORT_2026-12-13.md](EVAL_REPORT_2026-12-13.md).
+
 A phase-by-phase, engineering-eye walkthrough of three documents through the DOC2FHIR pipeline (`ai/src/DOC2FHIR/`), written as source material for a live demo, a slide deck, or a recorded video for interns. The three examples are chosen to show the pipeline's two mapping paths and, critically, its fail-closed review gate in action — the DOC2FHIR analogue of the Clinical AI System's "cited answer or abstain" branch.
 
 **How to read this document:** every stage, function, and gating rule cited here is grounded in real code (file path + function given at each step) — nothing about *how the system behaves* is invented. The specific numbers, extracted values, and confidence scores shown are **illustrative examples**, not captured output from a real run (this document was written without executing the pipeline). For a companion piece, see [`ENGINEERING_DEMO_WALKTHROUGH.md`](./ENGINEERING_DEMO_WALKTHROUGH.md) (Clinical AI System). Concept IDs (`C#`) refer to the Concept Reference Catalog in [`INTERN_ROADMAP.md`](./INTERN_ROADMAP.md).

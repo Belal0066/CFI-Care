@@ -1,5 +1,7 @@
 # Chat Endpoint
 
+> **Note, 2026-12-16.** Modes are now `auto` (default, needs a `patient_id`, 422 otherwise) and `mcp`. The `rag` mode was removed. Where the text below differs, [API.md](API.md) is correct.
+
 ## OpenAPI Specification
 
 ```yaml

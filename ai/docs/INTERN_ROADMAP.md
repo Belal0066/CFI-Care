@@ -128,7 +128,7 @@ Rather than repeat detail already in Section C, this is a quick index by require
 
 #### C12. Graded retrieval evaluation (Corrective-RAG-style)
 - **Origin:** conceptually related to Corrective Retrieval-Augmented Generation (CRAG) research — the ADR explicitly states this implements "the shape of CRAG," not the full published pattern.
-- **Used here:** `nodes.py::_grade_retrieval()` buckets retrieval quality into sufficient/ambiguous/insufficient; `route_after_retrieval` dispatches accordingly. **Off by default** (`graded_retrieval_evaluator_enabled=False`).
+- **Used here:** `nodes.py::_grade_retrieval()` buckets retrieval quality into sufficient/ambiguous/insufficient; `route_after_retrieval` dispatches accordingly. **On by default** (`graded_retrieval_evaluator_enabled=True`), with one retry at most.
 - **Documented here:** [ADR-010](../docs/adr/010-graded-retrieval-evaluator.md).
 - **Depth / Priority:** Understand · Learn later
 - **External resources:** _pending research pass_
@@ -195,7 +195,7 @@ Rather than repeat detail already in Section C, this is a quick index by require
 
 #### C21. Multi-layer confidence scoring
 - **Origin:** general weighted-composite-scoring pattern, custom to this repo (no external library).
-- **Used here:** `ai/src/ai/src/agent/confidence.py::compute_overall_confidence` — combines routing/retrieval/generation/validation layers into one confidence value, appended as a human-readable block to the final response.
+- **Used here:** `ai/src/ai/src/agent/confidence.py::compute_overall_confidence` — combines routing/retrieval/generation/validation layers into one confidence value (validation is left out, and shown as "not verified", unless the NLI check ran), appended as a human-readable block to the final response.
 - **Documented here:** not documented outside code — flag as a doc gap.
 - **Depth / Priority:** Understand · Should know
 - **External resources:** _pending research pass_
@@ -564,7 +564,7 @@ Whichever is chosen: read the surrounding orchestration/eval code first, make th
 ## G. Knowledge Gaps / Risks
 
 - **Subsystem relationship is a documented hypothesis, not a confirmed fact.** `ai/docs/ARCHITECTURE.md` only infers a DOC2FHIR → HAPI FHIR → Clinical AI pipeline from both defaulting to the same HAPI FHIR port (C42). Confirm with a senior engineer.
-- **Advanced RAG features are shipped but dormant.** C4 (ReAct loop), C12 (graded evaluator), and C20's gating are real, implemented, and off by default. Don't treat docs/diagrams describing them as current default behavior.
+- **Advanced RAG features are shipped but dormant.** C4 (ReAct loop) and C20's gating are real, implemented, and off by default. C12 (graded evaluator) is now on by default. Don't treat docs/diagrams describing them as current default behavior.
 - **Groq model name discrepancy (C30).** Code (`mcps/router.py`) uses `llama-3.3-70b-versatile`; `component_diagram.md` separately references `llama-3.1-8b-instant`. Needs a senior engineer to confirm which is authoritative, or whether both exist for different call sites.
 - **Possible real credential in a `.env.example` file.** `ai/src/ai/mcps/.env.example` appears to contain a real, non-placeholder-looking Groq API key, unlike its sibling `.env.example`. A senior engineer should verify and, if real, rotate it — this is not an intern task.
 - **Orphaned/dead code exists and can mislead a newcomer:** `ai/src/DOC2FHIR/gateway/unified_ui.py` (a third, unwired UI implementation, not referenced anywhere else in the repo), `ai/src/ai/src/MCPs/remote_client.py` (looks duplicate of `src/agent/mcp_client.py`), and `ai/src/ai/prompts/ddx_prompts.py` (unused by the live graph — `ClinicalReasoner` is called directly instead). Confirm with the team whether these are safe to remove.

@@ -1,5 +1,7 @@
 # Clinical AI System — Codebase Context Index
 
+> **Note, 2026-12-16.** This module map predates the record agent. Added since: `src/agent/record_agent.py` (bounded tool loop), `src/agent/final_answer.py` (typed answer and checks), `src/fhirdb/` (event tables and patient-bound lookups), `eval/` (evaluation) and tests in `src/agent/tests/`. Routing no longer has a 0.70 confidence gate: a question goes to outside evidence only when it needs nothing from the record. The query rewriter and MedMCP router use the local model unless a Groq flag is set. `/chat` modes are `auto` (needs `patient_id`) and `mcp`; the `rag` mode is gone.
+
 > **Purpose:** This file is a reference index for any LLM or developer working on this codebase. It documents every module, its key classes/functions with file:line references, data flows, service status, known bugs, deprecated code, and future work. Use this to navigate efficiently without searching blindly.
 
 ---

@@ -16,7 +16,7 @@
 - **Three quarters of all value errors start in the LLM step**, and one cause alone (reading an earlier visit's column in cumulative reports) is 57% of them. Section 5.
 - **Speed and cost:** median 46.4 s per page on one NVIDIA L4; the LLM is 86% of that. The whole L4 session cost about $4.64 at list price, under the $7 cap.
 - **OCR baseline:** on the same 200 pages, PaddleOCR-VL's text was missing 3 of 2,880 current result values on clean scans and 96 (3.3%) on photos, against 35 (1.2%) and 1,813 (63%) for Tesseract 5.3.4 at default settings. On whole-page character error rate Tesseract looks better on clean scans (0.092 vs 0.223) because PaddleOCR-VL's layout step leaves out footers and page furniture. Section 4.3.
-- **Clinical RAG index:** built from the MIMIC-IV FHIR demo, complete and verified: 927,665 points from 927,109 resources, 0 failed, 20 shards with matching checksums. **The RAG system itself was not evaluated in this session.**
+- **Clinical RAG index:** built from the MIMIC-IV FHIR demo, complete and verified: 927,665 points from 927,109 resources, 0 failed, 20 shards with matching checksums. **The RAG system itself was not evaluated in this session;** it was on 2026-12-16 ([report](RAG_EVAL_REPORT_2026-12-16.md)).
 
 ## 2. What was run, and how
 
@@ -197,7 +197,7 @@ These would need choosing on dev data and confirming on a fresh test set before 
 | Integrity | 20 shards copied to the Studio; every shard's sha256 and point count match the build log; 927,665 unique point IDs; `index_manifest.json`, `plan.json`, `index-p0.jsonl`, `index-p1.jsonl` match the checksums Kaggle printed |
 
 - Build speed on CPU was measured at 0.45 resources/s (about 24 days for this index), which is why it ran on Kaggle GPUs. A pooled-SPLADE change raised sparse encoding from 8 to 33 texts/s on one T4 with the same output (max difference 2.4e-07 on 50 texts).
-- **Not done yet:** loading the shards into Qdrant on the Studio (`scripts/load_shards.py`), recording the loaded collection's hash, and the Clinical RAG evaluation (`docs/EVAL.md`). Retrieval quality, answer quality and RAG latency are UNMEASURED.
+- **Not done when this was written (done since, see the [RAG report](RAG_EVAL_REPORT_2026-12-16.md)):** loading the shards into Qdrant on the Studio (`scripts/load_shards.py`), recording the loaded collection's hash, and the Clinical RAG evaluation (`docs/EVAL.md`). Retrieval quality, answer quality and RAG latency are UNMEASURED.
 - **Licence:** the index is derived from ODbL data, so it may only be published under ODbL with attribution to PhysioNet and the MIMIC-IV demo.
 
 ## 9. Defects found during the evaluation
@@ -224,7 +224,7 @@ None of these is fixed; the code stays frozen at `e355141` for this report.
 5. Patient date of birth and sex extraction.
 6. The review gate: 50 false alarms out of 96 holds, and a confidence signal that is always 1.0.
 7. The post-delivery exception (D1) and the Binary content type (D2).
-8. Not yet measured: noisy scans, PDFs, the locale set, concurrency, and the whole Clinical RAG evaluation.
+8. Not yet measured: noisy scans, PDFs, the locale set, and concurrency. The Clinical RAG evaluation followed on 2026-12-16.
 
 Proposed fixes and their reasoning: `doc2fhir-engineering-upgrades.md`.
 

@@ -3,6 +3,8 @@
 ## Status
 Accepted (current implementation)
 
+**Update 2026-12-16 (the text below is the original record):** routing no longer uses a confidence gate (see the update in [ADR-001](001-multi-intent-routing-graph.md)), and the `/chat` patient-isolation gap mentioned below is closed. On FHIR data the reasoner is a deterministic index of the retrieved resources. Its claims cite resources that were retrieved by construction, so it is not a guarantee that the model's final text is grounded. The opt-in record agent (`AGENT_V2=1`) does not use this reasoner: the model points to rows, and code checks them and writes the answer.
+
 ## Context
 A clinical reasoning system that lets its core reasoner draw on the LLM's general medical training data (rather than only the documents it was actually given) can produce claims that sound authoritative but aren't traceable to this patient's actual record,  a real risk in a domain where an unsupported claim isn't just wrong, it's clinically dangerous. The system needed a way to guarantee that at least one part of the pipeline reasons *only* over evidence it can point to.
 

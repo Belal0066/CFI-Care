@@ -3,6 +3,8 @@
 ## Status
 Accepted (implemented, disabled by default, `ai-code-updates` branch),  contemporaneous rationale.
 
+**Update 2026-12-16 (the text below is the original record):** the graded evaluator is now on by default (`graded_retrieval_evaluator_enabled=True`), with one retry at most. The gate uses the dense cosine score (`relevance_gate_threshold`, 0.60 by default and calibrated for the evaluation), not the older 0.15 and 0.075 values. The opt-in record agent (`AGENT_V2=1`) does not use it.
+
 ## Context
 The existing adaptive-retrieval retry (`route_after_retrieval`, `workflow.py`) used a single binary check: `has_insufficient_data` true or false, with one bounded retry that relaxed the same query's score threshold and searched again. It could not distinguish "the match is weak, a broader net would probably find it" from "this plainly isn't in this patient's record, searching again won't help",  and it never tried a *different* query, only a more permissive threshold on the same one.
 

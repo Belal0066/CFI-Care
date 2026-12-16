@@ -4,6 +4,8 @@ Scope: both subsystems under `ai/`,  **DOC2FHIR** (document → FHIR pipeline) a
 
 This doc complements, and doesn't repeat, [`ARCHITECTURE.md`](ARCHITECTURE.md) (port map, the DOC2FHIR↔Clinical-AI relationship hypothesis) and each subsystem's own README/`context.md`. Every claim below was checked against source, not copied from existing docs,  file:line citations are given so you can re-verify.
 
+**Updated 2026-12-16** for routing, patient scoping, DOC2FHIR's default path and the record agent. Line numbers may have moved. Measured results: [RAG](RAG_EVAL_REPORT_2026-12-16.md), [DOC2FHIR](EVAL_REPORT_2026-12-13.md).
+
 **Written before a later round of architecture work** (semantic evidence verification, a graded/corrective retrieval evaluator, a bounded ReAct loop for MCP evidence-gathering, the real MCP protocol client, per-source circuit breakers, and DOC2FHIR's fail-closed review gate and evidence-to-page grounding). Those are documented as [ADRs 008–015](adr/README.md) rather than folded into this document's data-flow traces,  §0.4 and §0.6 below describe the system as it stood before that work except where a specific line has since been corrected inline.
 
 ## Table of Contents
@@ -19,16 +21,16 @@ This doc complements, and doesn't repeat, [`ARCHITECTURE.md`](ARCHITECTURE.md) (
 **DOC2FHIR**,  Clinical documents arrive as scanned PDFs (photographs, low-quality scans, mixed layouts, tables). A human currently has to read them to extract structured facts. The system turns a scanned document into structured, standards-compliant clinical data (FHIR resources) without a human manually transcribing it.
 
 - **Input:** a PDF (scanned medical report).
-- **Output:** either an LLM-assembled FHIR bundle (default path) or a deterministically-mapped FHIR bundle (opt-in path,  see [ADR-004](adr/004-fhir-mapping-strategy.md)), delivered to a downstream consumer.
+- **Output:** either a FHIR bundle mapped in code from extracted fields (default path) or an LLM-written bundle (legacy path,  see [ADR-004](adr/004-fhir-mapping-strategy.md)), delivered to a downstream consumer.
 - **Guarantees attempted:** FHIR R5 structural validity (partially,  see [Failure Modes](FAILURE_MODES.md)); GPU-serialized processing so concurrent jobs don't starve each other of the single GPU.
-- **Deliberately not guaranteed:** clinical accuracy of extracted facts is not independently verified against the source document by any automated check; the default (LLM-direct) path has no deterministic ceiling on error rate the way the opt-in path does.
+- **Deliberately not guaranteed:** clinical accuracy of extracted facts is not independently verified against the source document by any automated check; on 200 held-out images 19 were delivered with a wrong value and no warning. The legacy (LLM-direct) path also has no review gate.
 
 **Clinical AI System**,  A clinician has a patient with a long, multi-encounter history and wants an answer to a specific clinical question (differential diagnosis reasoning, medication history, treatment progression) without manually re-reading the whole chart, and without an LLM inventing facts not present in that history.
 
 - **Input:** a natural-language clinical query, scoped (intendedly) to one patient's data, or a general medical question.
 - **Output:** a generated response whose claims are checked against retrieved source documents before being returned.
 - **Guarantees attempted:** every claim in a generated response is checked against retrieved evidence (`audit_claims`, bounded to 2 retries); the deterministic pipeline (Tickets 4-10) is fully tested (29/29 checks).
-- **Deliberately not guaranteed:** the agentic `/chat` (`mode="auto"`) path does not currently enforce per-patient retrieval isolation,  see [Honest Status](../src/ai/README.md#honest-status) and the failure-mode table. Faithfulness/recall metrics in [Results](../src/ai/README.md#results) were measured against a 10-document corpus, too small to be conclusive at the stated targets.
+- **Deliberately not guaranteed:** there is no authentication, so nothing checks that a caller may see the `patient_id` they send. Retrieval itself always needs a patient: `/chat` returns 422 without one. The answer text is not proven grounded on the baseline path; measured accuracy is in the [evaluation report](RAG_EVAL_REPORT_2026-12-16.md).
 
 ## 0.2 System Context
 
@@ -97,18 +99,18 @@ DOC2FHIR's adapter layer and the Clinical AI System's MCP call path now both cla
 POST /v1/documents/upload
   → job queued (InMemoryJobQueue)
   → OCR stage: POST {ocr_base_url}/parse_api
-  → [structured_pipeline_enabled=False, default] Mapper stage: LLM emits full FHIR bundle directly,
+  → [structured_pipeline_enabled=False, legacy] Mapper stage: LLM emits full FHIR bundle directly,
     followed by ~500 lines of regex/structural repair (mapper.py:_fix_r5_common_errors)
    ,  OR, 
-    [structured_pipeline_enabled=True, opt-in] classify → extract → pure-Python deterministic FHIR mapper
-    (fhir_mapper.py:map_to_fhir),  no LLM involved in this branch
+    [structured_pipeline_enabled=True, default] classify → extract (LLM) → pure-Python FHIR mapper
+    (fhir_mapper.py:map_to_fhir) → validate → review gate (NEEDS_REVIEW holds the job)
   → PDF attached to bundle as Binary + DocumentReference
   → Downstream delivery: Node.js (default) or HAPI FHIR (opt-in, manual)
   → fire-and-forget callback to Node.js
 Client polls GET /v1/documents/{job_id}/status and /result
 ```
 
-**Known defect on this path** (see [Failure Modes](FAILURE_MODES.md) for full detail): the OCR service's real response shape (`raw_markdown`, `raw_json`, `original_file_url`, ...) doesn't match what the Gateway's `OCRAdapter._normalize_output` looks for (`text`/`pages`/`blocks`). The fallback stringifies the entire raw response,  including a base64 file blob,  into what's then submitted to the Mapper LLM as "OCR text." No test in the repo exercises the real OCR response shape, so this is currently silent.
+**Fixed since this was first written:** the Gateway now reads the OCR service's real response shape (`raw_markdown`, `raw_json`), see [ADR-005](adr/005-vlm-based-ocr.md).
 
 **Clinical AI System** (traced through `src/agent/graph/nodes.py` + `workflow.py`):
 
@@ -116,11 +118,13 @@ Client polls GET /v1/documents/{job_id}/status and /result
 POST /chat (mode="auto")
   → classify_intent (IntentClassifier)
   → route_intent, checked in this order (workflow.py's route_intent):
-      1. visualization intent → visualize
-      2. is_mcp_query flag → MCP  (bypasses the confidence gate below entirely)
-      3. confidence < 0.70 → RAG (safe default)
-      4. confidence ≥ 0.70 & intent in the RAG-intent set → RAG
-      5. else → MCP
+      1. mode flag (chat / local / mcp), if set
+      2. chart request → visualize
+      3. needs only outside evidence → MCP
+      4. everything else → the record: rag_retrieve, or record_agent when AGENT_V2=1
+         (a question that also needs outside evidence reaches MCP after reasoning)
+  → [record_agent, opt-in] model calls typed lookups on one patient's event table
+             → names the rows that answer → code checks them and writes the answer → END
   → [RAG path] retrieve_patient_context: HybridRetriever (Qdrant, primary)
                → falls back to ContextRetriever (in-memory, PatientState-driven) on exception
              → run_deterministic_reasoning (ClinicalReasoner, bounded,  no external knowledge)
@@ -129,12 +133,13 @@ POST /chat (mode="auto")
   → generate_response (polymorphic: RAG / MCP / chat)
   → audit_claims: checks each claim's source_node_ids against retrieved encounter_groups
       → failed, retries < 2 → back to generate_response
-      → passed, or retries exhausted → compute_confidence → response
+      → passed → compute_confidence → response
+      → retries exhausted → abstain → compute_confidence → response
 ```
 
-Note step 2's precedence: an `is_mcp_query`-flagged query routes to MCP even at low confidence,  the "low confidence falls back to the safer RAG path" behavior (step 3, and see [ADR-001](adr/001-multi-intent-routing-graph.md)) only applies once a query has already cleared the `is_mcp_query` check.
+There is no confidence gate: it was removed because its threshold could never be reached ([ADR-001](adr/001-multi-intent-routing-graph.md)).
 
-**Known gap on this path**: `FastAPI_Backend.py`'s `_run_agent_graph` hardcodes `patient_id: None` and `patient_state: {}` into the state passed to the graph (`FastAPI_Backend.py:196-197`),  `ChatRequest` has no `patient_id` field at all. `retrieve_patient_context` correctly *accepts* a `patient_id` and resolves it from `patient_state.eoc_id` as a fallback, but neither is ever populated by this endpoint, so retrieval falls through to an unfiltered, all-patients Qdrant search.
+**Patient scope on this path**: `ChatRequest` requires `patient_id` in `auto` mode (422 otherwise), it is passed into the graph, and the retriever refuses an empty id. The record agent binds its lookups to that patient in code, so the model cannot choose another one.
 
 ## 0.5 Critical Path
 
@@ -156,7 +161,7 @@ Optional branches:
 
 ```
                 ┌→ visualize (chart generation, bypasses reasoning)
-route_intent ───┼→ RAG (HybridRetriever → ContextRetriever fallback → ClinicalReasoner) ──┐
+route_intent ───┼→ RAG (HybridRetriever → ClinicalReasoner), or record_agent (AGENT_V2=1) ──┐
                 └→ MCP (PubMed / OpenFDA / MedlinePlus / RxNav) ◄── needs_drug_check ─────┘
 ```
 

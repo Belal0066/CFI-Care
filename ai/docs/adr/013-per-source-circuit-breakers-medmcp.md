@@ -3,6 +3,8 @@
 ## Status
 Accepted (implemented, `ai-code-updates` branch),  contemporaneous rationale.
 
+**Update 2026-12-16 (the text below is the original record):** adapters raise on transport errors and non-2xx replies, and return an empty result when there is nothing to find; the router adds no evidence on failure (tests: `mcps/test_mcp_fixes.py::TestRouterFailures`). The MedlinePlus adapter makes no network call, so its breaker never opens. RxNav failures are not counted by a breaker; openFDA falls back to the raw drug name. openFDA label lookups always failed (404) before these fixes, so any older result that cites openFDA predates them.
+
 ## Context
 `retriever_node` (`mcps/router.py`) wrapped calls to PubMed, MedlinePlus, and OpenFDA in one blanket `try/except`: if any single source raised an exception, the whole retrieval aborted and returned an error, discarding whatever the *other* sources had already successfully returned for that query. There was also no mechanism to stop hammering a source that was actually down,  every query would retry the call structure against it from scratch.
 

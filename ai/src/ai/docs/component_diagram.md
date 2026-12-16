@@ -70,7 +70,7 @@ graph TB
         style External fill:#3a1a1a,color:#fff,stroke:#5a2d2d
         PM["PubMed E-utilities<br/>esearch + efetch"]
         FD["OpenFDA<br/>drug/label endpoint"]
-        GR["Groq API<br/>llama-3.1-8b-instant"]
+        GR["Groq API<br/>opt-in, off by default"]
         RX["RxNorm<br/>drug name normalization"]
         MLP["MedlinePlus<br/>NIH NLM search"]
     end
@@ -121,7 +121,7 @@ graph LR
 | Agent Graph | MedMCP / VizMCP | MCP protocol (SSE), retry+backoff; `MCP_TRANSPORT=rest` fallback,  [ADR-012](../../../docs/adr/012-mcp-protocol-adoption.md) | 8002 | No |
 | MedMCP | PubMed | HTTPS, circuit breaker,  [ADR-013](../../../docs/adr/013-per-source-circuit-breakers-medmcp.md) | 443 | No |
 | MedMCP | OpenFDA | HTTPS, circuit breaker | 443 | No |
-| MedMCP | Groq | HTTPS | 443 | No |
+| MedMCP | Groq (off unless `MEDMCP_USE_GROQ=true`) | HTTPS | 443 | No |
 | MedMCP | RxNorm | HTTPS | 443 | No |
 | MedMCP | MedlinePlus | HTTPS, circuit breaker | 443 | No |
 | dashboard.py | Agent Graph | in-process |,  | No |
