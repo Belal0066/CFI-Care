@@ -110,4 +110,28 @@ The 150 dev questions of section 1, same saved rankings, more metrics (definitio
 - Success by number of gold records (baseline to planned): 1 record (n = 92) @5 0.587 to 0.750, @20 0.717 to 0.848;
   2 to 5 (n = 29) @5 0.172 to 0.414, @20 0.379 to 0.552; 6 to 20 (n = 7) @20 0.143 to 0.286; 21+ (n = 22) 0, as it must be.
 - Planned search does not help yes/no existence questions (n = 30): recall@5 0.362 to 0.313.
-- Held-out result: UNMEASURED.
+
+**Held-out: 143 questions from test patients, run once on 2026-12-16 after the freeze** (search code identical to the tag)
+
+| Metric | Baseline | Planned | Difference (95% CI) | Best possible |
+|---|---|---|---|---|
+| Recall@5 | 0.418 | **0.584** | +0.166 (0.092 to 0.240) | 0.890 |
+| Recall@20 | 0.581 | **0.729** | +0.148 (0.077 to 0.218) | 0.932 |
+| MRR@10 | 0.342 | **0.525** | +0.183 (0.114 to 0.252) | 1.000 |
+| nDCG@10 | 0.390 | **0.562** | +0.172 (0.107 to 0.236) | 1.000 |
+| Success@5 (all gold records) | 0.371 | **0.545** | +0.175 (0.098 to 0.252) | 0.860 |
+| Success@20 (all gold records) | 0.510 | **0.685** | +0.175 (0.098 to 0.252) | 0.909 |
+| R-Precision | 0.240 | **0.398** | +0.158 (0.082 to 0.236) | 1.000 |
+| Precision@20 | 0.097 | **0.119** | +0.022 (0.010 to 0.039) | 0.174 |
+
+| Gold records | n | Recall@5 | Recall@20 | Success@5 | Success@20 |
+|---|---|---|---|---|---|
+| 1 | 92 | 0.522 to 0.674 | 0.652 to 0.804 | 0.522 to 0.674 | 0.652 to 0.804 |
+| 2 to 5 | 31 | 0.320 to 0.637 | 0.578 to 0.759 | 0.161 to 0.516 | 0.387 to 0.677 |
+| 6 to 20 | 7 | 0.192 to 0.165 | 0.444 to 0.617 | 0 (cannot be higher) | 0.143 to 0.429 |
+| 21+ | 13 | 0.034 to 0.043 | 0.154 to 0.179 | 0 (cannot be higher) | 0 (cannot be higher) |
+
+- By question type, recall@5: first/last/highest/lowest (n = 77) 0.394 to 0.630; complete evidence (n = 44) 0.479 to 0.596;
+  yes/no existence (n = 22) 0.377 to 0.397, so planning does little there.
+- Still weak in absolute terms: for almost a third of the questions some gold record is missing from the top 20.
+- The baseline had been run on these questions once before, in the v1 study; planned search had not.

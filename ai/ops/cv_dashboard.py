@@ -190,7 +190,7 @@ def build_steps(K: dict, G: dict) -> list[dict]:
     steps.append({"label": "Your go for the final test", "status": "done" if started else "you" if tag else "locked",
                   "detail": "Claude asks you once the version is frozen"})
     add(FINAL, not started)
-    rec = (EVIDENCE / "kaggle/results/recall/metrics_heldout.json").exists()
+    rec = (EVIDENCE / "search_heldout/report.json").exists()
     steps.append({"label": "Held-out search test (recall@5)", "status": "done" if rec else "next" if tag else "locked", "detail": "No GPU needed"})
     rep = (EVIDENCE / "final_report.json").exists()
     steps.append({"label": "Score everything and write the report", "status": "done" if rep else "locked", "detail": ""})
