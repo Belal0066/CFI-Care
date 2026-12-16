@@ -1,0 +1,51 @@
+# RAG design decisions, with the measurement behind each
+
+We keep or drop a component on a measured comparison, and report what did not work. Every number here is from
+**development** patients, used to make choices. Held-out results are reported separately and are not in this file.
+
+## 1. No cross-encoder reranker (2026-12-16)
+
+Planned hybrid search (record type, date range, concept and first/last order taken from the question) against the same
+search with a reranker added. Same 150 dev questions (FHIR-AgentBench, the first 150 in load order, fixed before any
+result was read).
+
+| | Recall@5 | All gold records in top 5 | Median s/question |
+|---|---|---|---|
+| Baseline hybrid search | 0.431 | 0.393 | about 0.5 |
+| **Planned search, no reranker (shipped)** | **0.559** | **0.540** | not measured in this run |
+| Planned search + MiniLM | 0.454 | 0.433 | 15.5 |
+| Planned search + bge | 0.460 | 0.433 | 49.2 |
+
+- Recall@5 lost by adding a reranker: MiniLM 0.105 (95% bootstrap CI 0.056 to 0.159), bge 0.099 (0.048 to 0.153).
+- All gold records in the top 5: 17 questions better without the reranker and 1 worse, for each model (exact McNemar p = 0.00014).
+- Likely reason (hypothesis, not tested): the questions turn on date, record type and order. A cross-encoder scores
+  wording, and near-identical records look the same to it.
+- Limits: two rerankers, one dataset, dev questions. Times come from a busy 4-core CPU and are not production latency.
+
+## 2. The model references evidence, code writes the answer (2026-12-15)
+
+The model returns a typed reference (tool call, rows, field). Code checks it and renders the value. On 50 dev questions,
+against the previous version (which also lacked computed time windows and the route filter, changed in the same step):
+
+| | Correct | Answered but wrong | Abstained |
+|---|---|---|---|
+| Free-text answer (87e2c28) | 18/50 | 27 | 5 |
+| Typed answer (57ba397) | 24/50 | 16 | 10 |
+
+Rerunning identical code changes about 1 to 3 answers in 50, so smaller differences are noise.
+
+## 3. Dev questions filtered by re-running the gold query (2026-12-16)
+
+FHIRPath-QA's published answers come from a different export of the MIMIC-IV FHIR demo. We re-ran the gold query of 100
+dev questions on our files (same checksums as PhysioNet 2.1.0) with the benchmark's engine. **75 of 100 reproduce the
+published answer.** Of the other 25, 23 give a different or empty result and 2 fail in the engine.
+
+The rule uses only the gold query, never our system's answer. It drops 18 questions we got wrong and 7 we got right.
+The 200-question confirmation set was drawn with the same rule before any system ran on it.
+
+| Frozen bd151e4 on dev | All 100 | The 75 that reproduce |
+|---|---|---|
+| rag-v2 | 68 | 61 (81%) |
+| Baseline | 25 | 22 (29%) |
+
+These questions were used for development, so neither column is a generalization claim.
