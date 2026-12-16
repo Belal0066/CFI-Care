@@ -16,6 +16,48 @@ Written 2026-12-14. Its sha256 is recorded in `ai/eval-data/FROZEN.md`; any late
 
 Systems: **baseline** = the frozen system at tag `rag-baseline-freeze-2026-12-14` (`e355141`); **new** = the rag-v2 system at its own freeze tag. Both get the same input per item: `Reference date (for relative-time interpretation): YYYY-MM-DD.` followed by the question (a logged input-format deviation for the baseline).
 
+## Amendment v2.2 (2026-12-16, by the author, before the held-out search test has run)
+
+Search is measured on its own, apart from answer accuracy. Held-out data: the 143 of 200 A-large questions that have gold
+records (57 have none and are excluded; recall is undefined for them). Systems: the baseline hybrid search and rag-v2's
+planned search, same questions, one run. No reranker: both lowered recall@5 on dev. Nothing is tuned on the result.
+
+For one question, G = gold records, R = |G|, rel_i = 1 if the record at rank i is in G, hits(k) = rel_1 + ... + rel_k:
+
+| Metric | Definition |
+|---|---|
+| Recall@5, Recall@20 | hits(k) / R |
+| Success@5, Success@20 | 1 if hits(k) = R, else 0. **Every** gold record is in the top k; the same quantity as "full recall@k" in earlier text. Often defined elsewhere as "at least one": not here |
+| MRR@10 | 1 / rank of the first gold record within the top 10, else 0; then the mean |
+| nDCG@10 | DCG / IDCG with DCG = sum over i = 1..10 of rel_i / log2(i + 1) and IDCG = sum over i = 1..min(R, 10) of 1 / log2(i + 1) |
+| Precision@20 (additional) | hits(20) / 20 |
+| R-Precision (additional) | hits(R) / R. For R > 20 it uses a separate search of depth R, because a deeper search can reorder the top 20 |
+
+- **Averaging:** macro (each question weighs the same), 95% percentile bootstrap over questions, differences paired by question.
+- **Groups by R:** 1 / 2 to 5 / 6 to 20 / 21+, replacing 1 / 2 to 5 / 6+. Held-out sizes: 92 / 31 / 7 / 13. Recall and Success are
+  reported for each with n; the two large groups are too small for conclusions.
+- **Best possible score** is printed beside every score: Success@5 is always 0 for R > 5 and Success@20 for R > 20.
+- **Which number leads:** recall@5 stays the one for baseline comparison. The others describe; none is called significant.
+
+**Are the gold lists the complete evidence? Checked by code (`eval/gold_audit.py`); not always.**
+
+| Check | Dev (463) | Held-out (143) |
+|---|---|---|
+| Gold records missing from our files, or of another patient | 0 | 0 |
+| Gold records removed because the type has no patient (Medication, Location); all are referenced by a remaining gold record | 103 questions | 22 questions |
+| The answer is written in the gold records (single-value answers) | 231/247 | 64/69 |
+| The count in the answer equals the number of gold records (count questions) | 25/25 | 12/12 |
+| Another record with identical text exists but is not in the gold (a correct hit scored as a miss) | 24 questions | 10 questions |
+| *Complete*: the gold is the evidence (lookup, sum, count, comparison) | 107 | 44 |
+| *Selection* (first, last, highest, lowest): only the winning record is listed, not those that show it wins | 276 | 77 |
+| *Existence* (yes/no): every matching record is listed, though one is enough to answer yes | 80 | 22 |
+
+The benchmark's gold is kept unchanged. Because Success asks too much of existence questions and too little of selection
+questions, every result is also split by these three types.
+
+Disclosed: the baseline search had already been run on these questions in the v1 retrieval study, before rag-v2 was built.
+Planned search has never been run on them. "Baseline top 5" is the first 5 of a 20-deep search, as in all earlier tables.
+
 ## 1. Primary (the one v2 confirmatory test)
 
 - **Metric:** exact-value accuracy on the FHIRPath-QA confirmation set (`ai/eval-data/rag/confirm_fhirpathqa_v1/`), baseline vs new, paired by item.

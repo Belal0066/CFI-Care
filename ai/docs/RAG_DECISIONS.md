@@ -84,3 +84,30 @@ questions of that kind, add a test that fails without the fix, rerun all 100, an
 | The model passed a record kind as if it were a clinical concept ("med_admin"), so the search found nothing | 3 | 2 recovered; 1 still abstains |
 | Specimen named in part ("swab"), or a specimen or organism question answered from the wrong field or record kind | 4 | all 4 recovered |
 | The question and its published answer use a different convention from ours (26 prescriptions counted as 19; ordered dose or given dose; what counts as a microbiology "result") | 3 | left alone: matching them would fit the benchmark, not improve the system |
+
+## 5. Search is measured apart from answers (2026-12-16)
+
+They measure different things. In both 100-question dev runs after the first fixes, the agent made 0 calls to hybrid search:
+every answer came from typed lookups on the event table. So the answer scores in section 4 say nothing about search quality,
+and the search scores below explain none of the accuracy gain. Hybrid search is there for questions a lookup cannot serve,
+and its effect on answers is UNMEASURED.
+
+The 150 dev questions of section 1, same saved rankings, more metrics (definitions: METRICS_v2.md, amendment v2.2):
+
+| Metric | Baseline | **Planned** | + MiniLM | + bge | Best possible |
+|---|---|---|---|---|---|
+| Recall@5 | 0.431 | **0.559** | 0.454 | 0.460 | 0.848 |
+| Recall@20 | 0.564 | **0.692** | 0.609 | 0.630 | 0.904 |
+| MRR@10 | 0.383 | **0.597** | 0.507 | 0.516 | 1.000 |
+| nDCG@10 | 0.405 | **0.602** | 0.518 | 0.525 | 1.000 |
+| Success@5 (all gold records) | 0.393 | **0.540** | 0.433 | 0.433 | 0.807 |
+| Success@20 (all gold records) | 0.520 | **0.640** | 0.567 | 0.567 | 0.853 |
+| R-Precision (128 questions with up to 20 gold records) | 0.243 | **0.507** | 0.434 | 0.413 | 1.000 |
+| Precision@20 | 0.095 | 0.134 | 0.131 | **0.143** | 0.224 |
+
+- The reranker decision holds on seven of eight metrics: the 95% interval of the loss excludes 0 for both models. On
+  Precision@20 neither differs from planned search (bge +0.009, interval -0.007 to 0.025).
+- Success by number of gold records (baseline to planned): 1 record (n = 92) @5 0.587 to 0.750, @20 0.717 to 0.848;
+  2 to 5 (n = 29) @5 0.172 to 0.414, @20 0.379 to 0.552; 6 to 20 (n = 7) @20 0.143 to 0.286; 21+ (n = 22) 0, as it must be.
+- Planned search does not help yes/no existence questions (n = 30): recall@5 0.362 to 0.313.
+- Held-out result: UNMEASURED.

@@ -159,6 +159,11 @@ of 4 items were seen in a process listing on 2026-12-14; no gold, nothing change
 
 ## rag-v2 final version (frozen 2026-12-16, before any confirmation run of rag-v2)
 
-Tag `rag-v2-freeze-2026-12-16` = commit `9a78b9e`. Kaggle bundle (`git archive` of `ai/src/ai`) sha256 starts
-`18c136e3600c9782`. Config `agent_v2.yaml`, default `AGENT_V2_MAX_CORRECTIONS` 2. The confirmation set, D2 and Block F are
+Tag `rag-v2-freeze-2026-12-16` = commit `9a78b9e`. Final bundle (`git archive` of `ai/src/ai`, `ai/profiles`,
+`ai/eval-data`, `ai/kaggle`, `ai/studio` at that commit) sha256 `8a01360dfa552359127817b7e72dcde3eeda7212e052dd01fb6ac49721ac1e8a`.
+Correction, same day, before any confirmation run: the bundle first written here (`18c136e3600c9782`, used for the last dev
+run) lacked `ai/profiles`, which pins the search models. The agent code is byte-identical, and that run made no search calls. Config `agent_v2.yaml`, default `AGENT_V2_MAX_CORRECTIONS` 2. The confirmation set, D2 and Block F are
 each run once on this version. No code changes after it, except a logged crash fix.
+
+`ai/docs/METRICS_v2.md` amended 2026-12-16 (section "Amendment v2.2": search metrics, gold-size groups, gold audit), before the
+held-out search test. New sha256 `46ff555c819f47bb217a3029cf20132da0bb44c14acc11b1ff432b9251ed133f`.
