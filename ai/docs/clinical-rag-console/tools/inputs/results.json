@@ -11,9 +11,10 @@
    "confident wrong, baseline": "102/200 · 51.0% [44-58]",
    "confident wrong, rag-v2": "15/200 · 7.5% [5-12]",
    "any wrong answer given": "114 to 34",
-   "cited record holds the value, rag-v2": "84/84 [96-100]"
+   "cited record holds the value, rag-v2": "84/84 [96-100]",
+   "after reading every answer (not blind)": "88/200 · 44.0% to 159/200 · 79.5%"
   },
-  "notes": "Questions limited beforehand to those whose published answer reproduces on our data. 'Confident wrong' leaves out wrong yes/no answers. Citations are exact by design: code copies the value from the cited record."
+  "notes": "Questions limited beforehand to those whose published answer reproduces on our data. 'Confident wrong' leaves out wrong yes/no answers. Citations are exact by design: code copies the value from the cited record. The scorer missed 12 right baseline answers and credited 1 wrong one; it missed 1 right rag-v2 answer. The frozen score is unchanged."
  },
  "false_premise": {
   "status": "done",

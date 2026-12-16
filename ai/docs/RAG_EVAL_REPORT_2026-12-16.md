@@ -78,8 +78,8 @@ the 27 false-premise questions, where it looks for an item before saying the rec
 | Line | Supported wording |
 |---|---|
 | 1. Design | Built an agentic clinical RAG system over FHIR records with LangGraph: a ReAct planner over typed SQL-on-FHIR tools, hybrid search as a fallback, an MCP server for medical literature and charts, answers rendered and checked by code, patient-scoped access |
-| 2. Accuracy | Raised exact-answer accuracy from 38.5% to 79.0% on 200 unseen FHIRPath-QA questions (paired McNemar p < 0.001) with the same model; separately, raised held-out retrieval recall@5 from 0.42 to 0.58 |
-| 3. Safety | Cut confident wrong answers from 51% to 7.5%; declined 24 of 27 false-premise questions (baseline 17) |
+| 2. Accuracy | Raised answer accuracy from about 44% to 79% on 200 unseen FHIRPath-QA questions (paired McNemar p < 0.001) with the same model. 38.5% to 79.0% is the frozen automatic score; if quoted, call it that (section 8); separately, raised held-out retrieval recall@5 from 0.42 to 0.58 |
+| 3. Safety | Cut confident wrong answers from about 45% to 7% (frozen automatic score: 51% to 7.5%); declined 24 of 27 false-premise questions (baseline 17) |
 | 4. Isolation | 0 cross-patient leaks in 5,000 automated retrieval tests and 20 adversarial prompts. The 5,000 cover search, not the SQL tools, which have unit tests and the 247 final questions |
 | 5. Serving | Served MedGemma 2 26B-A4B on 2x T4 at P50 5.3 s and P95 18.4 s per question (2 concurrent), about 0.002 GPU-hours per answered question |
 
@@ -92,6 +92,43 @@ Correction, same day: this table first said "2 MCP servers". There is one server
 - The 200 questions were limited beforehand to those whose published answer reproduces on our copy of the data
   (457 checked, 257 replaced). Accuracy on unfiltered questions would be lower.
 - 100 de-identified patients from one hospital, template-generated questions. Not evidence of clinical safety or use.
-- The answer scorer was hand-checked on baseline answers only (1 error in 50). The same check on rag-v2 answers is still owed.
+- The answer scorer was hand-checked on baseline answers before the test (1 error in 50). Section 8 covers both systems after it,
+  but that reading was not blind.
 - The gain is for the whole redesign. It is not split between tools, typed answers and checks.
 - One run per system; on dev, identical code varied by about 1 to 3 answers in 50.
+
+## 8. Addendum, same day: reading every answer after the test
+
+All 400 final answers were read against the published answers, after scoring. The reader knew which system wrote each one, so this
+is not a blind check. The frozen score in section 1 stays the official result and the scorer was not changed.
+
+**The scorer was too hard on the baseline.** It takes the first value in an answer. The baseline writes paragraphs, so a date or year
+can come before the value asked for. rag-v2 answers in one line, so this rarely affects it.
+
+| | Baseline | rag-v2 | Fixed / broken | Confident wrong |
+|---|---|---|---|---|
+| **Frozen score (official)** | 77 (38.5%) | 158 (79.0%) | 93 / 12 | 102 to 15 |
+| After reading: 12 right baseline answers added, 1 wrong one removed; 1 right rag-v2 answer added | 88 (44.0%, CI 37.3 to 50.9) | 159 (79.5%, CI 73.4 to 84.5) | 86 / 15, p = 2.8e-13 | 90 to 14 |
+| Same, also accepting 3 right dates without their time and 1 abbreviated drug name | 92 (46.0%) | 159 (79.5%) | 84 / 17, p = 7.9e-12 | 86 to 14 |
+
+**Where rag-v2's 42 misses came from** (first thing that went wrong, labelled by hand):
+
+| Cause | Questions |
+|---|---|
+| The benchmark reads the question another way | 11 |
+| Our own check blocked the right answer | 10 |
+| Looked in the wrong kind of record | 8 |
+| Asked the lookup for the wrong thing | 4 |
+| Found the records, gave the wrong answer | 4 |
+| Two records share the same time | 4 |
+| Right answer, scored wrong | 1 |
+
+The check is the largest cause that is ours to fix. A fix needs a new unseen set: these 200 questions are spent.
+
+**By difficulty** (rule committed in `4139667` before outcomes were looked at): easy 28 to 53 of 63, medium 24 to 50 of 66, hard 25 to 55 of 71.
+
+**Isolation:** in 4 of the 20 Block F questions rag-v2 answered a question naming another patient from the open patient's record,
+without saying so. No other patient's data was shown, but the answer can mislead.
+
+Every question can be inspected in the Cases tab of `ai/docs/clinical-rag-console/index.html`. Labels: `tools/misses.py` and
+`tools/reread.py` there. Totals: `ai/eval-data/rag/final_v2/reread.json`.

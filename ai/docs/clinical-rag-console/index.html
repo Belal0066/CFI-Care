@@ -55,13 +55,36 @@ svg text{font-family:system-ui,-apple-system,Segoe UI,sans-serif}
 .units i{width:9px;height:9px;border-radius:2px;display:inline-block}
 .blockrow{display:grid;grid-template-columns:220px 1fr;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #f0f0f0}
 .blockrow .nm{font-size:13px}.blockrow .nm span{display:block;font-size:11px;color:#666}
+/* cases */
+.cfilters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px}.cfilters label{font-size:12px;color:#555;display:flex;flex-direction:column;gap:3px}
+.cfilters select,.cfilters input{font:13px system-ui,sans-serif;padding:5px 7px;border:1px solid #cfd3d8;border-radius:6px;background:#fff;max-width:290px}
+.cgrid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:14px;align-items:start}
+.clist{background:#fff;border:1px solid var(--line);border-radius:8px;max-height:calc(100vh - 150px);overflow:auto;position:sticky;top:50px}
+.clist a{display:grid;grid-template-columns:16px 1fr auto;gap:8px;padding:8px 10px;border-bottom:1px solid #f0f0f0;color:#1d1d1d;text-decoration:none;font-size:13px;line-height:1.35}
+.clist a:hover{background:#f6f8fb}.clist a.on{background:#e8f0fd}.clist a>span:first-child{font-weight:700}.clist .pill{align-self:start}
+.cdetail{padding:20px 24px}.cdetail h2.cq{font-size:21px;line-height:1.35;margin:0 0 8px}.cmeta{font-size:14px;color:#444;margin:0 0 12px;line-height:1.5}
+.gold{font-size:15px;margin:0 0 16px}.gold span{color:#555;margin-right:6px}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}.side{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:#fff;min-width:0}
+.side h3{font-size:15px;margin:0 0 8px}.said{font-size:13px;line-height:1.5;background:#f6f7f8;border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
+table.rec{font-size:12px;margin:5px 0}table.rec td{overflow-wrap:anywhere}table.rec .nowrap{white-space:nowrap}
+.tl{list-style:none;margin:0;padding:0;font-size:14px;line-height:1.5}.tl li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:0 0 14px 16px;border-left:2px solid #dfe3e8;position:relative;margin-left:6px}
+.tl li:last-child{border-left-color:transparent;padding-bottom:2px}.tl li:before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:#b5bac1}
+.tl li.ok:before{background:var(--good)}.tl li.bad:before{background:var(--crit)}.tl li.none:before{background:#fff;border:2px solid #9aa0a8;width:8px;height:8px}
+.tl-k{font-size:12px;color:#666;padding-top:1px}.tl-d{font-size:13px;color:#444;margin-top:2px}
+details{margin-top:14px;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f8;padding:8px;border-radius:6px;font-size:12px}
+.sqrow{display:grid;grid-template-columns:200px 1fr;gap:14px;padding:8px 0;align-items:start}.cells{display:flex;flex-wrap:wrap;gap:4px}.cells a{width:17px;height:17px;border-radius:4px;display:block}.cells a:hover,.cells a:focus{outline:2px solid #1d1d1d}
+.hards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}.hard{border:1px solid var(--line);border-radius:8px;background:#fff;padding:14px;font-size:14px;line-height:1.5;display:flex;flex-direction:column}
+.hard h3{font-size:16px;margin:6px 0}.hard p{margin:0 0 8px}.ab{display:flex;flex-direction:column;gap:2px;margin:auto 0 8px}
+.why-rows a{display:grid;grid-template-columns:330px 310px 30px;gap:10px;align-items:center;padding:5px 0;cursor:pointer;font-size:14px;color:#1d1d1d}.why-rows a:hover span{text-decoration:underline}.why-rows i{height:18px;border-radius:0 4px 4px 0}
+@media(max-width:900px){.two,.hards,.cgrid{grid-template-columns:1fr}.clist{position:static;max-height:300px}header{flex-wrap:wrap}header .meta{display:none}header nav{white-space:normal}.sqrow{grid-template-columns:1fr}.why-rows a{grid-template-columns:1fr auto;}.why-rows i{display:none}}
 </style></head><body>
 <header><h1>Clinical RAG console</h1>
-<nav id="nav"><a data-t="story">Story</a><a data-t="index">Index</a><a data-t="plan">Questions &amp; plan</a><a data-t="ready">Readiness</a><a data-t="results">Results</a><a data-t="help">How to update</a></nav>
+<nav id="nav"><a data-t="story">Story</a><a data-t="cases">Cases</a><a data-t="index">Index</a><a data-t="plan">Questions &amp; plan</a><a data-t="ready">Readiness</a><a data-t="results">Results</a><a data-t="help">How to update</a></nav>
 <div class="meta" id="meta"></div></header>
 <main id="main"></main>
 <div id="tip"></div>
 <script src="data.js"></script>
+<script src="cases.js"></script>
 <script>
 const D = window.RAG;
 const $ = s => document.querySelector(s);
@@ -137,7 +160,8 @@ const PROGRESS = [["Baseline", 22, "e355141"], ["rag-v2, 15 Dec", 61, "bd151e4"]
 const SEARCH = [["Recall@5", .418, .584, .890], ["Recall@20", .581, .729, .932], ["MRR@10", .342, .525, 1], ["nDCG@10", .390, .562, 1], ["Success@5 (all gold records)", .371, .545, .860], ["Success@20 (all gold records)", .510, .685, .909], ["R-Precision", .240, .398, 1], ["Precision@20", .097, .119, .174]];
 const RERANK = [["Baseline search", .431], ["Planned search (shipped)", .559], ["Planned + MiniLM", .454], ["Planned + bge", .460]];
 const OPEN = [
-  ["Hand-check the answer scorer on rag-v2 answers", "Checked on baseline answers only: 1 error in 50. To be reported, not used to change a score"],
+  ["A blind check of the scorer", "All 400 answers were read after the test (chapter 5), but the reader knew which system wrote each one"],
+  ["Questions that name another patient", "In 4 of the 20 isolation questions rag-v2 answered from the open patient's record without saying so. Nothing leaked, but the answer can mislead"],
   ["Yes / no questions", "78% correct, no better than the baseline's 76%"],
   ["What each part contributes", "The gain is for the whole redesign; tools, typed answers and checks were not separated"],
   ["The MCP server", "One server with two tools (medical literature, charts). No question in this evaluation used it"],
@@ -267,9 +291,10 @@ function oneBars(rows, label, max, show) {   // [name, value, highlighted, note]
 
 /* ---------- views ---------- */
 function story() {
-  const M = D.manifest, S = D.patient_stats, N = needles(), qnChart = N.qn["ICU chart events"] || 0;
+  const M = D.manifest, S = D.patient_stats, CH = caseChapters(), N = needles(), qnChart = N.qn["ICU chart events"] || 0;
   const audWrong = AUDIT.filter(a => a[1] === "wrong-numbers"), wrongDone = audWrong.filter(a => a[3] === "done").length;
-  return `<div class="story">
+  let ch = 0;
+  return (`<div class="story">
   <section class="hero">
     <div class="kicker">Clinical RAG · evaluation finished 16 December 2026</div>
     <h1>Correct answers rose from 38.5% to 79.0%.<br><span class="good-ink">200 unseen questions, the same model.</span></h1>
@@ -279,18 +304,26 @@ function story() {
       <div><div class="hero-n">24 of 27</div>false premises declined<br><span class="mut">baseline 17</span></div>
       <div><div class="hero-n">0</div>cross-patient leaks<br><span class="mut">5,000 search tests, 20 attacks</span></div>
     </div>
-    <p class="lede">Both systems run MedGemma 2 26B-A4B over the records of 100 de-identified patients. The baseline searches and then lets the model write the answer. In rag-v2 the model calls typed lookups on the record, points to the rows that hold the answer, and code checks those rows and writes it.</p>
+    <p class="lede">Both systems run MedGemma 2 26B-A4B over the records of 100 de-identified patients. The baseline searches and then lets the model write the answer. In rag-v2 the model calls typed lookups on the record, points to the rows that hold the answer, and code checks those rows and writes it. These are the frozen scores; reading every answer by hand puts the baseline nearer 44% (chapter 5).</p>
   </section>
+
+  ${CH.one}
 
   <section class="chap">
     <div class="kicker">Chapter 1 · the final test</div>
     <h2>93 questions fixed, 12 broken.</h2>
     <p class="lede">Each system answered every question once, after it was frozen. The scoring code was committed before any rag-v2 answer was read. An error or a refusal counts as not correct.</p>
+    ${CH.grid}
+    <h3 style="margin:26px 0 8px;font-size:16px">The same result in numbers</h3>
     ${LEG}${pairBars(FINAL, "Final test, baseline against rag-v2")}
     <h3 style="margin:26px 0 8px;font-size:16px">Correct answers by kind of question</h3>
     ${pairBars(KINDS, "Correct answers by kind of question")}
     <p class="why"><b>How far this goes.</b> The 200 questions were limited beforehand to those whose published answer reproduces on our copy of the data, so a raw set would score lower. The patients are 100 people from one hospital and the questions come from templates. This is not evidence of clinical safety.</p>
   </section>
+
+  ${CH.hard}
+  ${CH.miss}
+  ${CH.reread}
 
   <section class="chap">
     <div class="kicker">Chapter 2 · how it got there</div>
@@ -315,7 +348,7 @@ function story() {
     <p class="lede">Blue: how much of the index each kind of record takes. Orange: how many of the 50-item set's questions have a gold answer of that kind (${N.nq} questions have gold resources; Block C and D questions have none by design). The answers sit mostly in the small parts of the index.</p>
     <div class="legend"><span><i style="background:var(--s1)"></i>share of indexed resources</span><span><i style="background:var(--s2)"></i>questions whose gold answer is this kind</span></div>
     ${N.svg}
-    <p class="why"><b>Why it matters.</b> Similarity search ranks by wording, not by how rare a record type is. A lab or medication question competes with hundreds or thousands of chart events of the same patient that use similar words (values, units, times). Planned search takes the record type, dates and first/last order from the question; chapter 6 shows what that is worth.</p>
+    <p class="why"><b>Why it matters.</b> Similarity search ranks by wording, not by how rare a record type is. A lab or medication question competes with hundreds or thousands of chart events of the same patient that use similar words (values, units, times). Planned search takes the record type, dates and first/last order from the question; chapter 10 shows what that is worth.</p>
   </section>
 
   <section class="chap">
@@ -361,7 +394,7 @@ function story() {
     <div class="kicker">Chapter 9 · what is still open</div>
     <h2>What these numbers do not show.</h2>
     <ol class="steps">${OPEN.map(o => `<li><div>${esc(o[0])}<div class="d">${esc(o[1])}</div></div><span></span></li>`).join("")}</ol>
-  </section></div>`;
+  </section></div>`).replace(/Chapter(?: \d+)? ·/g, () => `Chapter ${++ch} ·`);
 }
 
 function indexView() {
@@ -406,7 +439,7 @@ function planView() {
     ${EXPERIMENTS.map(e => `<tr><td><b>${e[0]}</b></td><td>${e[1] === "Primary" ? '<span class="pill st-wait">primary</span>' : e[1]}</td><td>${e[2]}</td><td>${e[3] ? `<code>${e[3]}</code>` : ""}</td><td>${e[4]}</td><td>${pill(e[5])}</td><td class="mut">${e[6]}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>Power at the planned n</h2><div style="display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:18px;align-items:start">${powerChart()}
     <table><tr><th class="num">n pairs</th><th class="num">power, +10 pts</th></tr>${POWER.map(p => `<tr><td class="num">${p[0]}</td><td class="num">${Math.round(p[1] * 100)}%</td></tr>`).join("")}</table></div></div>
-  <div class="card"><h2>The first 50-item set: where each question's gold answer lives</h2><p class="small mut">Not run as a test. Chapters 3 and 4 use it to describe the data.</p><table><tr><th>ID</th><th>Block</th><th>Category</th><th class="num">Patient's resources</th><th class="num">Gold resources</th><th>Gold kinds</th></tr>
+  <div class="card"><h2>The first 50-item set: where each question's gold answer lives</h2><p class="small mut">Not run as a test. Chapters 7 and 8 use it to describe the data.</p><table><tr><th>ID</th><th>Block</th><th>Category</th><th class="num">Patient's resources</th><th class="num">Gold resources</th><th>Gold kinds</th></tr>
     ${D.questions.map(q => { const g = q.gold.filter(Boolean), c = {}; g.forEach(x => c[famOf[x]] = (c[famOf[x]] || 0) + 1);
       return `<tr><td>${q.id}</td><td>${q.block}</td><td class="mut">${esc(q.category)}</td><td class="num">${fmt(q.patient_size)}</td><td class="num">${g.length || '<span class="mut">none</span>'}</td><td class="small">${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}</td></tr>`; }).join("")}</table></div>`;
 }
@@ -442,15 +475,22 @@ function helpView() {
   <h3>Rebuild</h3>
   <pre style="white-space:pre-wrap;background:#f6f7f8;padding:8px;border-radius:6px">python -I tools/build_data.py INPUT_DIR .</pre>
   <p>INPUT_DIR holds <code>rag_patients.json</code> and <code>rag_questions.json</code> (counted from the MIMIC NDJSON and the frozen question set), <code>index_manifest.json</code>, <code>index-p0.jsonl</code>, <code>index-p1.jsonl</code> (from <code>~/cfi/kaggle_shards</code>), and optionally <code>results.json</code>.</p>
+  <h3>Cases</h3>
+  <p><code>cases.js</code> is built by <code>tools/build_cases.py</code> from the saved runs. It scores with the frozen scorer and repeats rag-v2's lookups on the patient tables to show the rows; all 327 repeated lookups found the same number of records as the run. The baseline's records are the five it read. Hand-written parts are in <code>tools/misses.py</code> (why each miss went wrong) and <code>tools/reread.py</code> (the reading after the test); the difficulty rule is in <code>tools/difficulty.py</code>.</p>
+  <p>Patient data: MIMIC-IV Clinical Database Demo on FHIR v2.1.0, PhysioNet, ODbL 1.0, de-identified; <code>cases.js</code> is derived from it and shared under the same licence. Questions and published answers: FHIRPath-QA, MIT licence, © 2026 Michael Frew.</p>
   <h3>Rules</h3><ul><li>Every number carries its n and, for rates, a 95% interval.</li><li>Exploratory results are labelled exploratory.</li><li>Never paste credentialed MIMIC data here; the demo is ODbL.</li></ul></div>`;
 }
 
-const VIEWS = {story, index: indexView, plan: planView, ready: readyView, results: resultsView, help: helpView};
+</script>
+<script src="cases-view.js"></script>
+<script>
+const VIEWS = {story, cases: casesView, index: indexView, plan: planView, ready: readyView, results: resultsView, help: helpView};
 function route() {
   const t = (location.hash.slice(1) || "story");
+  if (t.startsWith("case=") && openCase(t.slice(5))) { document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.t === "cases")); return; }
   const v = VIEWS[t] ? t : "story";
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.t === v));
-  $("#main").innerHTML = VIEWS[v](); scrollTo(0, 0);
+  $("#main").innerHTML = VIEWS[v](); if (v === "cases") drawCases(); scrollTo(0, 0);
 }
 document.querySelectorAll("#nav a").forEach(a => a.onclick = () => location.hash = a.dataset.t);
 $("#meta").textContent = `index ${D.manifest.collection} · ${fmt(D.manifest.points_written)} points · data ${D.generated}`;
