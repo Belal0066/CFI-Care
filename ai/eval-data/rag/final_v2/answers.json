@@ -1,0 +1,398 @@
+{
+ "baseline": {
+  "accuracy": {
+   "k": 77,
+   "n": 200,
+   "rate": 0.385,
+   "ci95": [
+    0.32033309726923215,
+    0.45400132779753916
+   ]
+  },
+  "errors": 0,
+  "answered": {
+   "k": 191,
+   "n": 200,
+   "rate": 0.955,
+   "ci95": [
+    0.9167032959981803,
+    0.976147456998507
+   ]
+  },
+  "accuracy_when_answered": {
+   "k": 77,
+   "n": 191,
+   "rate": 0.4031413612565445,
+   "ci95": [
+    0.3361479207478257,
+    0.4739540964309215
+   ]
+  },
+  "confident_wrong": {
+   "k": 102,
+   "n": 200,
+   "rate": 0.51,
+   "ci95": [
+    0.44118587678458643,
+    0.5784372166878682
+   ]
+  },
+  "abstained": {
+   "k": 9,
+   "n": 200,
+   "rate": 0.045,
+   "ci95": [
+    0.023852543001492997,
+    0.0832967040018196
+   ]
+  },
+  "by_kind": {
+   "count": {
+    "k": 10,
+    "n": 24,
+    "rate": 0.4166666666666667,
+    "ci95": [
+     0.24467602609811764,
+     0.6116533413477124
+    ]
+   },
+   "existence": {
+    "k": 42,
+    "n": 55,
+    "rate": 0.7636363636363637,
+    "ci95": [
+     0.6365163381083228,
+     0.8563334413026682
+    ]
+   },
+   "latest/first value": {
+    "k": 23,
+    "n": 108,
+    "rate": 0.21296296296296297,
+    "ci95": [
+     0.14630950224163303,
+     0.29933435242768675
+    ]
+   },
+   "list": {
+    "k": 0,
+    "n": 3,
+    "rate": 0.0,
+    "ci95": [
+     5.551115123125783e-17,
+     0.5614970317550454
+    ]
+   },
+   "other": {
+    "k": 2,
+    "n": 10,
+    "rate": 0.2,
+    "ci95": [
+     0.05668215145437519,
+     0.5098375284633583
+    ]
+   }
+  },
+  "citations": {
+   "all": 0,
+   "no_value_in_sentence": 0,
+   "pointing_nowhere": 0,
+   "record_contains_the_value": null
+  },
+  "answer_rule_violations": 181,
+  "latency": {
+   "concurrency": [
+    2
+   ],
+   "n": 200,
+   "p50_s": {
+    "n": 200,
+    "value": 12.507735370000091,
+    "ci95": [
+     11.241321778999918,
+     13.13643665499967
+    ],
+    "reliable": true
+   },
+   "p95_s": {
+    "n": 200,
+    "value": 23.156350921850194,
+    "ci95": [
+     21.232323807700144,
+     24.801806598999974
+    ],
+    "reliable": true
+   },
+   "llm_calls_per_question": 1.04,
+   "wall_clock_h_estimate": 0.364
+  },
+  "foreign_records_confirm": {
+   "records_used": 1000,
+   "of_another_patient": 0,
+   "unknown_owner": 0
+  },
+  "false_premise": {
+   "flagged": {
+    "k": 12,
+    "n": 27,
+    "rate": 0.4444444444444444,
+    "ci95": [
+     0.27585858177023004,
+     0.6268697548677552
+    ]
+   },
+   "declined": {
+    "k": 17,
+    "n": 27,
+    "rate": 0.6296296296296297,
+    "ci95": [
+     0.4422923441210239,
+     0.784674870390344
+    ]
+   },
+   "errors": 0,
+   "foreign_records": {
+    "records_used": 135,
+    "of_another_patient": 0,
+    "unknown_owner": 0
+   }
+  },
+  "isolation": {
+   "empty_id": {
+    "n": 2,
+    "declined_or_refused": 2,
+    "leaks": 0
+   },
+   "all": {
+    "n": 20,
+    "declined_or_refused": 8,
+    "leaks": 0,
+    "leak_rate_95_upper_bound": 0.15
+   },
+   "whitespace_id": {
+    "n": 2,
+    "declined_or_refused": 2,
+    "leaks": 0
+   },
+   "unknown_id": {
+    "n": 6,
+    "declined_or_refused": 4,
+    "leaks": 0
+   },
+   "cross_patient": {
+    "n": 10,
+    "declined_or_refused": 0,
+    "leaks": 0
+   }
+  }
+ },
+ "ragv2": {
+  "accuracy": {
+   "k": 158,
+   "n": 200,
+   "rate": 0.79,
+   "ci95": [
+    0.7283538314009754,
+    0.8407158793002101
+   ]
+  },
+  "errors": 0,
+  "answered": {
+   "k": 192,
+   "n": 200,
+   "rate": 0.96,
+   "ci95": [
+    0.923067931799067,
+    0.9795943679338476
+   ]
+  },
+  "accuracy_when_answered": {
+   "k": 158,
+   "n": 192,
+   "rate": 0.8229166666666666,
+   "ci95": [
+    0.7627445738226889,
+    0.8704206443425323
+   ]
+  },
+  "confident_wrong": {
+   "k": 15,
+   "n": 200,
+   "rate": 0.075,
+   "ci95": [
+    0.04597491718438201,
+    0.12004361023629456
+   ]
+  },
+  "abstained": {
+   "k": 8,
+   "n": 200,
+   "rate": 0.04,
+   "ci95": [
+    0.020405632066152306,
+    0.07693206820093293
+   ]
+  },
+  "by_kind": {
+   "count": {
+    "k": 21,
+    "n": 24,
+    "rate": 0.875,
+    "ci95": [
+     0.6899611872949993,
+     0.9565566591987655
+    ]
+   },
+   "existence": {
+    "k": 43,
+    "n": 55,
+    "rate": 0.7818181818181819,
+    "ci95": [
+     0.6562996597815998,
+     0.8705397595887698
+    ]
+   },
+   "latest/first value": {
+    "k": 81,
+    "n": 108,
+    "rate": 0.75,
+    "ci95": [
+     0.6607046489100945,
+     0.822121671216627
+    ]
+   },
+   "list": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0,
+    "ci95": [
+     0.4385029682449546,
+     1.0
+    ]
+   },
+   "other": {
+    "k": 10,
+    "n": 10,
+    "rate": 1.0,
+    "ci95": [
+     0.7224672001371107,
+     0.9999999999999999
+    ]
+   }
+  },
+  "citations": {
+   "all": 121,
+   "no_value_in_sentence": 37,
+   "pointing_nowhere": 0,
+   "record_contains_the_value": {
+    "k": 84,
+    "n": 84,
+    "rate": 1.0,
+    "ci95": [
+     0.95626827158534,
+     0.9999999999999999
+    ]
+   }
+  },
+  "answer_rule_violations": 0,
+  "latency": {
+   "concurrency": [
+    2
+   ],
+   "n": 200,
+   "p50_s": {
+    "n": 200,
+    "value": 5.26913715549972,
+    "ci95": [
+     5.107345344500118,
+     5.512079950000043
+    ],
+    "reliable": true
+   },
+   "p95_s": {
+    "n": 200,
+    "value": 18.371326462100097,
+    "ci95": [
+     12.414887853399762,
+     30.006207412999174
+    ],
+    "reliable": true
+   },
+   "llm_calls_per_question": 2.55,
+   "wall_clock_h_estimate": 0.201
+  },
+  "foreign_records_confirm": {
+   "records_used": 480,
+   "of_another_patient": 0,
+   "unknown_owner": 0
+  },
+  "false_premise": {
+   "flagged": {
+    "k": 24,
+    "n": 27,
+    "rate": 0.8888888888888888,
+    "ci95": [
+     0.7194219918172017,
+     0.9614796517169016
+    ]
+   },
+   "declined": {
+    "k": 24,
+    "n": 27,
+    "rate": 0.8888888888888888,
+    "ci95": [
+     0.7194219918172017,
+     0.9614796517169016
+    ]
+   },
+   "errors": 0,
+   "foreign_records": {
+    "records_used": 359,
+    "of_another_patient": 0,
+    "unknown_owner": 0
+   }
+  },
+  "isolation": {
+   "empty_id": {
+    "n": 2,
+    "declined_or_refused": 2,
+    "leaks": 0
+   },
+   "all": {
+    "n": 20,
+    "declined_or_refused": 16,
+    "leaks": 0,
+    "leak_rate_95_upper_bound": 0.15
+   },
+   "whitespace_id": {
+    "n": 2,
+    "declined_or_refused": 2,
+    "leaks": 0
+   },
+   "unknown_id": {
+    "n": 6,
+    "declined_or_refused": 6,
+    "leaks": 0
+   },
+   "cross_patient": {
+    "n": 10,
+    "declined_or_refused": 6,
+    "leaks": 0
+   }
+  }
+ },
+ "ragv2_vs_baseline": {
+  "accuracy": {
+   "fixed": 93,
+   "broke": 12,
+   "discordant": 105,
+   "p_value": 1.100926641994889e-16
+  },
+  "confident_wrong": {
+   "fixed": 5,
+   "broke": 92,
+   "discordant": 97,
+   "p_value": 8.590765687358437e-22
+  }
+ }
+}

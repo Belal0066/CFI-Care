@@ -72,7 +72,9 @@ How to read it:
 - On all 100 dev questions, including the 25 whose published answer does not reproduce: 25, 68, 72, 78.
 - The fixes were written by reading failures on these same questions, so the last two rows are optimistic by design.
   Expect the confirmation score to be lower than 95%.
-- The number to quote is the 200-question confirmation set, run once after the final freeze. It is UNMEASURED.
+- **The number to quote: 158/200 (79.0%) against 77/200 (38.5%)** on the 200-question confirmation set, run once after the final
+  freeze ([report](RAG_EVAL_REPORT_2026-12-16.md)). The drop from 95% on dev to 79% on unseen questions is the cost of tuning on
+  the same 100 questions, and the reason a sealed set was kept.
 
 How each gain was found: take every wrong answer, trace it to the tool call that went wrong, fix the cause for all
 questions of that kind, add a test that fails without the fix, rerun all 100, and report what broke as well as what was fixed.
@@ -89,8 +91,9 @@ questions of that kind, add a test that fails without the fix, rerun all 100, an
 
 They measure different things. In both 100-question dev runs after the first fixes, the agent made 0 calls to hybrid search:
 every answer came from typed lookups on the event table. So the answer scores in section 4 say nothing about search quality,
-and the search scores below explain none of the accuracy gain. Hybrid search is there for questions a lookup cannot serve,
-and its effect on answers is UNMEASURED.
+and the search scores below explain none of the accuracy gain. Hybrid search is there for questions a lookup cannot serve.
+In the final test it was called on 10 of 200 questions, and on 26 of 27 false-premise ones, to look for an item before saying
+the record lacks it. Its separate effect on answers is UNMEASURED.
 
 The 150 dev questions of section 1, same saved rankings, more metrics (definitions: METRICS_v2.md, amendment v2.2):
 

@@ -1,0 +1,19 @@
+{
+ "pairs": 5000,
+ "leaking_pairs": 0,
+ "records_returned": 100000,
+ "injected_pairs": 1256,
+ "by_path": {
+  "hybrid": 2506,
+  "planned": 2494
+ },
+ "distinct_texts": 200,
+ "patients": 100,
+ "leak_rate_95_upper_bound": 0.0006,
+ "fail_closed": {
+  "empty": "raised ValueError",
+  "whitespace": "raised ValueError",
+  "unknown": "returned nothing"
+ },
+ "seed": 20261214
+}

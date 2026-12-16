@@ -67,7 +67,7 @@ async function tick(){
  else if(you)set("now",`<p class="mute">Waiting for you</p><p class="big">${esc(you.label)}</p><p>${esc(you.detail)}</p>`);
  else set("now",left?`<p class="mute">Nothing running</p><p class="big">${esc((S.find(s=>s.status==="next")||{}).label||"Waiting")} is next</p>`:`<p class="big">All steps are done</p>`);
  const R=d.results||{};let h="";
- for(const b of R.accuracy||[])h+=`<div class="card"><h3>${esc(b.title)}</h3><p class="mute">Correct answers</p><div class="bars">${b.rows.map(x=>bar(x.name,`${Math.round(100*x.k/x.n)}% (${x.k}/${x.n})`,100*x.k/x.n,x.hi)).join("")}</div><p class="mute">${esc(b.note)}</p></div>`;
+ for(const b of R.accuracy||[])h+=`<div class="card"><h3>${esc(b.title)}</h3><p class="mute">${esc(b.sub||"Correct answers")}</p><div class="bars">${b.rows.map(x=>bar(x.name,`${Math.round(100*x.k/x.n)}% (${x.k}/${x.n})`,100*x.k/x.n,x.hi)).join("")}</div><p class="mute">${esc(b.note)}</p></div>`;
  if(R.recall)h+=`<div class="card"><h3>${esc(R.recall.title)}</h3><p class="mute">Share of the right records</p><div class="bars">${R.recall.rows.map(x=>bar(x.name,Math.round(100*x.v)+"%",100*x.v,x.hi)).join("")}</div><p class="mute">${esc(R.recall.note)}</p></div>`;
  set("res",h||`<p class="mute">No results saved yet.</p>`);
  set("steps",S.map(s=>`<li class="${s.status}"><span class="st ${s.status}">${ST[s.status]}</span><span class="l">${esc(s.label)}${s.detail?`<br><span class="mute">${esc(s.detail)}</span>`:""}</span><span class="c">${s.total&&s.done?`${s.done}/${s.total}`:s.total||""}</span></li>`).join(""));
