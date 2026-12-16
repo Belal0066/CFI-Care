@@ -49,3 +49,35 @@ The 200-question confirmation set was drawn with the same rule before any system
 | Baseline | 25 | 22 (29%) |
 
 These questions were used for development, so neither column is a generalization claim.
+
+## 4. How accuracy moved, and what moved it (2026-12-14 to 2026-12-16)
+
+Development questions whose published answer reproduces on our data (75; rule in section 3). Same model throughout
+(MedGemma 2 26B-A4B, Q6_K, temperature 0): the gains come from the system around the model, not a bigger model.
+
+| Version | Correct | 95% CI | What changed |
+|---|---|---|---|
+| Baseline (`e355141`) | 22/75 (29%) | 20 to 40 | Hybrid search, then the model writes the answer |
+| rag-v2 (`bd151e4`) | 61/75 (81%) | 71 to 89 | Agent with typed tools over an event table, computed time windows, typed answer, checks in code |
+| First fixes (`2ff5f7d`) | 65/75 (87%) | 77 to 93 | Exact product codes, "found under another kind" hints, all organisms of a test, lists scoped to the named item |
+| Second fixes (`9a78b9e`) | UNMEASURED | | Record kinds given as concepts, partial specimen names, name and specimen questions need their own field |
+
+How to read it:
+
+- **29% to 81% is the solid step.** It also held on 50 dev questions opened only after `bd151e4` was frozen:
+  16/50 to 33/50 (exact McNemar 19:2, p = 0.0002). On the 37 of those 50 that reproduce: 13/37 (35%) to 30/37 (81%).
+  The filter was applied after that run, but it looks only at the gold query.
+- **81% to 87% is not yet proven.** 8 questions fixed, 4 broken, p = 0.39, and reruns alone move 1 to 3 answers in 50.
+- The fixes were written by reading failures on these same questions, so the last two rows are optimistic by design.
+- The number to quote is the 200-question confirmation set, run once after the final freeze. It is UNMEASURED.
+
+How each gain was found: take every wrong answer, trace it to the tool call that went wrong, fix the cause for all
+questions of that kind, add a test that fails without the fix, rerun all 100, and report what broke as well as what was fixed.
+
+### The 10 misses left after the first fixes
+
+| Cause | Questions | Status |
+|---|---|---|
+| The model passed a record kind as if it were a clinical concept ("med_admin"), so the search found nothing | 3 | fixed in `9a78b9e`, rerun pending |
+| Specimen named in part ("swab"), or a specimen or organism question answered from the wrong field or record kind | 4 | fixed in `9a78b9e`, rerun pending |
+| The question and its published answer use a different convention from ours (26 prescriptions counted as 19; ordered dose or given dose; what counts as a microbiology "result") | 3 | left alone: matching them would fit the benchmark, not improve the system |
