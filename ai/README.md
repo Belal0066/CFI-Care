@@ -142,7 +142,7 @@ The two subsystems are not wired together in code. They run as independent servi
 | Run/configure the Mapper (FHIR-generation LLM) | [`src/DOC2FHIR/Mapper/README.md`](src/DOC2FHIR/Mapper/README.md) |
 
 <!-- Hidden until these are moved out of the repo before public release:
-Not indexed above, present but not engineering documentation: `src/ai/docs/thesis/` (thesis write-up materials), `src/ai/docs/myCV.latex` (a contributor's CV).
+Not indexed above, present but not engineering documentation: `src/ai/docs/thesis/` (thesis write-up materials).
 -->
 
 ## System Invariants

@@ -92,3 +92,7 @@ src/ai/results/eval-v1/
 
 # eval-data raw downloads (LR-D01)
 eval-data/_raw/
+
+# Local status dashboard (not part of the project)
+ops/cv_dashboard.py
+ops/cv_dashboard.html
