@@ -141,7 +141,7 @@ Each error row was given one cause by `analyze.py` (read-only; mirrors the score
 | OCR misread the value, LLM copied it | OCR | 38 | 16 | 12 / 6 |
 | Smaller causes (value elsewhere in the OCR text, layout splits, LLM misreads, invented values, unclear) | mixed | 61 | | |
 
-(Unit rows overlap with value rows; the table counts error rows per cause.)
+(The 906 are value errors. The three unit causes, 311 + 54 + 52 rows, are unit errors on rows whose value was right and are not part of the 906. The smaller causes include one flag-only row, also outside the 906.)
 
 - **About 75% of the value errors start in the LLM step or the schema it fills** (683 of 906): earlier-date column 519, skipped rows 67, censored values 57, a number taken from a header, footnote or range 25, misread values 8, invented values 4, and rows emitted without a value 3. Of the rest, 169 start in the OCR, 53 in code mapping, and 1 has no clear cause.
 <p align="center"><a href="img/doc2fhir-error-causes.png"><img src="img/doc2fhir-error-causes.png" alt="The 906 wrong, missing or extra DOC2FHIR values by cause, led by 519 where an earlier-date column was read" width="720"></a></p>

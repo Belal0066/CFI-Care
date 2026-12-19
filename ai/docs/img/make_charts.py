@@ -125,15 +125,17 @@ def chart_search():
 
 # 6. DOC2FHIR: where the 906 wrong, missing or extra value rows come from (E section 5.1)
 def chart_error_causes():
-    fig, ax = frame("Where DOC2FHIR's 906 wrong, missing or extra values come from", "Error rows per cause on the 200 test images, one cause per row (analysis script, read-only).", h=4.6)
+    fig, ax = frame("Where DOC2FHIR's 906 wrong, missing or extra values come from", "One cause per row, 200 test images. Unit errors on rows with a correct value (417 rows) are counted separately.", h=4.6)
     fig.subplots_adjust(left=0.42)
-    g = [("Earlier-date column read instead of the current one", 519), ("Unit right but not written as UCUM", 311), ("LLM skipped a row present in the OCR", 67),
+    # value errors only: the three unit causes (311, 54, 52) are unit errors on rows whose value was right, outside the 906
+    g = [("Earlier-date column read instead of the current one", 519), ("LLM skipped a row present in the OCR", 67),
          ("Censored value (< 0.5) emitted without a number", 57), ("OCR dropped the value", 57), ("Test name misread by OCR, so no LOINC", 55),
-         ("Unit missing", 54), ("Test name not mapped to LOINC", 53), ("Unit wrong (different meaning)", 52), ("OCR misread the value, LLM copied it", 38), ("Smaller causes", 61)]
-    ys = range(len(g)); ax.barh(list(ys), [v for _, v in g], 0.62, color=[BASE] + [LIGHT] * 10)
+         ("Test name not mapped to LOINC", 53), ("OCR misread the value, LLM copied it", 38), ("Smaller causes", 906 - 846)]
+    assert sum(v for _, v in g) == 906
+    ys = range(len(g)); ax.barh(list(ys), [v for _, v in g], 0.62, color=[BASE] + [LIGHT] * (len(g) - 1))
     for y, (_, v) in zip(ys, g): ax.text(v + 6, y, str(v), va="center", fontsize=9, fontweight="bold" if y == 0 else None)
     ax.set_yticks(list(ys)); ax.set_yticklabels([n for n, _ in g], fontsize=8.8); ax.invert_yaxis(); ax.set_xlim(0, 590)
-    ax.text(150, 3.0, "The 519-row cause is 57% of all value errors.\n145 of those rows reached delivery, in 6 documents.", va="center", fontsize=9, color="#5b6570")
+    ax.text(150, 2.5, "The 519-row cause is 57% of all value errors.\n145 of those rows reached delivery, in 6 documents.", va="center", fontsize=9, color="#5b6570")
     save(fig, "doc2fhir-error-causes.png")
 
 
