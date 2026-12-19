@@ -16,78 +16,9 @@ Concept IDs (`C#`) refer to the Concept Reference Catalog in [`INTERN_ROADMAP.md
 
 Before the node-by-node graph below, this is the diagram to open the demo with: the three logical components (Agentic RAG, MedMCP, VizMCP), each paired with its one defining innovation and the concrete benefit it buys the system, converging on one non-negotiable verification gate.
 
-```mermaid
-flowchart TD
-    Q(["Clinician Query<br/>raw text"]) --> ROUTE{"Router<br/>rule-based classifier — no LLM call<br/>query text → intent + confidence"}
+<p align="center"><a href="img/clinical-ai.png"><img src="img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline path, the opt-in rag-v2 record agent, or outside evidence through MCP" width="880"></a></p>
 
-    ROUTE -.-> ROUTECASES(["Router precedence, in actual code order<br/>─────────────────────────<br/>① intent = visualization → VizMCP, always, first<br/>② is_mcp_query flag set → MedMCP<br/>- rare: only set by the off-by-default CRAG insufficient-evidence handoff<br/>③ confidence &lt; 0.70 → safe RAG fallback, regardless of matched intent<br/>④ intent is one of the 10 rag_intents, confidence ≥ 0.70 → RAG<br/>⑤ else → MedMCP<br/>- near-unreachable in practice: rag_intents + visualization already<br/>cover every classified value except 'unknown', which has confidence<br/>0.0 and is caught by rule ③ instead"])
-
-    ROUTECASES -.-> INTENTS(["Full intent taxonomy (12 values)<br/>─────────────────────────<br/>10 rag_intents → Agentic RAG:<br/>summary · diagnosis · differential · medication<br/>allergy · change_tracking · trend_analysis<br/>timeline · outcome · rationale<br/>1 short-circuits → VizMCP: visualization<br/>1 always falls back to RAG (conf. 0.0): unknown"])
-
-    ROUTE -->|"visualization, or rag_intents, or low-confidence fallback"| RAG
-    ROUTE -->|"visualization intent"| VIZ
-    ROUTE -.->|"is_mcp_query flag (rare) / unreachable else-branch"| MCP
-
-    subgraph RAG ["🧠 Agentic RAG"]
-        direction TB
-        R1["① Hybrid Retrieval<br/>query text → dense hits + sparse hits (Qdrant)"]
-        R2["② Reciprocal Rank Fusion<br/>two ranked lists → one fused, encounter-grouped list"]
-        R3["③ Deterministic Reasoning<br/>encounters → structured, cited clinical claims"]
-        R1 --> R2 --> R3
-    end
-    R3 -.-> RWHY(["💡 Claim construction has zero LLM/HTTP imports<br/>✅ Patient claims are structurally guaranteed<br/>traceable to real retrieved records"])
-
-    R3 ==>|"needs_drug_check = True<br/>(independent keyword check: 'risk', 'adverse effect',<br/>'medication review'... — real hybrid RAG→MCP hop)"| M1
-
-    subgraph MCP ["🌐 MedMCP"]
-        direction TB
-        M1["① Question-Type Classification<br/>query → one of 5 categories + safety policy"]
-        M2["② Per-Source Circuit-Breaker Calls<br/>category → PubMed / OpenFDA / MedlinePlus, each called independently"]
-        M3["③ Evidence Aggregation<br/>raw API responses → structured evidence snippets"]
-        M1 --> M2 --> M3
-    end
-    M1 -.-> MCATS(["5 MCP question-type categories<br/>─────────────────────────<br/>drug_contraindications · drug_interactions<br/>drug_side_effects · treatment_guidelines<br/>general (default, no keyword match)<br/>each has its own allowed/forbidden output policy"])
-    M2 -.-> MWHY(["💡 Each external source fails independently<br/>✅ One API outage doesn't blank out<br/>the other evidence sources"])
-    M2 -.-> MSTATES(["Circuit breaker states, per source<br/>─────────────────────────<br/>closed → open after 3 consecutive failures<br/>open → half-open after 60s cooldown<br/>half-open → closed on next success"])
-
-    subgraph VIZ ["📊 VizMCP"]
-        direction TB
-        V1["① Extract Trend Data<br/>patient_id + query → raw observations/encounters"]
-        V2["② Chart-Shape Normalization<br/>raw data → chart_type + variables + annotations"]
-        V3["③ Render Chart<br/>shape + values → image + summary"]
-        V1 --> V2 --> V3
-    end
-    V2 -.-> VWHY(["💡 LLM decides shape, never the numbers<br/>✅ A chart can't silently<br/>fabricate a data point"])
-
-    RAG --> GEN
-    MCP --> GEN
-    VIZ --> GEN
-
-    GEN["Response Generation<br/>claims / evidence / chart → fluent prose + citations"]
-    GEN --> GATE
-
-    GATE{"Evidence Verification Gate<br/>generated text → citation check (+ optional NLI)"}
-    GATE -->|"every citation resolves"| ANSWER(["Cited Response"])
-    GATE -->|"citation fails, retries &lt; 2"| GEN
-    GATE -->|"citation fails, retries exhausted"| ABSTAIN(["Abstain — fail closed"])
-    GATE -.-> GWHY(["💡 Same gate regardless of which path fired<br/>✅ No claim reaches the clinician<br/>without a citation that actually exists"])
-
-    classDef component fill:#e8f0fe,stroke:#4285f4,stroke-width:1px,color:#1a1a1a;
-    classDef why fill:#fff8e1,stroke:#f9a825,stroke-width:1px,color:#1a1a1a;
-    classDef gate fill:#fce4ec,stroke:#c2185b,stroke-width:1px,color:#1a1a1a;
-    classDef good fill:#e6f4ea,stroke:#34a853,stroke-width:1px,color:#1a1a1a;
-    classDef bad fill:#fce8e6,stroke:#ea4335,stroke-width:1px,color:#1a1a1a;
-    classDef gen fill:#ede7f6,stroke:#5e35b1,stroke-width:1px,color:#1a1a1a;
-    classDef cases fill:#f5f5f5,stroke:#9e9e9e,stroke-width:1px,color:#1a1a1a,stroke-dasharray: 3 3;
-
-    class R1,R2,R3,M1,M2,M3,V1,V2,V3 component;
-    class RWHY,MWHY,VWHY,GWHY why;
-    class ROUTE,GATE gate;
-    class ANSWER good;
-    class ABSTAIN bad;
-    class GEN gen;
-    class ROUTECASES,INTENTS,MCATS,MSTATES cases;
-```
+*Source: [`clinical-ai.dot`](img/clinical-ai.dot). Click the image for full size.*
 
 🎤 **Say this:** "Watch the labels on the arrows into each box — that's the data actually changing shape: raw text becomes ranked hits, ranked hits become a fused list, a fused list becomes a cited claim. And watch the bold arrow from RAG into MedMCP — that's not a separate query, that's the *same* request handing itself off mid-flight once the reasoner notices it's a medication question with safety language in it. The dashed boxes are the case tables the diagram would otherwise hide: which of the 12 intents goes where, which of 5 MCP categories a drug question falls into, and the three states a circuit breaker can actually be in. One surprising one to call out live: that fifth router branch, the plain 'else → MedMCP' — walk the actual intent list and it's nearly impossible to hit. The safety net catches almost everything first."
 

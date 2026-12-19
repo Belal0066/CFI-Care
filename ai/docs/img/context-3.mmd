@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant DS as Data Source<br/>(Redis / data.json)
+    participant CP as ClinicalPreprocessor<br/>src/ingestion/preprocessor.py
+    participant SC as PatientStateCompiler<br/>src/ingestion/patient_state.py
+    participant TN as ToonNormalizer<br/>src/ingestion/toon.py
+    participant IS as IngestionService<br/>src/ingestion/service.py
+    participant Q as Qdrant
+
+    DS->>CP: Raw JSON nodes
+    CP->>CP: Normalize timestamps,<br/>classify diagnoses,<br/>tag events, sort chronologically
+    CP->>SC: List[NormalizedNode]
+    SC->>SC: Compile immutable PatientState<br/>(active diagnoses, meds, allergies, status)
+    CP->>TN: FHIR resources
+    TN->>TN: Convert to TOON strings<br/>(30-50% token reduction)
+    TN->>IS: toon_content strings
+    IS->>IS: Dense embedding (bge-base-en-v1.5)<br/>Sparse embedding (SPLADE)
+    IS->>Q: upsert_point() with hybrid vector<br/>(text-dense + text-sparse)

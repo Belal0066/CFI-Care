@@ -26,74 +26,9 @@ The system exposes four network surfaces and two in-process Python APIs for fron
 
 ### Connection Architecture
 
-```mermaid
-graph TB
-    subgraph "Frontend Layer"
-        S1[Streamlit dashboard.py<br/>port 8511]
-        S2[Streamlit streamlit_rag_app.py<br/>port 8501]
-        FX["Your Frontend<br/>(any framework)"]
-    end
+<p align="center"><a href="../../docs/img/deployment.png"><img src="../../docs/img/deployment.png" alt="Processes and ports of the Clinical AI System and DOC2FHIR, with their external and opt-in dependencies" width="880"></a></p>
 
-    subgraph "HTTP API Layer"
-        FB["FastAPI Backend<br/>port 8001<br/>/health, /chat, /ingest<br/>/patient/{id}"]
-        subgraph MCPServer["Medical MCP Server — port 8002"]
-            MEDMCP["get_medical_data (MedMCP)<br/>circuit breaker per external source"]
-            VIZMCP["render_clinical_viz (VizMCP)"]
-        end
-    end
-
-    subgraph "In-Process Python API"
-        AG["Agentic Graph<br/>src/agent/graph/workflow.py<br/>app.invoke()"]
-        DP["Deterministic Pipeline<br/>Tickets 4-10<br/>ClinicalPreprocessor → ClinicalReasoner"]
-    end
-
-    subgraph "Internal Services"
-        LL["llama.cpp / MedGemma 4B<br/>port 8000 (local)"]
-        QD["Qdrant Vector DB<br/>port 6333"]
-        RD["Redis Cloud<br/>port 19534"]
-    end
-
-    subgraph "Remote LLM Backend"
-        LAI["Lightning AI / MedGemma 27B<br/>remote studio<br/>128k context"]
-    end
-
-    subgraph "External Internet APIs"
-        PM["PubMed E-utilities"]
-        FD["OpenFDA"]
-        GR["Groq API"]
-        RX["RxNorm"]
-        MLP["MedlinePlus"]
-    end
-
-    S1 -->|"in-process<br/>app.invoke()"| AG
-    S1 -->|"in-process<br/>local Python"| DP
-    S1 -->|"GET /health"| FB
-
-    S2 -->|"POST /chat (SSE)"| FB
-
-    FX -->|"POST /chat (SSE)"| FB
-    FX -.->|"direct REST — same caveat as FastAPI Backend below"| MEDMCP
-
-    FB -->|"/v1/chat/completions"| LL
-    FB -.->|"/v1/chat/completions<br/>(WAN, --lightning)"| LAI
-    FB -->|"gRPC/HTTP"| QD
-    FB -->|"Redis protocol"| RD
-    FB -.->|"direct REST — mode=mcp requests<br/>bypass the agent graph, NOT migrated<br/>to the protocol client"| MEDMCP
-    FB -.->|"direct REST — same caveat"| VIZMCP
-
-    AG -->|"/v1/chat/completions"| LL
-    AG -.->|"/v1/chat/completions<br/>(WAN, --lightning)"| LAI
-    AG -->|"MCP protocol (SSE), retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest"| MEDMCP
-    AG -->|"MCP protocol (SSE)<br/>REST fallback"| VIZMCP
-
-    MEDMCP -->|"HTTPS, circuit breaker"| PM
-    MEDMCP -->|"HTTPS, circuit breaker"| FD
-    MEDMCP -->|"HTTPS"| GR
-    MEDMCP -->|"HTTPS"| RX
-    MEDMCP -->|"HTTPS, circuit breaker"| MLP
-
-    DP -->|"Local only<br/>no network"| QD
-```
+*Source: [`deployment.dot`](../../docs/img/deployment.dot). Click the image for full size.*
 
 See [ADR-012](../../docs/adr/012-mcp-protocol-adoption.md) for the protocol-client migration and [ADR-013](../../docs/adr/013-per-source-circuit-breakers-medmcp.md) for the circuit breakers — both apply to the Agent Graph's MCP path only. `FastAPI_Backend.py`'s own direct calls for explicit `mode=mcp` requests were not part of that migration and still use the original REST endpoints shown as dotted edges above.
 
@@ -424,16 +359,9 @@ Standard Model Context Protocol SSE endpoint. Enables MCP clients (VS Code, etc.
 
 **Source:** `mcps/router.py`
 
-```mermaid
-flowchart LR
-    A[query] --> B[guardrail_node]
-    B -->|"pseudoscience?"| C{Block?}
-    C -->|Yes| G["classification: G<br/>return error"]
-    C -->|No| D[classification_node<br/>LLM classifies A-G<br/>extracts entities<br/>optimizes query]
-    D --> E[retriever_node<br/>routes to adapters<br/>PubMed/OpenFDA/MedlinePlus each behind own circuit breaker]
-    E --> F[summarizer_node<br/>optional LLM summary]
-    F --> H["RetrievalDataSchema"]
-```
+<p align="center"><a href="../../docs/img/api-2.png"><img src="../../docs/img/api-2.png" alt="Internal LangGraph Workflow, diagram" width="391"></a></p>
+
+*Source: [`api-2.dot`](../../docs/img/api-2.dot). Click the image for full size.*
 
 See [ADR-013](../../docs/adr/013-per-source-circuit-breakers-medmcp.md) for the per-source circuit breakers (`_pubmed_breaker`, `_medlineplus_breaker`, `_openfda_breaker` in `mcps/router.py`) — Groq and RxNorm calls are not behind a breaker.
 
@@ -657,16 +585,9 @@ This is a fully deterministic, citation-backed pipeline that operates **entirely
 
 ### 6.1 Pipeline Steps
 
-```mermaid
-flowchart LR
-    A["data.json<br/>raw JSON"] --> B["ClinicalPreprocessor<br/>preprocess_timeline()"]
-    B --> C["PatientStateCompiler<br/>compile_state()"]
-    C --> D["DocumentBuilder<br/>build_document_collection()"]
-    D --> E["IntentClassifier<br/>classify()"]
-    E --> F["ContextRetriever<br/>retrieve()"]
-    F --> G["ClinicalReasoner<br/>reason()"]
-    G --> H["ClinicalResponse"]
-```
+<p align="center"><a href="../../docs/img/api-3.png"><img src="../../docs/img/api-3.png" alt="Pipeline Steps, diagram" width="320"></a></p>
+
+*Source: [`api-3.dot`](../../docs/img/api-3.dot). Click the image for full size.*
 
 ### 6.2 Full API
 

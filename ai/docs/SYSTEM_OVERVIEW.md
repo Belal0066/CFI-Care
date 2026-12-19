@@ -34,27 +34,9 @@ This doc complements, and doesn't repeat, [`ARCHITECTURE.md`](ARCHITECTURE.md) (
 
 ## 0.2 System Context
 
-```mermaid
-flowchart LR
-    CLIN["Clinician / User"]
-    DOC["Scanned Medical Documents"]
-    EXT["External Medical Sources<br/>PubMed / OpenFDA / MedlinePlus"]
-    NODE["Node.js Downstream<br/>(external consumer)"]
-    HAPI[("HAPI FHIR<br/>shared, hypothesized")]
+<p align="center"><a href="img/system-overview-1.png"><img src="img/system-overview-1.png" alt="System Context, diagram" width="699"></a></p>
 
-    subgraph AI["ai/, this repo section"]
-        D2F["DOC2FHIR"]
-        CAI["Clinical AI System"]
-    end
-
-    DOC --> D2F
-    D2F --> NODE
-    D2F -. optional .-> HAPI
-    HAPI -. hypothesized, unwired .-> CAI
-
-    CLIN --> CAI
-    CAI --> EXT
-```
+*Source: [`system-overview-1.dot`](img/system-overview-1.dot). Click the image for full size.*
 
 > This diagram is duplicated verbatim in [ai/README.md](../README.md); keep both in sync if it changes.
 

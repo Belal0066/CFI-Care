@@ -1,0 +1,51 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "User" [label="Clinician"];
+  "UI" [label="Streamlit Dashboard"];
+  "API" [label="FastAPI Backend"];
+  "Response" [label="Generation &\nCitation"];
+  subgraph "cluster_c0" { label="Core System (Belal Workstation Server)"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_c0" [shape=point, width=0.01, style=invis, label=""];
+    "Orchestrator" [label="LangGraph Agent", fillcolor="#fff6dd", color="#c9a227"];
+    subgraph "cluster_c1" { label="Ingestion Layer"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+      "_a_c1" [shape=point, width=0.01, style=invis, label=""];
+      "FHIR" [label="FHIR Data"];
+      "Normalizer" [label="ToonNormalizer"];
+      "State" [label="Patient State\nCompiler"];
+      "Qdrant" [label="Qdrant Vector DB", shape=cylinder];
+    }
+    subgraph "cluster_c2" { label="Retrieval Layer"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+      "_a_c2" [shape=point, width=0.01, style=invis, label=""];
+      "Intent" [label="Intent Classifier"];
+      "Router" [label="Routing Logic", fillcolor="#fff6dd", color="#c9a227"];
+      "Retrieval" [label="RetrievalStrategy"];
+    }
+    subgraph "cluster_c3" { label="Reasoning Layer"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+      "_a_c3" [shape=point, width=0.01, style=invis, label=""];
+      "Context" [label="Context Assembly"];
+      "Llama" [label="llama.cpp /\nMedGemma 1.5"];
+      "MCP" [label="MCP Client"];
+      "Web" [label="Internet/PubMed"];
+    }
+  }
+  "User" -> "UI" [dir=both];
+  "UI" -> "API" [dir=both];
+  "API" -> "Orchestrator";
+  "FHIR" -> "Normalizer";
+  "Normalizer" -> "State";
+  "State" -> "Qdrant";
+  "Orchestrator" -> "Intent";
+  "Intent" -> "Router";
+  "Router" -> "Retrieval" [label=" Patient Query "];
+  "Retrieval" -> "Qdrant" [dir=both];
+  "Retrieval" -> "Context";
+  "Context" -> "Llama";
+  "Router" -> "MCP" [label=" General Med Query "];
+  "MCP" -> "Web" [dir=both];
+  "MCP" -> "Llama";
+  "Llama" -> "Response";
+  "Response" -> "Orchestrator";
+}

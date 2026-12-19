@@ -1,0 +1,48 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  subgraph "cluster_c0" { label="mode=auto (the default, needs patient_id)"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_c0" [shape=point, width=0.01, style=invis, label=""];
+    "A3" [label="User Query"];
+    "B3" [label="LangGraph agent\nsrc/agent/graph/workflow.py"];
+    "C3" [label="classify"];
+    "D3" [label="route_intent", fillcolor="#fff6dd", color="#c9a227"];
+    "E3" [label="rag_retrieve,\nreason\nretry or\nreformulate,\nADR-010"];
+    "F3" [label="mcp_search, MCP\nprotocol (SSE)\nbounded ReAct loop\noptional, ADR-011"];
+    "Z3" [label="visualize, VizMCP"];
+    "G3" [label="generate"];
+    "H3" [label="audit_claims,\ncompute_confidence"];
+  }
+  subgraph "cluster_c1" { label="mode=mcp (internet medical data only)"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_c1" [shape=point, width=0.01, style=invis, label=""];
+    "A2" [label="User Query"];
+    "B2" [label="FastAPI /chat,\nmode=mcp"];
+    "C2" [label="QueryRewriter\nlocal model, Groq\nonly if opted in"];
+    "D2" [label="MedMCP\nget_medical_data\nMCP protocol client\nby default, REST\nfallback"];
+    "E2" [label="LangGraph workflow\nGuardrail,\nClassify, Retrieve,\nSummarize"];
+    "F2" [label="PubMed / OpenFDA /\nMedlinePlus\neach behind a\ncircuit breaker"];
+    "G2" [label="Raw data back"];
+    "H2" [label="llama.cpp\nsynthesizes"];
+    "I2" [label="UI"];
+  }
+  "A3" -> "B3";
+  "B3" -> "C3";
+  "C3" -> "D3";
+  "D3" -> "E3" [label=" record question "];
+  "D3" -> "F3" [label=" needs only outside\nevidence "];
+  "D3" -> "Z3" [label=" chart request "];
+  "E3" -> "G3";
+  "F3" -> "G3";
+  "Z3" -> "G3";
+  "G3" -> "H3";
+  "A2" -> "B2";
+  "B2" -> "C2";
+  "C2" -> "D2";
+  "D2" -> "E2";
+  "E2" -> "F2";
+  "F2" -> "G2";
+  "G2" -> "H2";
+  "H2" -> "I2";
+}

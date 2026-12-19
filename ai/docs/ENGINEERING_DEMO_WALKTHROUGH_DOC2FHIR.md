@@ -14,75 +14,9 @@ Each phase includes a **🎤 Say this** line — a short spoken cue for whoever 
 
 This is the diagram to open the demo with: the pipeline's shared OCR ingestion, its two mapping strategies (only one of which validates anything), and the one gate that decides whether a bundle ships automatically or waits for a human. Same visual grammar as the Clinical AI System diagram — solid = primary flow, dashed gray = reference/case table, bold = a structurally significant fact worth calling out loud.
 
-```mermaid
-flowchart TD
-    DOC(["Document Upload<br/>raw PDF"]) --> OCR["OCR — VLM Ingestion<br/>PaddleOCR-VL via vLLM<br/>PDF page → extracted text + layout blocks (bboxes)"]
+<p align="center"><a href="img/doc2fhir.png"><img src="img/doc2fhir.png" alt="DOC2FHIR job path: OCR, classify, LLM extraction, deterministic FHIR mapping, validation, then delivery or a hold for review" width="747"></a></p>
 
-    OCR -.-> GPUNOTE(["Shared GPU semaphore (gpu_max_concurrency = 1)<br/>─────────────────────────<br/>OCR and Mapper never run at the same instant<br/>on a single-GPU host — Mapper waits for OCR<br/>to release the lock before it can start"])
-
-    OCR --> SELECT{"Pipeline Strategy Selector<br/>deployment-time flag, NOT per-document<br/>DOC2FHIR_STRUCTURED_PIPELINE_ENABLED"}
-
-    SELECT -.-> JOBSTATUS(["Full job status enum (7 values)<br/>─────────────────────────<br/>PENDING → SERVER_BUSY (pre-queue backpressure)<br/>→ OCR_PROCESSING → MAPPING<br/>→ NEEDS_REVIEW (structured path only) or COMPLETED<br/>→ FAILED (timeout/error, either path)"])
-
-    SELECT -->|"flag = False (actual default)"| DEFAULT
-    SELECT -->|"flag = True (opt-in)"| STRUCT
-
-    subgraph DEFAULT ["⚡ Default Path — LLM-Direct"]
-        direction TB
-        D1["① Single LLM Call<br/>OCR text → whole FHIR Bundle<br/>Gemma-4, temp = 0.1, 15 structural rules"]
-        D2["② Regex Structural Repair<br/>patches known recurring mistakes only"]
-        D1 --> D2
-    end
-    D2 -.-> DWHY(["⚠️ No schema validation, no confidence check<br/>on this path at all<br/>❌ Whatever the model produced ships as-is"])
-
-    subgraph STRUCT ["🧬 Structured Path — Deterministic"]
-        direction TB
-        S1["① Document Classification<br/>OCR text → 1 of 6 doc types<br/>LLM (temp 0.0) + keyword fallback"]
-        S2["② Structured Extraction<br/>doc type + text → typed entities<br/>+ per-entity confidence ('Do not produce FHIR')"]
-        S3["③ Evidence Grounding<br/>entity text → real page + bbox<br/>NO LLM — deterministic substring match"]
-        S4["④ Deterministic FHIR Mapping<br/>entities → FHIR resources<br/>NO LLM — LOINC tables + stable UUID5 IDs"]
-        S5["⑤ Reference Resolution + Bundle Assembly<br/>resources → linked, transaction-ready Bundle"]
-        S6["⑥ Terminology Enrichment<br/>🚧 currently a no-op stub"]
-        S7["⑦ Provenance Attachment<br/>+ 1 Provenance resource per entry"]
-        S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
-    end
-    S1 -.-> DOCTYPES(["6 document classification categories<br/>─────────────────────────<br/>prescription · lab_report · discharge_summary<br/>radiology_report · clinical_note · vaccination_record<br/>(clinical_note also doubles as the fallback default,<br/>confidence 0.25, when the heuristic can't match)"])
-    S3 -.-> SGROUND(["💡 Evidence text is matched to real OCR<br/>bounding boxes, not LLM-guessed coordinates<br/>✅ Every extracted fact points at an exact<br/>rectangle on the original scanned page"])
-    S4 -.-> SWHY(["💡 Mapping construction has zero LLM calls<br/>✅ FHIR resources are structurally guaranteed<br/>traceable to LOINC-coded rules, not model guesses"])
-
-    DEFAULT ==>|"bundle ships unconditionally — no gate exists on this path"| DELIVER
-    STRUCT --> GATE
-
-    GATE{"Fail-Closed Review Gate<br/>(structured path only)<br/>schema valid? + every entity confidence ≥ 0.6?"}
-    GATE -.-> CONFPOLICY(["Confidence policy, per extracted entity<br/>─────────────────────────<br/>&lt; 0.6 → review_required = True (blocks delivery)<br/>0.6 – 0.9 → warning only, does not block<br/>≥ 0.9 → clean, no warning<br/>checked across conditions, medications,<br/>observations, allergies, procedures"])
-    GATE -.-> GWHY(["💡 Bundle is fully assembled before the gate runs<br/>✅ A reviewer sees exactly what would have<br/>shipped — not a partial fragment"])
-    GATE -->|"pass"| DELIVER
-    GATE -->|"fail: low confidence or invalid schema"| HOLD
-
-    HOLD["NEEDS_REVIEW<br/>bundle saved, delivery halted<br/>awaiting human POST /approve-and-deliver"]
-    HOLD -.->|"human approves"| DELIVER
-
-    DELIVER{"Delivery Adapter<br/>downstream_type"}
-    DELIVER -->|"nodejs (default)"| NODEJS(["Node.js REST Endpoint<br/>POST /v1/docfhir/"])
-    DELIVER -->|"hapi_fhir (opt-in)"| HAPI(["HAPI FHIR Server<br/>POST transaction Bundle to /fhir"])
-    NODEJS --> DONE(["COMPLETED"])
-    HAPI --> DONE
-
-    classDef component fill:#e8f0fe,stroke:#4285f4,stroke-width:1px,color:#1a1a1a;
-    classDef why fill:#fff8e1,stroke:#f9a825,stroke-width:1px,color:#1a1a1a;
-    classDef gate fill:#fce4ec,stroke:#c2185b,stroke-width:1px,color:#1a1a1a;
-    classDef good fill:#e6f4ea,stroke:#34a853,stroke-width:1px,color:#1a1a1a;
-    classDef bad fill:#fce8e6,stroke:#ea4335,stroke-width:1px,color:#1a1a1a;
-    classDef hold fill:#fff3e0,stroke:#fb8c00,stroke-width:1px,color:#1a1a1a;
-    classDef cases fill:#f5f5f5,stroke:#9e9e9e,stroke-width:1px,color:#1a1a1a,stroke-dasharray: 3 3;
-
-    class OCR,D1,D2,S1,S2,S3,S4,S5,S6,S7 component;
-    class DWHY,SWHY,SGROUND,GWHY why;
-    class SELECT,GATE,DELIVER gate;
-    class DONE good;
-    class HOLD hold;
-    class GPUNOTE,JOBSTATUS,DOCTYPES,CONFPOLICY cases;
-```
+*Source: [`doc2fhir.dot`](img/doc2fhir.dot). Click the image for full size.*
 
 🎤 **Say this:** "Compare this to the Clinical AI diagram: there, the router picks a path *per query*. Here, the strategy selector is a deployment flag — every document in this deployment goes down the same lane. Now follow the bold arrow: the default path skips the gate entirely and ships straight to delivery. The structured path earns its trust the hard way — six extra deterministic and evidence-grounded steps — before it ever reaches the same gate. And one honest flag while we're here: terminology enrichment is drawn in the pipeline because it's a real stage that runs, but today it's a no-op — worth saying out loud rather than letting the diagram imply more than the code does."
 

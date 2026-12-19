@@ -25,7 +25,7 @@ Naive RAG over clinical records fails in two specific ways: it retrieves documen
 
 ## Architecture
 
-<p align="center"><img src="../../docs/img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline record path (retrieve, reason, generate, audit), the opt-in rag-v2 record agent (typed lookups, code check, code-written answer), or outside evidence through MCP" width="700"></p>
+<p align="center"><a href="../../docs/img/clinical-ai.png"><img src="../../docs/img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline record path (retrieve, reason, generate, audit), the opt-in rag-v2 record agent (typed lookups, code check, code-written answer), or outside evidence through MCP" width="700"></a></p>
 
 *Source: [`../../docs/img/clinical-ai.dot`](../../docs/img/clinical-ai.dot). The baseline path is the default; rag-v2 needs `AGENT_V2=1`.*
 

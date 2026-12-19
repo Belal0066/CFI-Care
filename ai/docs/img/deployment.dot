@@ -1,0 +1,41 @@
+// Processes and ports of both subsystems. Render: dot -Tpng -Gdpi=150 deployment.dot -o deployment.png
+digraph G {
+  rankdir=LR; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.6; compound=true; newrank=true;
+  fontname="Inter"; fontsize=10.5; fontcolor="#5b6570"; labelloc=b;
+  label="Both subsystems default to port 8001 (FastAPI backend, DOC2FHIR gateway) and 8002 (MCP server, DOC2FHIR mock server),\nso they are separate deployments, or one is remapped.  Dashed: opt-in or external.";
+  node  [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.16,0.1"];
+  edge  [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+
+  subgraph cluster_ai {
+    label="Clinical AI System"; labeljust=l; labelloc=t; style="rounded"; color="#2f6f9f"; fontsize=12; fontcolor="#2f6f9f";
+    dash [label="Streamlit dashboard  :8511"];
+    api  [label="FastAPI backend  :8001\n/chat  /health  /ingest\nLangGraph agent runs in this process"];
+    qd   [label="Qdrant  :6333\n(docker-compose)", shape=cylinder];
+    llm  [label="llama.cpp  :8000\nMedGemma (local, default)", shape=component];
+    mcp  [label="MCP server  :8002\nMedMCP + VizMCP"];
+    dash -> api; api -> qd; api -> llm; api -> mcp;
+  }
+
+  subgraph cluster_d2f {
+    label="DOC2FHIR"; labeljust=l; labelloc=t; style="rounded"; color="#4c9a6a"; fontsize=12; fontcolor="#4c9a6a";
+    gw   [label="Gateway (FastAPI)  :8001\njob queue, status, review gate"];
+    ocr  [label="OCR wrapper  :7862"];
+    vllm [label="vLLM  :8118\nPaddleOCR-VL-1.5", shape=component];
+    map  [label="llama.cpp  :8070\nGemma-4 (extraction)", shape=component];
+    gw -> ocr -> vllm; gw -> map;
+  }
+
+  pub  [label="PubMed, openFDA,\nMedlinePlus, RxNav\n(HTTPS)", style="rounded,dashed,filled", fillcolor="#ffffff"];
+  ls   [label="Lightning AI\nSGLang, MedGemma 27B", style="rounded,dashed,filled", fillcolor="#ffffff"];
+  groq [label="Groq API\nthree calls, each behind its own flag", style="rounded,dashed,filled", fillcolor="#ffffff"];
+  node_ [label="Node.js downstream\n(external consumer)", style="rounded,dashed,filled", fillcolor="#ffffff"];
+  hapi [label="HAPI FHIR  :8080\nopt-in, manual push", style="rounded,dashed,filled", fillcolor="#ffffff"];
+
+  {rank=same; dash; gw}
+  api -> gw [style=invis];
+  mcp -> pub [style=dashed];
+  api -> ls [style=dashed, label=" llm_backend=lightning"];
+  api -> groq [style=dashed, label=" opt-in flags"];
+  gw -> node_ [style=dashed, label=" delivery"];
+  gw -> hapi [style=dashed];
+}

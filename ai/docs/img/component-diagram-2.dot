@@ -1,0 +1,18 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "C1" [label="Config:\nllamacpp_base_url\nhttp://localhost:8000"];
+  "C2" [label="Config:\nlightning_base_url\nhttps://<studio>-8000.<region>.studios.lightning.ai/v1"];
+  "S1" [label="Services use:\nconfig.active_llm_base_url\nconfig.active_llm_model\nconfig.active_llm_api_key"];
+  subgraph "cluster_Launch" { label="launch.sh"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_Launch" [shape=point, width=0.01, style=invis, label=""];
+    "LOCAL" [label="--local"];
+    "LIGHT" [label="--lightning"];
+  }
+  "LOCAL" -> "C1" [label=" sets LLM_BACKEND=local "];
+  "LIGHT" -> "C2" [label=" sets LLM_BACKEND=lightning "];
+  "C1" -> "S1";
+  "C2" -> "S1";
+}

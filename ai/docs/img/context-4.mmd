@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant UI as Streamlit UI<br/>port 8511
+    participant FB as FastAPI Backend<br/>port 8001
+    participant QR as QueryRewriter<br/>local model (Groq only if opted in)
+    participant FE as FastEmbed CPU
+    participant Q as Qdrant<br/>port 6333
+    participant LLM as llama.cpp / MedGemma<br/>port 8000
+
+    UI->>FB: POST /chat {query, patient_id, mode: "auto"}
+    FB->>QR: Rewrite query (resolve pronouns)
+    QR-->>FB: Rewritten query
+    FB->>FE: embed(query)
+    FE-->>FB: dense vector (768-dim)
+    FB->>Q: search(patient_id, vector)
+    Q-->>FB: top-k matches with toon_content + metadata
+    FB->>FB: Build context string
+    FB->>LLM: POST /v1/chat/completions<br/>{system prompt + context + query}
+    LLM-->>FB: Streaming tokens
+    FB-->>UI: SSE stream {type: "context"|"token"|"done"}

@@ -8,84 +8,9 @@
 
 > A condensed version of this diagram, with LangGraph routing/audit-loop detail added, is adapted into [ai/README.md](../../../README.md)'s Clinical AI System section,  this file remains the full deployment/config reference.
 
-```mermaid
-graph TB
-    subgraph BWS["BWS Cloud GPU (System Host)"]
-        style BWS fill:#1a1a2e,color:#fff,stroke:#16213e
+<p align="center"><a href="../../../docs/img/deployment.png"><img src="../../../docs/img/deployment.png" alt="Processes and ports of the Clinical AI System and DOC2FHIR, with their external and opt-in dependencies" width="880"></a></p>
 
-        subgraph UI["Frontend Layer"]
-            style UI fill:#0f3460,color:#fff
-            DASH["Streamlit dashboard.py<br/>port 8511"]
-            SRAG["Streamlit streamlit_rag_app.py<br/>port 8501"]
-        end
-
-        subgraph API["API Layer"]
-            style API fill:#16213e,color:#fff
-            FB["FastAPI Backend<br/>port 8001<br/>/chat /health /ingest"]
-        end
-
-        subgraph MCPServer["Medical MCP Server,  port 8002"]
-            style MCPServer fill:#16213e,color:#fff
-            MEDMCP["get_medical_data (MedMCP)<br/>circuit breaker per external source"]
-            VIZMCP["render_clinical_viz (VizMCP)"]
-        end
-
-        subgraph Python["In-Process Python API"]
-            style Python fill:#1a1a4e,color:#fff
-            AG["Agentic Graph<br/>src/agent/graph/workflow.py<br/>LangGraph,  mode=auto only"]
-            DP["Deterministic Pipeline<br/>ClinicalReasoner<br/>Tickets 4-10"]
-        end
-
-        subgraph Storage["Storage Layer"]
-            style Storage fill:#0d1b3e,color:#fff
-            QD[("Qdrant Vector DB<br/>port 6333<br/>Hybrid dense+sparse")]
-            RD[("Redis Cloud<br/>port 19534<br/>Patient FHIR data")]
-        end
-
-        subgraph LocalLLM["Optional: Local LLM Backend"]
-            style LocalLLM fill:#2d1a3e,color:#fff,stroke:#4a1a6e
-            LOC["llama.cpp / MedGemma 4B<br/>port 8000<br/>Local GPU inference"]
-        end
-
-        DASH -->|"in-process invoke"| AG
-        DASH -->|"in-process"| DP
-        SRAG -->|"HTTP SSE"| FB
-        FB -->|"gRPC/HTTP"| QD
-        FB -->|"Redis protocol"| RD
-        AG -->|"MCP protocol (SSE), retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest"| MEDMCP
-        AG -->|"MCP protocol (SSE)<br/>REST fallback"| VIZMCP
-        FB -.->|"direct REST,  mode=mcp requests<br/>bypass the agent graph, NOT migrated<br/>to the protocol client"| MEDMCP
-        FB -.->|"direct REST,  same caveat"| VIZMCP
-        AG -->|"HTTP POST /v1/chat/completions"| LOC
-        FB -->|"HTTP POST /v1/chat/completions"| LOC
-        DP -.->|"optional Qdrant"| QD
-    end
-
-    subgraph LAI["Lightning AI Instance (GPU Cloud)"]
-        style LAI fill:#1a3a1a,color:#fff,stroke:#2d5a2d
-        LLM["SGLang / MedGemma 27B<br/>port 8000<br/>128k context<br/>google/medgemma-27b-it"]
-    end
-
-    subgraph External["External Internet APIs"]
-        style External fill:#3a1a1a,color:#fff,stroke:#5a2d2d
-        PM["PubMed E-utilities<br/>esearch + efetch"]
-        FD["OpenFDA<br/>drug/label endpoint"]
-        GR["Groq API<br/>opt-in, off by default"]
-        RX["RxNorm<br/>drug name normalization"]
-        MLP["MedlinePlus<br/>NIH NLM search"]
-    end
-
-    %% WAN connection (lightning backend)
-    AG -.->|"WAN: HTTP POST /v1/chat/completions<br/>(when LLM_BACKEND=lightning)"| LLM
-    FB -.->|"WAN: HTTP POST /v1/chat/completions<br/>(when LLM_BACKEND=lightning)"| LLM
-
-    %% MCP internet connections,  PubMed/OpenFDA/MedlinePlus each behind their own circuit breaker (ADR-013)
-    MEDMCP -->|"HTTPS, circuit breaker"| PM
-    MEDMCP -->|"HTTPS, circuit breaker"| FD
-    MEDMCP -->|"HTTPS"| GR
-    MEDMCP -->|"HTTPS"| RX
-    MEDMCP -->|"HTTPS, circuit breaker"| MLP
-```
+*Source: [`deployment.dot`](../../../docs/img/deployment.dot). Click the image for full size.*
 
 See [ADR-012](../../../docs/adr/012-mcp-protocol-adoption.md) for the protocol-client migration and [ADR-013](../../../docs/adr/013-per-source-circuit-breakers-medmcp.md) for the circuit breakers,  both apply to the Agentic Graph's MCP path only; `FastAPI_Backend.py`'s own direct calls for explicit `mode=mcp` requests were not part of that migration and still use the original REST endpoints.
 
@@ -93,19 +18,9 @@ See [ADR-012](../../../docs/adr/012-mcp-protocol-adoption.md) for the protocol-c
 
 ## Backend Selection
 
-```mermaid
-graph LR
-    subgraph Launch["launch.sh"]
-        LOCAL["--local"]
-        LIGHT["--lightning"]
-    end
+<p align="center"><a href="../../../docs/img/component-diagram-2.png"><img src="../../../docs/img/component-diagram-2.png" alt="Backend Selection, diagram" width="604"></a></p>
 
-    LOCAL -->|"sets LLM_BACKEND=local"| C1["Config: llamacpp_base_url<br/>http://localhost:8000"]
-    LIGHT -->|"sets LLM_BACKEND=lightning"| C2["Config: lightning_base_url<br/>https://<studio>-8000.<region>.studios.lightning.ai/v1"]
-
-    C1 --> S1["Services use:<br/>config.active_llm_base_url<br/>config.active_llm_model<br/>config.active_llm_api_key"]
-    C2 --> S1
-```
+*Source: [`component-diagram-2.dot`](../../../docs/img/component-diagram-2.dot). Click the image for full size.*
 
 ---
 

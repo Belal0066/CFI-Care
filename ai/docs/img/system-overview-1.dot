@@ -1,0 +1,22 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "CLIN" [label="Clinician / User"];
+  "DOC" [label="Scanned Medical Documents"];
+  "EXT" [label="External Medical Sources\nPubMed / OpenFDA / MedlinePlus"];
+  "NODE" [label="Node.js Downstream\n(external consumer)"];
+  "HAPI" [label="HAPI FHIR\nshared, hypothesized", shape=cylinder];
+  subgraph "cluster_AI" { label="ai/, this repo section"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_AI" [shape=point, width=0.01, style=invis, label=""];
+    "D2F" [label="DOC2FHIR"];
+    "CAI" [label="Clinical AI System"];
+  }
+  "DOC" -> "D2F";
+  "D2F" -> "NODE";
+  "D2F" -> "HAPI" [label=" optional ", style=dashed];
+  "HAPI" -> "CAI" [label=" hypothesized, unwired ", style=dashed];
+  "CLIN" -> "CAI";
+  "CAI" -> "EXT";
+}

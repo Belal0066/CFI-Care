@@ -1,0 +1,51 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "Start" [label="User Query:\n\"what are the\nguidelines\nfor treating this\npatient?"];
+  "Extract" [label="Extract Clinical\nEntities"];
+  "Combine" [label="Combine Context"];
+  "Parse" [label="Extraction Strategy", fillcolor="#fff6dd", color="#c9a227"];
+  "S1" [label="Look for SEARCH:\nprefix"];
+  "S2" [label="Entity + Intent\ncombination"];
+  "S3" [label="Medical term +\naction pattern"];
+  "Clean" [label="Clean & Validate"];
+  "Final" [label="Optimized Query:\nMycoplasma\nPneumonia\ntreatment guideline"];
+  "MCP" [label="MCP Server"];
+  "PubMed" [label="PubMed API", shape=cylinder];
+  "Results" [label="Relevant Articles"];
+  subgraph "cluster_c0" { label="Context Extraction"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_c0" [shape=point, width=0.01, style=invis, label=""];
+    "E1" [label="Patient State:\nMycoplasma\nPneumonia"];
+    "E2" [label="Chat History:\nRecent Diagnoses"];
+    "E3" [label="Assistant\nResponses:\nTreatment mentions"];
+  }
+  subgraph "cluster_c1" { label="LLM Query Optimization"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_c1" [shape=point, width=0.01, style=invis, label=""];
+    "Prompt" [label="Structured Prompt\nwith Examples"];
+    "LLM" [label="MedGemma Optimizer"];
+    "Output" [label="LLM Output with\nReasoning + Query"];
+  }
+  "Start" -> "Extract";
+  "Extract" -> "E1";
+  "Extract" -> "E2";
+  "Extract" -> "E3";
+  "E1" -> "Combine";
+  "E2" -> "Combine";
+  "E3" -> "Combine";
+  "Combine" -> "Prompt";
+  "Prompt" -> "LLM";
+  "LLM" -> "Output";
+  "Output" -> "Parse";
+  "Parse" -> "S1" [label=" Strategy 1 "];
+  "Parse" -> "S2" [label=" Strategy 2 "];
+  "Parse" -> "S3" [label=" Strategy 3 "];
+  "S1" -> "Clean";
+  "S2" -> "Clean";
+  "S3" -> "Clean";
+  "Clean" -> "Final";
+  "Final" -> "MCP";
+  "MCP" -> "PubMed";
+  "PubMed" -> "Results";
+}

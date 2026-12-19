@@ -1,0 +1,28 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "raw" [label="Raw FHIR JSON"];
+  "norm" [label="ToonNormalizer", fillcolor="#fff6dd", color="#c9a227"];
+  "state" [label="PatientTimeline"];
+  "bert" [label="ModernPubMedBERT"];
+  "vec" [label="Vector Store Node", shape=cylinder];
+  subgraph "cluster_c0" { label="Normalization Process"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333";
+    "_a_c0" [shape=point, width=0.01, style=invis, label=""];
+    "date" [label="Date/Time"];
+    "type" [label="Resource Type"];
+    "val" [label="Value & Ref Range"];
+    "toon" [label="[Date] Type: Value (Range)"];
+  }
+  "raw" -> "norm" [label=" Input "];
+  "norm" -> "date" [label=" Extract "];
+  "norm" -> "type" [label=" Simplify "];
+  "norm" -> "val" [label=" Format "];
+  "date" -> "toon";
+  "type" -> "toon";
+  "val" -> "toon";
+  "toon" -> "state" [label=" Compile "];
+  "state" -> "bert" [label=" Embed "];
+  "bert" -> "vec" [label=" Index "];
+}

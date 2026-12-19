@@ -177,7 +177,7 @@ Scanned medical reports (PDF) → OCR → structured extraction → FHIR mapping
 
 The pipeline has two mutually exclusive Mapper paths, selected by `DOC2FHIR_STRUCTURED_PIPELINE_ENABLED` (default on: the structured path), shown below. Both GPU-bound stages (OCR, Mapper) share a single concurrency-1 lock. On the structured path, a low-confidence extraction or a failed FHIR validation now holds the job for manual review instead of delivering it ([ADR-014](docs/adr/014-fail-closed-review-gate-doc2fhir.md)), and each extracted field's evidence is grounded to a real page location instead of an unpopulated bbox ([ADR-015](docs/adr/015-evidence-page-grounding-doc2fhir.md)).
 
-<p align="center"><img src="docs/img/doc2fhir.png" alt="DOC2FHIR job path: upload, OCR, classify, LLM extraction into an intermediate schema, deterministic FHIR mapping, validation, then delivery or a hold for review; the legacy LLM-written-bundle path is dashed" width="560"></p>
+<p align="center"><a href="docs/img/doc2fhir.png"><img src="docs/img/doc2fhir.png" alt="DOC2FHIR job path: upload, OCR, classify, LLM extraction into an intermediate schema, deterministic FHIR mapping, validation, then delivery or a hold for review; the legacy LLM-written-bundle path is dashed" width="560"></a></p>
 
 *Source: [`docs/img/doc2fhir.dot`](docs/img/doc2fhir.dot).*
 
@@ -194,7 +194,7 @@ The diagram shows both record paths. The baseline path runs unless `AGENT_V2=1` 
 
 See [`src/ai/docs/component_diagram.md`](src/ai/docs/component_diagram.md) for the full deployment/config reference, and [`docs/adr/`](docs/adr/) (008–015) for the design rationale behind each mechanism below.
 
-<p align="center"><img src="docs/img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline record path (retrieve, reason, generate, audit), the opt-in rag-v2 record agent (typed lookups, code check, code-written answer), or outside evidence through MCP" width="700"></p>
+<p align="center"><a href="docs/img/clinical-ai.png"><img src="docs/img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline record path (retrieve, reason, generate, audit), the opt-in rag-v2 record agent (typed lookups, code check, code-written answer), or outside evidence through MCP" width="700"></a></p>
 
 *Source: [`docs/img/clinical-ai.dot`](docs/img/clinical-ai.dot).*
 

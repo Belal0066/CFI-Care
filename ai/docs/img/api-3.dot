@@ -1,0 +1,21 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "A" [label="data.json\nraw JSON"];
+  "B" [label="ClinicalPreprocessor\npreprocess_timeline()"];
+  "C" [label="PatientStateCompiler\ncompile_state()"];
+  "D" [label="DocumentBuilder\nbuild_document_collection()"];
+  "E" [label="IntentClassifier\nclassify()"];
+  "F" [label="ContextRetriever\nretrieve()"];
+  "G" [label="ClinicalReasoner\nreason()"];
+  "H" [label="ClinicalResponse"];
+  "A" -> "B";
+  "B" -> "C";
+  "C" -> "D";
+  "D" -> "E";
+  "E" -> "F";
+  "F" -> "G";
+  "G" -> "H";
+}

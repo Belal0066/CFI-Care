@@ -1,0 +1,23 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.4; ranksep=0.45; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.16,0.1"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  start [shape=circle, label="", width=0.2, style=filled, fillcolor="#333333"];
+  stop  [shape=doublecircle, label="", width=0.2, style=filled, fillcolor="#333333"];
+  ClassifyIntent; GenerateResponse; VerifyCitations;
+  CheckRoute [label="route", shape=diamond, fillcolor="#fff6dd", color="#c9a227"];
+  subgraph cluster_rag { label="Local RAG"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11;
+    DetermineStrategy; RetrieveNodes; RankByRelevance; BoundedReasoning;
+    DetermineStrategy -> RetrieveNodes -> RankByRelevance -> BoundedReasoning; }
+  subgraph cluster_mcp { label="MCP search"; labeljust=l; labelloc=t; style="rounded,dashed"; color="#8a94a0"; fontsize=11;
+    ExtractClinicalEntities; BuildConversationContext; OptimizeQuery; CallPubMed; SummarizeEvidence;
+    note [shape=note, fillcolor="#ffffff", label="Multi-strategy extraction:\n1. from the patient state\n2. from assistant responses\n3. LLM query rewriting\n4. entity + intent combination"];
+    ExtractClinicalEntities -> BuildConversationContext -> OptimizeQuery -> CallPubMed -> SummarizeEvidence;
+    OptimizeQuery -> note [style=dotted, arrowhead=none]; }
+  start -> ClassifyIntent; ClassifyIntent -> CheckRoute [label=" intent and context"];
+  CheckRoute -> DetermineStrategy [label=" patient specific"];
+  CheckRoute -> ExtractClinicalEntities [label=" general medical,\n guidelines"];
+  BoundedReasoning -> GenerateResponse; SummarizeEvidence -> GenerateResponse;
+  GenerateResponse -> VerifyCitations -> stop;
+}

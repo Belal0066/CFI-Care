@@ -23,137 +23,15 @@
 
 ## 2. Architecture Overview
 
-```mermaid
-graph TB
-    subgraph "Data Sources"
-        R[Remote Redis] 
-        J[Patient JSON files<br/>Data/*.json]
-    end
+<p align="center"><a href="../../docs/img/deployment.png"><img src="../../docs/img/deployment.png" alt="Processes and ports of the Clinical AI System and DOC2FHIR, with their external and opt-in dependencies" width="880"></a></p>
 
-    subgraph "Ingestion Pipeline<br/>src/ingestion/"
-        P[ClinicalPreprocessor<br/>src/ingestion/preprocessor.py]
-        S[PatientStateCompiler<br/>src/ingestion/patient_state.py]
-        T[ToonNormalizer<br/>src/ingestion/toon.py]
-        I[IngestionService<br/>src/ingestion/service.py]
-    end
-
-    subgraph "Storage Layer"
-        Q[(Qdrant<br/>Vector DB port 6333)]
-    end
-
-    subgraph "Retrieval Pipeline<br/>src/retrieval/"
-        U[QueryUnderstanding<br/>src/retrieval/query_understanding.py]
-        CR[ContextRetriever<br/>src/retrieval/context_retrieval.py]
-        HR[HybridRetriever<br/>src/retrieval/service.py]
-        MR[MedGemmaRAG<br/>src/retrieval/medgemma_rag.py]
-    end
-
-    subgraph "Agent / Reasoning<br/>src/agent/"
-        AG[Agentic Graph<br/>src/agent/graph/workflow.py]
-        CL[ClinicalReasoner<br/>src/agent/clinical_reasoning.py]
-        AU[ClaimAuditor<br/>src/agent/auditor.py]
-    end
-
-    subgraph "API Layer<br/>src/api/"
-        FB[FastAPI Backend<br/>port 8001]
-    end
-
-    subgraph "UI Layer<br/>src/ui/"
-        DB[dashboard.py<br/>port 8511]
-        SR[streamlit_rag_app.py<br/>port 8501]
-    end
-
-    subgraph "MCP Internet Engine<br/>mcps/"
-        MC[get_medical_data — MedMCP<br/>port 8002]
-        VZ[render_clinical_viz — VizMCP<br/>port 8002]
-        PA[PubMed Adapter<br/>circuit breaker]
-        OF[OpenFDA Adapter<br/>circuit breaker]
-        ML[MedlinePlus Adapter<br/>circuit breaker]
-    end
-
-    subgraph "LLM"
-        LL["llama.cpp / MedGemma 4B<br/>port 8000 (local)"]
-        LAI["Lightning AI / MedGemma 27B<br/>remote (--lightning flag)"]
-    end
-
-    R --> I
-    J --> P
-    P --> S
-    P --> T
-    T --> I
-    I --> Q
-
-    U --> CR
-    CR --> CL
-    HR --> Q
-    MR --> Q
-
-    FB --> HR
-    FB --> MR
-    FB --> U
-    FB -.->|"direct REST, mode=mcp<br/>not migrated"| MC
-    FB -.->|"direct REST, not migrated"| VZ
-
-    DB --> AG
-    DB --> CL
-    SR --> FB
-
-    MC --> PA
-    MC --> OF
-    MC --> ML
-
-    AG --> CL
-    AG -->|"MCP protocol (SSE)<br/>retry+backoff, REST fallback"| MC
-    AG -->|"MCP protocol (SSE)"| VZ
-    AG --> LL
-
-    FB --> LL
-    MR --> LL
-```
+*Source: [`deployment.dot`](../../docs/img/deployment.dot). Click the image for full size.*
 
 ### Two Operational Modes
 
-```mermaid
-flowchart LR
-    subgraph "RAG Mode (Local Patient Data)"
-        direction LR
-        A1[User Query] --> B1[FastAPI /chat?mode=rag]
-        B1 --> C1[QueryRewriter<br/>Groq]
-        C1 --> D1[FastEmbed CPU]
-        D1 --> E1[Qdrant Hybrid Search]
-        E1 --> F1[Build Context]
-        F1 --> G1[llama.cpp / MedGemma]
-        G1 --> H1[Streaming Response]
-        H1 --> I1[Streamlit UI]
-    end
+<p align="center"><a href="../../docs/img/context-2.png"><img src="../../docs/img/context-2.png" alt="Two Operational Modes, diagram" width="820"></a></p>
 
-    subgraph "MCP Mode (Internet Medical Data)"
-        direction LR
-        A2[User Query] --> B2[FastAPI /chat?mode=mcp]
-        B2 --> C2[QueryRewriter Groq]
-        C2 --> D2["MedMCP (get_medical_data)<br/>direct REST — not migrated to protocol client"]
-        D2 --> E2[LangGraph Workflow<br/>Guardrail→Classify→Retrieve→Summarize]
-        E2 --> F2[PubMed / OpenFDA / MedlinePlus<br/>each behind a circuit breaker]
-        F2 --> G2[Raw Data Back]
-        G2 --> H2[llama.cpp synthesizes]
-        H2 --> I2[UI]
-    end
-
-    subgraph "Agentic Graph Mode"
-        direction LR
-        A3[User Query] --> B3[LangGraph Agent<br/>src/agent/graph/workflow.py]
-        B3 --> C3[classify]
-        C3 --> D3{route_intent}
-        D3 -->|Has patient data| E3[rag_retrieve + reason<br/>adaptive retry/reformulate — ADR-010]
-        D3 -->|No data / unknown| F3["mcp_search — MCP protocol (SSE)<br/>bounded ReAct loop optional — ADR-011"]
-        D3 -->|visualization intent| Z3[visualize — VizMCP]
-        E3 --> G3[generate]
-        F3 --> G3
-        Z3 --> G3
-        D3 -->|chat mode| G3
-        G3 --> H3[audit_claims → compute_confidence]
-    end
-```
+*Source: [`context-2.dot`](../../docs/img/context-2.dot). Click the image for full size.*
 
 ---
 
@@ -384,76 +262,19 @@ See [`../../docs/adr/001-multi-intent-routing-graph.md`](../../docs/adr/001-mult
 ## 5. Data Flow (Step by Step)
 
 ### 5.1 Ingestion Flow
-```mermaid
-sequenceDiagram
-    participant DS as Data Source<br/>(Redis / data.json)
-    participant CP as ClinicalPreprocessor<br/>src/ingestion/preprocessor.py
-    participant SC as PatientStateCompiler<br/>src/ingestion/patient_state.py
-    participant TN as ToonNormalizer<br/>src/ingestion/toon.py
-    participant IS as IngestionService<br/>src/ingestion/service.py
-    participant Q as Qdrant
+<p align="center"><a href="../../docs/img/context-3.png"><img src="../../docs/img/context-3.png" alt="Ingestion Flow, diagram" width="880"></a></p>
 
-    DS->>CP: Raw JSON nodes
-    CP->>CP: Normalize timestamps,<br/>classify diagnoses,<br/>tag events, sort chronologically
-    CP->>SC: List[NormalizedNode]
-    SC->>SC: Compile immutable PatientState<br/>(active diagnoses, meds, allergies, status)
-    CP->>TN: FHIR resources
-    TN->>TN: Convert to TOON strings<br/>(30-50% token reduction)
-    TN->>IS: toon_content strings
-    IS->>IS: Dense embedding (bge-base-en-v1.5)<br/>Sparse embedding (SPLADE)
-    IS->>Q: upsert_point() with hybrid vector<br/>(text-dense + text-sparse)
-```
+*Source: [`context-3.mmd`](../../docs/img/context-3.mmd). Click the image for full size.*
 
 ### 5.2 RAG Query Flow (via FastAPI Backend)
-```mermaid
-sequenceDiagram
-    participant UI as Streamlit UI<br/>port 8511
-    participant FB as FastAPI Backend<br/>port 8001
-    participant QR as QueryRewriter<br/>Groq
-    participant FE as FastEmbed CPU
-    participant Q as Qdrant<br/>port 6333
-    participant LLM as llama.cpp / MedGemma<br/>port 8000
+<p align="center"><a href="../../docs/img/context-4.png"><img src="../../docs/img/context-4.png" alt="RAG Query Flow (via FastAPI Backend), diagram" width="880"></a></p>
 
-    UI->>FB: POST /chat {query, mode: "rag"}
-    FB->>QR: Rewrite query (resolve pronouns)
-    QR-->>FB: Rewritten query
-    FB->>FE: embed(query)
-    FE-->>FB: dense vector (768-dim)
-    FB->>Q: search(patient_id, vector)
-    Q-->>FB: top-k matches with toon_content + metadata
-    FB->>FB: Build context string
-    FB->>LLM: POST /v1/chat/completions<br/>{system prompt + context + query}
-    LLM-->>FB: Streaming tokens
-    FB-->>UI: SSE stream {type: "context"|"token"|"done"}
-```
+*Source: [`context-4.mmd`](../../docs/img/context-4.mmd). Click the image for full size.*
 
 ### 5.3 MCP Query Flow
-```mermaid
-sequenceDiagram
-    participant UI as Streamlit UI
-    participant FB as FastAPI Backend<br/>port 8001
-    participant MCP as MCP Server<br/>port 8002
-    participant LG as LangGraph Router<br/>mcps/router.py
-    participant PA as PubMed Adapter
-    participant OF as OpenFDA Adapter
-    participant LLM as llama.cpp / MedGemma
+<p align="center"><a href="../../docs/img/context-5.png"><img src="../../docs/img/context-5.png" alt="MCP Query Flow, diagram" width="880"></a></p>
 
-    UI->>FB: POST /chat {query, mode: "mcp"}
-    FB->>MCP: POST /mcp/query<br/>(direct REST, not migrated to MCP protocol client — ADR-012)
-    MCP->>LG: run_medical_flow(query)
-    LG->>LG: guardrail_node<br/>(block pseudoscience)
-    LG->>LG: classification_node<br/>(LLM: classify A-G, extract entities)
-    LG->>PA: search_pubmed(search_keywords)
-    LG->>OF: get_drug_interactions(drug_name)
-    PA-->>LG: Articles with abstracts
-    OF-->>LG: Drug interaction data
-    LG->>LG: summarizer_node<br/>(optional LLM summarization)
-    LG-->>MCP: RetrievalDataSchema<br/>{classification, entities, raw_data, sources}
-    MCP-->>FB: Raw medical data
-    FB->>LLM: Synthesize response with MCP context
-    LLM-->>FB: Generated answer
-    FB-->>UI: Stream response
-```
+*Source: [`context-5.mmd`](../../docs/img/context-5.mmd). Click the image for full size.*
 
 ---
 
@@ -478,102 +299,9 @@ sequenceDiagram
 
 ## 7. Import Map & Connectivity
 
-```mermaid
-graph TD
-    subgraph "Internal Dependency Graph"
-        CONFIG[src/shared/config.py]
-        DBCLIENTS[src/shared/db_clients.py]
-        MODELS[src/shared/models.py]
-        PREPROC[src/ingestion/preprocessor.py]
-        PATSTATE[src/ingestion/patient_state.py]
-        TOON[src/ingestion/toon.py]
-        INGSVC[src/ingestion/service.py]
-        QUERYUND[src/retrieval/query_understanding.py]
-        INDEX[src/retrieval/indexing.py]
-        CTRET[src/retrieval/context_retrieval.py]
-        HYBRET[src/retrieval/service.py]
-        MGMARAG[src/retrieval/medgemma_rag.py]
-        CLREAS[src/agent/clinical_reasoning.py]
-        AUDITOR[src/agent/auditor.py]
-        LLMCLI[src/agent/llm_client.py]
-        QREWRI[src/agent/query_rewriter.py]
-        OLDWF[src/agent/workflow.py]
-        AGSTATE[src/agent/graph/state.py]
-        AGNODES[src/agent/graph/nodes.py]
-        AGREACT[src/agent/graph/react.py<br/>bounded ReAct loop — ADR-011]
-        AGVERIF[src/agent/graph/verification.py<br/>NLI ClaimVerifier — ADR-009]
-        AGWF[src/agent/graph/workflow.py]
-        MCPCLIENT[src/agent/mcp_client.py<br/>MCPToolManager — protocol client]
-        FAPI[src/api/FastAPI_Backend.py]
-        MGDAPI[src/api/medgemma_rag_api.py]
-        DASH[src/ui/dashboard.py]
-        SRAPP[src/ui/streamlit_rag_app.py]
-        
-        MCPSRV[mcps/main.py]
-        MCPROUT[mcps/router.py]
-        MCPSCH[mcps/schemas.py]
-        MCPCB[mcps/adapters/circuit_breaker.py<br/>ADR-013]
-        PUBA[mcps/adapters/pubmed.py]
-        OFDA[mcps/adapters/openfda.py]
-        MLPA[mcps/adapters/medlineplus.py]
-        RXNA[mcps/adapters/rxnav.py]
-    end
+<p align="center"><a href="../../docs/img/context-6.png"><img src="../../docs/img/context-6.png" alt="Import Map & Connectivity, diagram" width="880"></a></p>
 
-    CONFIG --> DBCLIENTS
-    MODELS --> HYBRET
-    MODELS --> AUDITOR
-    MODELS --> OLDWF
-    DBCLIENTS --> INGSVC
-    DBCLIENTS --> HYBRET
-    DBCLIENTS --> MGMARAG
-    DBCLIENTS --> FAPI
-    DBCLIENTS --> DASH
-    DBCLIENTS --> SRAPP
-    DBCLIENTS --> MGDAPI
-
-    PREPROC --> PATSTATE
-    PREPROC --> INDEX
-    TOON --> INGSVC
-    PATSTATE --> QUERYUND
-    PATSTATE --> CTRET
-    PATSTATE --> INDEX
-    INDEX --> CTRET
-    QUERYUND --> CTRET
-    QUERYUND --> AGNODES
-    CTRET --> CLREAS
-    CLREAS --> AGNODES
-    INGSVC --> HYBRET
-    INGSVC --> MGMARAG
-    INGSVC --> FAPI
-    MGMARAG --> DASH
-    MGMARAG --> SRAPP
-
-    LLMCLI --> OLDWF
-    AUDITOR --> OLDWF
-    QREWRI --> FAPI
-
-    AGSTATE --> AGNODES
-    AGSTATE --> AGWF
-    AGNODES --> AGWF
-    AGNODES --> AGREACT
-    AGNODES --> AGVERIF
-    AGNODES --> MCPCLIENT
-    AGWF --> DASH
-
-    FAPI -.-> |"direct REST, port 8002<br/>not migrated — ADR-012"| MCPSRV
-    MCPCLIENT -.-> |"MCP protocol (SSE), retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest"| MCPSRV
-
-    MCPSRV --> MCPROUT
-    MCPROUT --> PUBA
-    MCPROUT --> OFDA
-    MCPROUT --> MLPA
-    MCPROUT --> MCPCB
-    OFDA --> RXNA
-    MCPROUT --> MCPSCH
-
-    DASH -.-> |HTTP port 8001| FAPI
-    SRAPP -.-> |HTTP port 8001| FAPI
-```
+*Source: [`context-6.dot`](../../docs/img/context-6.dot). Click the image for full size.*
 
 ### Key Connection Rules
 - **`src/` → `mcps/`**: No direct Python imports. `FastAPI_Backend.py`'s `mode=mcp` path uses direct REST (`POST localhost:8002/mcp/query`, not migrated); the Agent Graph (`src/agent/mcp_client.py`) uses the real MCP protocol client over SSE with retry+backoff and a `MCP_TRANSPORT=rest` fallback ([ADR-012](../../docs/adr/012-mcp-protocol-adoption.md)).

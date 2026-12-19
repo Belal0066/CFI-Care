@@ -1,0 +1,21 @@
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.3; ranksep=0.4; compound=true; newrank=true;
+  fontname="Inter";
+  node [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.14,0.09"];
+  edge [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+  "A" [label="query"];
+  "B" [label="guardrail_node"];
+  "C" [label="Block?", fillcolor="#fff6dd", color="#c9a227"];
+  "G" [label="classification: G\nreturn error"];
+  "D" [label="classification_node\nLLM classifies A-G\nextracts entities\noptimizes query"];
+  "E" [label="retriever_node\nroutes to adapters\nPubMed/OpenFDA/MedlinePlus\neach behind own circuit\nbreaker"];
+  "F" [label="summarizer_node\noptional LLM summary"];
+  "H" [label="RetrievalDataSchema"];
+  "A" -> "B";
+  "B" -> "C" [label=" pseudoscience? "];
+  "C" -> "G" [label=" Yes "];
+  "C" -> "D" [label=" No "];
+  "D" -> "E";
+  "E" -> "F";
+  "F" -> "H";
+}

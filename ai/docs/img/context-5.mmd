@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant UI as Streamlit UI
+    participant FB as FastAPI Backend<br/>port 8001
+    participant MCP as MCP Server<br/>port 8002
+    participant LG as LangGraph Router<br/>mcps/router.py
+    participant PA as PubMed Adapter
+    participant OF as OpenFDA Adapter
+    participant LLM as llama.cpp / MedGemma
+
+    UI->>FB: POST /chat {query, mode: "mcp"}
+    FB->>MCP: POST /mcp/query<br/>(MCP protocol client by default; REST fallback, ADR-012)
+    MCP->>LG: run_medical_flow(query)
+    LG->>LG: guardrail_node<br/>(block pseudoscience)
+    LG->>LG: classification_node<br/>(LLM: classify A-G, extract entities)
+    LG->>PA: search_pubmed(search_keywords)
+    LG->>OF: get_drug_interactions(drug_name)
+    PA-->>LG: Articles with abstracts
+    OF-->>LG: Drug interaction data
+    LG->>LG: summarizer_node<br/>(optional LLM summarization)
+    LG-->>MCP: RetrievalDataSchema<br/>{classification, entities, raw_data, sources}
+    MCP-->>FB: Raw medical data
+    FB->>LLM: Synthesize response with MCP context
+    LLM-->>FB: Generated answer
+    FB-->>UI: Stream response
