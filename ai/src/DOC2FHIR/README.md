@@ -6,6 +6,24 @@ System-wide docs spanning both AI subsystems (architecture, failure modes, decis
 
 **Two FHIR-mapping strategies exist; the structured path is the default.** Out of the box (`structured_pipeline_enabled=True`), the LLM's only job is extracting fields into an intermediate schema (explicitly instructed not to produce FHIR); a separate, no-LLM Python step (`fhir_mapper.map_to_fhir`) builds the FHIR resources, and a fail-closed gate holds the job in `NEEDS_REVIEW` when validation could not run or failed, extraction is empty, evidence is ungrounded, a value or date is ambiguous, input was truncated or the structured-output constraint was dropped. Long documents are chunked to fit the model context (`DOC2FHIR_LLM_CONTEXT_TOKENS`, per-request context = `--ctx-size` / `--parallel`). The legacy path, in which the Mapper LLM emits the whole bundle and a repair pass patches it, is still available with `DOC2FHIR_STRUCTURED_PIPELINE_ENABLED=false`; it has no validation gate, truncates long input (and flags it) and is kept for comparison only. The OCR recognition cap is `OPTION3_MAX_NEW_TOKENS` (default 128, unmeasured on real scans). See [`../../docs/adr/004-fhir-mapping-strategy.md`](../../docs/adr/004-fhir-mapping-strategy.md).
 
+## Measured Results
+
+Tested once on 2026-12-13, at frozen commit `e355141` (tag `doc2fhir-eval-freeze-2026-12-13`), on 200 images of 100 synthetic lab reports (100 clean scans, 100 phone photos), on one NVIDIA L4. The pipeline was PaddleOCR-VL-1.5 with PP-DocLayoutV3 for OCR, then Gemma-4 E4B (Q4_K_M, llama.cpp, JSON-schema output, temperature 0) extracting into the intermediate schema, then the deterministic mapper and the review gate.
+
+| | All | Clean scan | Photo |
+|---|---|---|---|
+| Field F1 | **0.855** | 0.926 | 0.783 |
+| Valid FHIR R5 | 200/200 | 100% | 100% |
+| Delivered with a wrong value and no warning | **19 (9.5%)** | 3% | 16% |
+| Held for review | 96 (46 had a real error, 50 were false alarms) | 44% | 52% |
+| Critical values caught | 12 of 16 | 8/8 | 4/8 |
+
+Median 46.4 s per page, 86% of it in the LLM; about $0.013 per page at list price. The review gate does what it is for, but it is not a guarantee: 19 documents with a wrong value got through.
+
+**Open problems found by the test.** The largest cause of wrong values (519 of 906 rows) is the earlier-visit column being read instead of the current one, and the grounding check confirms it, because the number is on the page. It is not fixed. Part of the test set was seen in exploratory runs before the freeze. Noisy scans, born-digital PDFs and the DE/ES/FR/RO locales were not run, so no claim covers them. The reports are synthetic, so nothing here speaks to real documents.
+
+Full report, limits and method: [`../../docs/EVAL_REPORT_2026-12-13.md`](../../docs/EVAL_REPORT_2026-12-13.md).
+
 ## Quick Start
 
 ```bash

@@ -1,6 +1,6 @@
 # Clinical AI System
 
-**A deterministic, citation-backed clinical reasoning copilot** — an agentic RAG system that reasons over longitudinal patient data using hybrid (dense + sparse) vector search, routes between local and internet-sourced evidence via a self-correcting LangGraph agent, and never emits a clinical claim without a traceable source.
+**An agentic RAG system over longitudinal patient records.** It answers a question about one patient from their FHIR data, shows the records each answer was built from, and declines when it cannot find or verify them. It uses hybrid (dense + sparse) vector search, a self-correcting LangGraph agent, and local open models (MedGemma). It routes between the patient's record and internet-sourced drug and literature evidence.
 
 **Status (2026-12-16):** two answer paths exist. The baseline path (hybrid search, then the model writes) is what runs by default. The newer record agent, rag-v2 (`AGENT_V2=1`), answered 79.0% of 200 unseen questions correctly against 38.5% for the baseline on the frozen automatic score. See [Results](#results) and [Honest Status](#honest-status).
 
