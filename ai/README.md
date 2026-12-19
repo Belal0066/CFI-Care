@@ -32,6 +32,11 @@ Most of this repository's value is in the evidence, not the architecture. Each s
 
 No record of another patient appeared in any of the 247 evaluated answers, and 5,000 random patient and search pairs returned no leak.
 
+<p align="center"><a href="docs/img/rag-outcomes.png"><img src="docs/img/rag-outcomes.png" alt="Stacked bars of the 200 unseen questions: baseline 77 correct, 12 wrong without a value, 102 confident wrong, 9 declined; rag-v2 158, 19, 15, 8" width="720"></a></p>
+
+<p align="center"><a href="docs/img/rag-by-kind.png"><img src="docs/img/rag-by-kind.png" alt="Percent correct by question kind, baseline against rag-v2: latest or first value 21 to 75, yes or no 76 to 78, count 42 to 88, other 20 to 100, list 0 to 100" width="720"></a></p>
+
+
 **DOC2FHIR**: 200 images (100 clean scans, 100 phone photos) of 100 synthetic lab reports, run once on 2026-12-13 on one NVIDIA L4.
 
 | | All | Clean scan | Photo |
@@ -44,9 +49,14 @@ No record of another patient appeared in any of the 247 evaluated answers, and 5
 
 Median 46.4 s per page, about $0.013 per page at list price.
 
+<p align="center"><a href="docs/img/doc2fhir-gate.png"><img src="docs/img/doc2fhir-gate.png" alt="Review gate on 200 documents: 85 delivered correct, 19 delivered with a silent error, 46 held with a real error, 50 held as false alarms" width="720"></a></p>
+
+
 **How to read these numbers.** The headline is the automatic score fixed before the test; the reread is reported beside it, never instead of it. The questions are those whose published answer reproduces on our copy of the data, so accuracy on unfiltered questions would be lower. **Neither result is evidence of clinical safety.** The full limits are under [What is not done](#what-is-not-done).
 
 Reports: [`docs/RAG_EVAL_REPORT_2026-12-16.md`](docs/RAG_EVAL_REPORT_2026-12-16.md) · [`docs/EVAL_REPORT_2026-12-13.md`](docs/EVAL_REPORT_2026-12-13.md) · decisions with the measurement behind each: [`docs/RAG_DECISIONS.md`](docs/RAG_DECISIONS.md).
+
+The charts on this page are drawn by [`docs/img/make_charts.py`](docs/img/make_charts.py); every number in it is copied from the two reports above, with the report section named beside it.
 
 ## What the evaluation found
 
@@ -56,6 +66,14 @@ Reports: [`docs/RAG_EVAL_REPORT_2026-12-16.md`](docs/RAG_EVAL_REPORT_2026-12-16.
 4. **Our own answer check refused right answers.** 10 of the 42 remaining misses were a correct reference rejected by the check, an upper bound of 5 points on the frozen score, not a measured gain. It was not loosened afterwards, because the 200 test questions are spent.
 5. **In DOC2FHIR, the grounding check confirmed the wrong value.** 519 of 906 wrong, missing or extra values were the earlier-visit column read instead of the current one. The check passed them because the number was on the page. It tests presence, not position.
 6. **Whole-page OCR error ranked the engines the wrong way round.** On clean scans Tesseract's character error rate is 0.092 against 0.223 for PaddleOCR-VL, yet on the result rows PaddleOCR-VL misses 3.8% of words and Tesseract 11.2%. The metric was mostly measuring footers.
+
+<p align="center"><a href="docs/img/rag-dev-vs-test.png"><img src="docs/img/rag-dev-vs-test.png" alt="Development accuracy rose from 29 percent to 95 percent over three versions, while the unseen test gave 38.5 percent for the baseline and 79.0 percent for rag-v2" width="720"></a></p>
+
+<p align="center"><a href="docs/img/rag-search-study.png"><img src="docs/img/rag-search-study.png" alt="Recall at 5 and all-gold at 5 on 150 development questions for baseline search, planned search, and planned search with each of two rerankers" width="720"></a></p>
+
+<p align="center"><a href="docs/img/doc2fhir-error-causes.png"><img src="docs/img/doc2fhir-error-causes.png" alt="The 906 wrong, missing or extra DOC2FHIR values by cause, led by 519 where an earlier-date column was read" width="720"></a></p>
+
+<p align="center"><a href="docs/img/doc2fhir-ocr-regions.png"><img src="docs/img/doc2fhir-ocr-regions.png" alt="Share of printed words missing from OCR text by page region, PaddleOCR-VL against Tesseract, for clean scans and phone photos" width="720"></a></p>
 
 ## What is not done
 

@@ -83,6 +83,8 @@ The critical-value counts are small (8 per condition): read them as counts, not 
 | Held for review | 46 (caught) | 50 (false alarm) |
 | Delivered | **19 (silent error)** | 85 (clean) |
 
+<p align="center"><a href="img/doc2fhir-gate.png"><img src="img/doc2fhir-gate.png" alt="Review gate on 200 documents: 85 delivered correct, 19 delivered with a silent error, 46 held with a real error, 50 held as false alarms" width="720"></a></p>
+
 Why documents were held (a document can have several reasons): patient name not found in the document 51 (25 false alarms), ungrounded items 46 (15), ambiguous date 25 (19), other 10 (3), low-confidence extraction 4 (4).
 
 ### 4.3 OCR baseline: Tesseract 5.3.4, default settings, same pages
@@ -114,6 +116,8 @@ Why documents were held (a document can have several reasons): patient name not 
 - Tesseract ran on the Studio's 4-core CPU. It was restarted partway with a different thread setting, so **its speed is not reported**.
 - Reproduce: `ai/eval-data/analysis/ocr_regions.py` (output `~/cfi/runs/ocr_norm_comparison.json`).
 
+<p align="center"><a href="img/doc2fhir-ocr-regions.png"><img src="img/doc2fhir-ocr-regions.png" alt="Share of printed words missing from OCR text by page region, PaddleOCR-VL against Tesseract, for clean scans and phone photos" width="720"></a></p>
+
 ### 4.4 Recall by hard case (lowest first)
 
 `censored_value` 0.32 (96 rows), `unit_change_between_dates` 0.43 (28), `footnote_method_change` 0.64 (22), `ambiguous_name` 0.68 (68), `calculated` 0.76 (412), `critical_value` 0.81 (16), `missing_unit` 0.82 (40), rows with no hard case 0.86 (4,572), `pct_abs_differential` 0.88 (580), `comment_in_value` 0.90 (10), `split_table` 0.93 (92).
@@ -141,6 +145,8 @@ Each error row was given one cause by `analyze.py` (read-only; mirrors the score
 (Unit rows overlap with value rows; the table counts error rows per cause.)
 
 - **About 75% of the value errors start in the LLM step or the schema it fills** (683 of 906): earlier-date column 519, skipped rows 67, censored values 57, a number taken from a header, footnote or range 25, misread values 8, invented values 4, and rows emitted without a value 3. Of the rest, 169 start in the OCR, 53 in code mapping, and 1 has no clear cause.
+<p align="center"><a href="img/doc2fhir-error-causes.png"><img src="img/doc2fhir-error-causes.png" alt="The 906 wrong, missing or extra DOC2FHIR values by cause, led by 519 where an earlier-date column was read" width="720"></a></p>
+
 - **The earlier-date column alone is 57%.** Many labs print today's results next to the previous visits'. The extractor takes the first number after the test name, which is the oldest column. The grounding check (added in `acda5c7`) accepts "the first number after the name" too, so it confirms the wrong value. Example: `lrc-1-03454`, both scan and photo delivered with 24 of 25 values from an older visit, 6 of them changing between normal and abnormal (WBC 10.7 delivered as 12.9, flagged High).
 - **Photos fail differently:** OCR-side causes (dropped values, misread names and values) are almost all on photos.
 - **But most of the photo gap is not values the OCR lost.** The OCR lost at most 3.3% of current photo values (section 4.3), while photo F1 is 0.783 against 0.926 for scans; the earlier-date column alone has 394 photo rows against 125 scan rows. The rest of the gap arises in extraction, or in table structure the value-presence check cannot see (a value present but on the wrong row or column). Either way it argues for the LLM-stage fixes before photo preprocessing.

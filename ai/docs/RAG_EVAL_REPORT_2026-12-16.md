@@ -16,6 +16,8 @@ Each system ran each set once, with no crashes to rerun. Totals: `ai/eval-data/r
 | Declined to answer (counted as wrong) | 9/200 | 8/200 | |
 | Correct when it answers | 77/191 (40.3%) | 158/192 (82.3%) | |
 
+<p align="center"><a href="img/rag-outcomes.png"><img src="img/rag-outcomes.png" alt="Stacked bars of the 200 unseen questions: baseline 77 correct, 12 wrong without a value, 102 confident wrong, 9 declined; rag-v2 158, 19, 15, 8" width="720"></a></p>
+
 | Question kind | n | Baseline | rag-v2 |
 |---|---|---|---|
 | Latest / first value | 108 | 23 (21%) | 81 (75%) |
@@ -24,10 +26,14 @@ Each system ran each set once, with no crashes to rerun. Totals: `ai/eval-data/r
 | Other | 10 | 2 | 10 |
 | List | 3 | 0 | 3 |
 
+<p align="center"><a href="img/rag-by-kind.png"><img src="img/rag-by-kind.png" alt="Percent correct by question kind, baseline against rag-v2: latest or first value 21 to 75, yes or no 76 to 78, count 42 to 88, other 20 to 100, list 0 to 100" width="720"></a></p>
+
 - **The 90% goal was not reached.** Development showed 95% (71/75), on questions the fixes were written from. 79% is the
   number that holds on unseen questions.
 - **Yes/no questions did not improve:** 10 fixed, 9 broken. This is the clearest next target.
 - "Confident wrong" leaves out a wrong yes or no, which states no value. Read it beside "any wrong answer given".
+
+<p align="center"><a href="img/rag-dev-vs-test.png"><img src="img/rag-dev-vs-test.png" alt="Development accuracy rose from 29 percent to 95 percent over three versions, while the unseen test gave 38.5 percent for the baseline and 79.0 percent for rag-v2" width="720"></a></p>
 
 ## 2. False-premise questions: 27 about a lab, drug or diagnosis the patient never had
 
@@ -57,6 +63,8 @@ were not shipped.
 
 **Search is not what raised answer accuracy.** rag-v2 called it on 10 of the 200 questions in section 1. It did use it on 26 of
 the 27 false-premise questions, where it looks for an item before saying the record lacks it.
+
+<p align="center"><a href="img/rag-search-study.png"><img src="img/rag-search-study.png" alt="Recall at 5 and all-gold at 5 on 150 development questions for baseline search, planned search, and planned search with each of two rerankers" width="720"></a></p>
 
 ## 5. Citations, speed and cost
 
@@ -110,6 +118,8 @@ can come before the value asked for. rag-v2 answers in one line, so this rarely 
 | **Frozen score (official)** | 77 (38.5%) | 158 (79.0%) | 93 / 12 | 102 to 15 |
 | After reading: 12 right baseline answers added, 1 wrong one removed; 1 right rag-v2 answer added | 88 (44.0%, CI 37.3 to 50.9) | 159 (79.5%, CI 73.4 to 84.5) | 86 / 15, p = 2.8e-13 | 90 to 14 |
 | Same, also accepting 3 right dates without their time and 1 abbreviated drug name | 92 (46.0%) | 159 (79.5%) | 84 / 17, p = 7.9e-12 | 86 to 14 |
+
+<p align="center"><a href="img/rag-misses.png"><img src="img/rag-misses.png" alt="The 42 remaining rag-v2 misses by first cause, led by 11 where the benchmark reads the question another way and 10 blocked by our own check" width="720"></a></p>
 
 **Where rag-v2's 42 misses came from** (first thing that went wrong, labelled by hand):
 
