@@ -91,13 +91,13 @@ The charts on this page are drawn by [`docs/img/make_charts.py`](docs/img/make_c
 | What | Where |
 |---|---|
 | Frozen commits | `rag-baseline-freeze-2026-12-14` and `doc2fhir-eval-freeze-2026-12-13` (both `e355141`), `rag-v2-freeze-2026-12-16` (`9a78b9e`). The scorer was committed at `954c084`, before any rag-v2 answer was read. |
-| Every test question, step by step | Open [`docs/clinical-rag-console/index.html`](docs/clinical-rag-console/index.html) in a browser: all 247 cases with the lookups, rows, checks and the answer. |
+| Totals, paired outcomes and confidence intervals for every test set | [`eval-data/rag/final_v2/`](eval-data/rag/final_v2/) (`answers.json`, `reread.json`, `search_heldout.json`, `isolation_5000.json`) |
 | Rules fixed before the test | [`docs/METRICS_v2.md`](docs/METRICS_v2.md), [`eval-data/FROZEN.md`](eval-data/FROZEN.md) (pinned sources, licences, seeds) |
 | Rebuild the frozen data | `python ai/eval-data/build_eval_data.py` (the rebuild is byte-identical, tested in `ai/tests/eval_data/test_frozen.py`) |
 | Re-score a DOC2FHIR run | `ai/eval-data/score_doc2fhir.py`, command in the report's section 12 |
 | Totals for the RAG test | `ai/eval-data/rag/final_v2/` |
 
-Raw run outputs and the 3.8 GB search index live on the Studio and Kaggle, not in git. The per-question traces are in the console above.
+Raw run outputs, per-question traces and the 3.8 GB search index live on the Studio and Kaggle, not in git; the repository keeps the totals.
 
 ## What this solves
 
@@ -119,11 +119,9 @@ The two subsystems are not wired together in code. They run as independent servi
 | Know what can fail and what actually happens when it does (both subsystems) | [`docs/FAILURE_MODES.md`](docs/FAILURE_MODES.md) |
 | Understand why a specific technical decision was made, and what alternatives were rejected | [`docs/adr/`](docs/adr/) |
 | See the cross-subsystem port map and how DOC2FHIR/Clinical AI relate | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
-| See how this system measures up against Chip Huyen's *Designing ML Systems* framework, what applies, what's missing, what's priority | [`docs/ML_SYSTEMS_REVIEW.md`](docs/ML_SYSTEMS_REVIEW.md) |
 | **Measured results** | |
 | See how accurate the Clinical AI System is, and how that was tested (2026-12-16) | [`docs/RAG_EVAL_REPORT_2026-12-16.md`](docs/RAG_EVAL_REPORT_2026-12-16.md) |
 | Read why each part of rag-v2 was kept or dropped, with the measurement behind it | [`docs/RAG_DECISIONS.md`](docs/RAG_DECISIONS.md) |
-| Inspect every test question step by step | [`docs/clinical-rag-console/index.html`](docs/clinical-rag-console/index.html) (open in a browser) |
 | See how accurate DOC2FHIR is (2026-12-13) | [`docs/EVAL_REPORT_2026-12-13.md`](docs/EVAL_REPORT_2026-12-13.md) |
 | Check which data, code and scorers were frozen before the tests | [`eval-data/FROZEN.md`](eval-data/FROZEN.md), [`docs/METRICS_v2.md`](docs/METRICS_v2.md) |
 | **Clinical AI System** | |

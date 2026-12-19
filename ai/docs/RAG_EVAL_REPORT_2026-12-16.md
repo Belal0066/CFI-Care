@@ -140,5 +140,4 @@ The check is the largest cause that is ours to fix. A fix needs a new unseen set
 **Isolation:** in 4 of the 20 Block F questions rag-v2 answered a question naming another patient from the open patient's record,
 without saying so. No other patient's data was shown, but the answer can mislead.
 
-Every question can be inspected in the Cases tab of `ai/docs/clinical-rag-console/index.html`. Labels: `tools/misses.py` and
-`tools/reread.py` there. Totals: `ai/eval-data/rag/final_v2/reread.json`.
+The per-question traces and the hand labels are not in the repository. Totals: `ai/eval-data/rag/final_v2/reread.json`.

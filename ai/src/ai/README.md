@@ -72,7 +72,7 @@ Tested once on 2026-12-16 on 200 unseen FHIRPath-QA questions over 100 de-identi
 
 Search on its own was tested separately: recall@5 rose from 0.418 to 0.584 on 143 held-out questions. Search is not what raised answer accuracy.
 
-Full report, limits and what may be claimed: [`../../docs/RAG_EVAL_REPORT_2026-12-16.md`](../../docs/RAG_EVAL_REPORT_2026-12-16.md). Every question, step by step: [`../../docs/clinical-rag-console/index.html`](../../docs/clinical-rag-console/index.html).
+Full report, limits and what may be claimed: [`../../docs/RAG_EVAL_REPORT_2026-12-16.md`](../../docs/RAG_EVAL_REPORT_2026-12-16.md).
 
 **Older numbers, superseded.** The reports in [`results/`](results/) from June 2026 (faithfulness 1.000, hallucination 0.000, recall@10 1.000) came from a 10-document corpus. They do not show how the system performs and should not be quoted.
 
