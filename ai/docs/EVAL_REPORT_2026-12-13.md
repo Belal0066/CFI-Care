@@ -3,7 +3,6 @@
 **Scope:** DOC2FHIR held-out test (lab report images to FHIR R5) and the Clinical RAG index build.
 **Status:** final for this session. Every number below was measured in the runs named here. Anything not measured is marked UNMEASURED.
 **Code under test:** branch `ai-eval-v1`, commit `e355141`, tag `doc2fhir-eval-freeze-2026-12-13`.
-**Companion documents:** `doc2fhir-engineering-upgrades.md` (root causes and proposed fixes, for review), the debug console (`doc2fhir_debug/index.html`, built from the same run).
 
 ---
 
@@ -208,7 +207,7 @@ These would need choosing on dev data and confirming on a fresh test set before 
 
 ## 9. Defects found during the evaluation
 
-Numbered as in `doc2fhir-engineering-upgrades.md`, section 5. The earlier-date column is a failure cause, not a code defect: it is cause 3.1 in that document.
+The earlier-date column is a failure cause, not a code defect (section 5.1).
 
 | ID | Defect | Seen as |
 |---|---|---|
@@ -223,7 +222,7 @@ None of these is fixed; the code stays frozen at `e355141` for this report.
 
 ## 10. Remaining issues, in priority order
 
-1. Failure cause 3.1, the earlier-date column: the largest single cause and the main source of silent errors on clean scans.
+1. The earlier-date column (section 5.1): the largest single cause and the main source of silent errors on clean scans.
 2. Silent errors on photos (16%) and critical values on photos (4/8).
 3. Censored values ("< 0.5", "> 90") have no place in the schema: recall 0.32.
 4. Units not written as UCUM, and no units on reference ranges (D3).
@@ -231,8 +230,6 @@ None of these is fixed; the code stays frozen at `e355141` for this report.
 6. The review gate: 50 false alarms out of 96 holds, and a confidence signal that is always 1.0.
 7. The post-delivery exception (D1) and the Binary content type (D2).
 8. Not yet measured: noisy scans, PDFs, the locale set, and concurrency. The Clinical RAG evaluation followed on 2026-12-16.
-
-Proposed fixes and their reasoning: `doc2fhir-engineering-upgrades.md`.
 
 ## 11. What the evidence supports
 
