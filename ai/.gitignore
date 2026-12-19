@@ -96,3 +96,8 @@ eval-data/_raw/
 # Local status dashboard (not part of the project)
 ops/cv_dashboard.py
 ops/cv_dashboard.html
+
+# Internal onboarding and demo material (not part of the project docs)
+docs/INTERN_ROADMAP.md
+docs/ENGINEERING_DEMO_WALKTHROUGH.md
+docs/ENGINEERING_DEMO_WALKTHROUGH_DOC2FHIR.md
