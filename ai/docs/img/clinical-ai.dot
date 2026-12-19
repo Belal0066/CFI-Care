@@ -1,0 +1,45 @@
+// Clinical AI System request path. Render: dot -Tpng -Gdpi=150 clinical-ai.dot -o clinical-ai.png
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.45; ranksep=0.5; newrank=true;
+  fontname="Inter"; fontsize=10.5; fontcolor="#5b6570"; labelloc=b;
+  label="Search: Qdrant :6333 (dense + sparse).  Model: local llama.cpp :8000 (MedGemma); a remote GPU is opt-in.\nBlue: what the caller gets.  Yellow: checks that can refuse.";
+  node  [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.16,0.1"];
+  edge  [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+
+  client [label="Clinician (dashboard or API client)", fillcolor="#ffffff"];
+  api    [label="FastAPI  :8001\n/chat needs a patient_id (422 without one)"];
+  route  [label="classify, then route_intent\nwhat evidence does the question need?", fillcolor="#fff6dd", color="#c9a227"];
+
+  subgraph cluster_base {
+    label="Baseline path (the default)"; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333"; labelloc=t; labeljust=r;
+    retrieve [label="rag_retrieve\nhybrid search over this\npatient's records only"];
+    reason   [label="reason\ndeterministic,\ncited claims"];
+    generate [label="generate\nthe model phrases\nthe answer"];
+    audit    [label="audit_claims\ncited rows must exist;\nretry up to 2, else decline", fillcolor="#fff6dd", color="#c9a227"];
+    retrieve -> reason -> generate -> audit;
+  }
+
+  subgraph cluster_v2 {
+    label="rag-v2 (opt-in: AGENT_V2=1)"; style="rounded,filled"; fillcolor="#eef7f1"; color="#4c9a6a"; fontsize=11; fontcolor="#333333"; labelloc=t; labeljust=r;
+    agent [label="record_agent\nup to 4 rounds of typed lookups\n(get_values, exists, list_events,\npatient_info, search_records)\non this patient's event table", fillcolor="#ffffff"];
+    check [label="code check\nthe model's reference\nis compared with the rows", fillcolor="#fff6dd", color="#c9a227"];
+    write [label="code writes the answer\nthe value is copied\nfrom the row", fillcolor="#ffffff"];
+    agent -> check -> write;
+  }
+
+  subgraph cluster_out {
+    label="Outside evidence"; style="rounded,dashed"; color="#8a94a0"; fontsize=11; fontcolor="#333333"; labelloc=t; labeljust=l;
+    mcp [label="mcp_search\nMedMCP  :8002\nPubMed, openFDA,\nMedlinePlus, RxNav"];
+    viz [label="visualize\nVizMCP  :8002\n(charts)"];
+  }
+
+  answer [label="Answer with the records it was built from, or a decline", fillcolor="#ffffff", penwidth=1.8, color="#2f6f9f"];
+
+  client -> api -> route;
+  route -> retrieve [label=" record question"];
+  route -> agent [label=" record question,\n AGENT_V2=1", style=dashed];
+  route -> mcp [label=" needs only\n outside evidence"];
+  route -> viz [label=" chart"];
+  mcp -> generate; viz -> generate;
+  audit -> answer; write -> answer;
+}

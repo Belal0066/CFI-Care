@@ -155,35 +155,6 @@ Where patient-related data can leave the deployment's own infrastructure. Everyt
 
 **What is guaranteed:** no patient data or question text goes to Groq by default. Having `GROQ_API_KEY` set is not enough: each path also needs its own flag, and tests fail if one is called without it. PubMed, openFDA and RxNav receive drug and condition search terms whenever MedMCP is used.
 
-## Critical Path
-
-The minimum execution path for a successful request, per subsystem, everything else is an optional branch.
-
-**Clinical AI System:**
-```
-/chat request
-  → classify → route_intent → rag_retrieve → reason → generate → audit_claims (pass) → compute_confidence → response
-```
-Optional branches off that path:
-```
-                    ┌→ retry_retrieval / reformulate_query / handle_insufficient_evidence  (retrieval loop, at most one retry)
-route_intent ───────┼→ mcp_search  (external evidence, optional bounded ReAct sub-loop)
-  / rag_retrieve     └→ visualize  (chart generation)
-
-audit_claims ───────┬→ generate  (corrective retry, ≤2)
-                     └→ abstain   (retries exhausted, fail-closed exit)
-```
-
-**DOC2FHIR (default path):**
-```
-Gateway → OCR → classify → extract (LLM, intermediate schema only) → deterministic FHIR mapping → validate ─┬→ downstream delivery
-                                                                                                          └→ NEEDS_REVIEW (held) → manual approve-and-deliver
-```
-Legacy branch (`DOC2FHIR_STRUCTURED_PIPELINE_ENABLED=false`), kept for comparison. It has no review gate:
-```
-POST document → Gateway → OCR (GPU lock) → Mapper, LLM-direct FHIR generation (GPU lock) → downstream delivery (Node.js) → COMPLETED
-```
-
 ## Container Contracts
 
 The edges that matter most, with their actual protocol, contract, and resilience policy, not just "calls." Full connection tables live in [`src/ai/API.md`](src/ai/API.md) and [`src/ai/docs/component_diagram.md`](src/ai/docs/component_diagram.md) (Clinical AI System) and [`src/DOC2FHIR/DOC2FHIR_AI_Context.md`](src/DOC2FHIR/DOC2FHIR_AI_Context.md) (DOC2FHIR).
@@ -206,56 +177,9 @@ Scanned medical reports (PDF) → OCR → structured extraction → FHIR mapping
 
 The pipeline has two mutually exclusive Mapper paths, selected by `DOC2FHIR_STRUCTURED_PIPELINE_ENABLED` (default on: the structured path), shown below. Both GPU-bound stages (OCR, Mapper) share a single concurrency-1 lock. On the structured path, a low-confidence extraction or a failed FHIR validation now holds the job for manual review instead of delivering it ([ADR-014](docs/adr/014-fail-closed-review-gate-doc2fhir.md)), and each extracted field's evidence is grounded to a real page location instead of an unpopulated bbox ([ADR-015](docs/adr/015-evidence-page-grounding-doc2fhir.md)).
 
-```mermaid
-flowchart TB
-    subgraph HOST["DOC2FHIR Host"]
-        style HOST fill:#1a1a2e,color:#fff,stroke:#16213e
+<p align="center"><img src="docs/img/doc2fhir.png" alt="DOC2FHIR job path: upload, OCR, classify, LLM extraction into an intermediate schema, deterministic FHIR mapping, validation, then delivery or a hold for review; the legacy LLM-written-bundle path is dashed" width="560"></p>
 
-        CLIENT["Client"]
-
-        subgraph APILayer["API Layer"]
-            style APILayer fill:#16213e,color:#fff
-            GW["Gateway (FastAPI orchestrator)<br/>port 8001"]
-        end
-
-        subgraph GPU["GPU-bound Stages, serialized"]
-            style GPU fill:#1a1a4e,color:#fff
-            LOCK{{"asyncio.Semaphore(1)<br/>gpu_max_concurrency=1<br/>5s acquire timeout"}}
-            OCR["OCR Wrapper<br/>port 7862"]
-            VLLM[("vLLM: PaddleOCR-VL-1.5-0.9B<br/>port 8118")]
-
-            subgraph MapperChoice["Mapper, path selected by<br/>DOC2FHIR_STRUCTURED_PIPELINE_ENABLED"]
-                style MapperChoice fill:#2d1a3e,color:#fff,stroke:#4a1a6e
-                DEFAULT["Legacy (flag=false):<br/>LLM direct FHIR generation<br/>llama.cpp Gemma-4 GGUF, port 8070<br/>+ regex/structural repair"]
-                CLS["DocumentTypeClassifier<br/>(default path)"]
-                STRUCTEX["StructuredExtractor (LLM)<br/>intermediate schema, not FHIR"]
-                MAP["fhir_mapper.map_to_fhir<br/>deterministic, hardcoded LOINC table<br/>evidence grounded to real OCR bbox"]
-                VAL{{"FhirValidator +<br/>low-confidence check<br/>fail-closed gate"}}
-                CLS --> STRUCTEX --> MAP --> VAL
-            end
-        end
-
-        subgraph Delivery["Delivery"]
-            style Delivery fill:#0d1b3e,color:#fff
-            NODEJS[("Node.js downstream<br/>default, downstream_type=nodejs")]
-            HAPIOPT[("HAPI FHIR<br/>opt-in, manual push-to-hapi")]
-            REVIEW[("NEEDS_REVIEW<br/>bundle held, not delivered<br/>manual approve-and-deliver")]
-        end
-    end
-
-    CLIENT -->|"POST document"| GW
-    GW -->|"multipart, 300s, 3 retries"| OCR
-    OCR --> VLLM
-    OCR -. holds .-> LOCK
-    GW -->|"default"| CLS
-    GW -.->|"legacy flag, 600s, 2 retries"| DEFAULT
-    DEFAULT -. holds .-> LOCK
-    DEFAULT -.-> NODEJS
-    VAL -->|"pass"| NODEJS
-    VAL -.->|"low confidence or<br/>failed validation"| REVIEW
-    GW -.->|"fallback only, manual call"| HAPIOPT
-    CLIENT -->|"poll GET /status, /result"| GW
-```
+*Source: [`docs/img/doc2fhir.dot`](docs/img/doc2fhir.dot).*
 
 - **Start here:** [src/DOC2FHIR/README.md](src/DOC2FHIR/README.md)
 - **API contract:** [src/DOC2FHIR/DocOnFHIR_API_Spec.md](src/DOC2FHIR/DocOnFHIR_API_Spec.md)
@@ -266,89 +190,13 @@ flowchart TB
 
 Deterministic, citation-backed clinical reasoning over longitudinal patient data, built on hybrid (dense + sparse) vector search over Qdrant, routed by a self-correcting LangGraph agent.
 
-This diagram shows the baseline path, which is what runs unless `AGENT_V2=1` is set. With it, `route_intent` sends record questions to a single `record_agent` node that replaces retrieve, reason, generate and audit: the model calls typed lookups on one patient's event table, points to the rows that answer the question, and code checks those rows and writes the answer. See [`docs/RAG_DECISIONS.md`](docs/RAG_DECISIONS.md).
+The diagram shows both record paths. The baseline path runs unless `AGENT_V2=1` is set. With it, `route_intent` sends record questions to a single `record_agent` node that replaces retrieve, reason, generate and audit: the model calls typed lookups on one patient's event table, points to the rows that answer the question, and code checks those rows and writes the answer. See [`docs/RAG_DECISIONS.md`](docs/RAG_DECISIONS.md).
 
 See [`src/ai/docs/component_diagram.md`](src/ai/docs/component_diagram.md) for the full deployment/config reference, and [`docs/adr/`](docs/adr/) (008–015) for the design rationale behind each mechanism below.
 
-```mermaid
-graph TB
-    subgraph BWS["BWS Cloud GPU (System Host)"]
-        style BWS fill:#1a1a2e,color:#fff,stroke:#16213e
+<p align="center"><img src="docs/img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline record path (retrieve, reason, generate, audit), the opt-in rag-v2 record agent (typed lookups, code check, code-written answer), or outside evidence through MCP" width="700"></p>
 
-        subgraph UI["Frontend Layer"]
-            style UI fill:#0f3460,color:#fff
-            DASH["Streamlit dashboard.py<br/>port 8511"]
-        end
-
-        subgraph API["API Layer"]
-            style API fill:#16213e,color:#fff
-            FB["FastAPI Backend<br/>port 8001<br/>/chat (patient_id-scoped) /health /ingest"]
-        end
-
-        subgraph Agent["LangGraph Agent, workflow.py"]
-            style Agent fill:#1a1a4e,color:#fff
-            CLASSIFY["classify<br/>regex IntentClassifier"]
-            ROUTE{{"route_intent<br/>chart request → visualize<br/>needs only outside evidence → mcp_search<br/>everything else → the record"}}
-            RAG["rag_retrieve<br/>HybridRetriever (Qdrant)"]
-            RETRY["retry_retrieval<br/>relaxed threshold, bounded x1<br/>(when the graded evaluator is off)"]
-            REFORM["reformulate_query<br/>model-controlled rewrite<br/>[graded_retrieval_evaluator_enabled, on by default]"]
-            INSUFF["handle_insufficient_evidence<br/>→ mcp_search or abstain"]
-            REASON["reason<br/>ClinicalReasoner<br/>deterministic, cited claims"]
-            MCPCALL["mcp_search<br/>single call by default;<br/>bounded ReAct loop (max 3) if<br/>mcp_react_loop_enabled"]
-            VIZ["visualize"]
-            GEN["generate<br/>LLM phrasing only"]
-            AUDIT{{"audit_claims<br/>tier 1: source_node_ids exist (always on)<br/>tier 2: NLI entailment [off by default]<br/>max 2 retries"}}
-            ABSTAIN["abstain<br/>fail-closed: exhausted retries or<br/>no relevant patient data"]
-            CONF["compute_confidence → END"]
-
-            CLASSIFY --> ROUTE
-            ROUTE --> RAG
-            RAG -->|"sufficient"| REASON
-            RAG -.->|"insufficient, evaluator off"| RETRY --> RAG
-            RAG -.->|"ambiguous"| REFORM --> RAG
-            RAG -.->|"insufficient"| INSUFF -.-> MCPCALL
-            INSUFF -.-> ABSTAIN
-            REASON --> GEN
-            ROUTE --> MCPCALL --> GEN
-            ROUTE --> VIZ --> GEN
-            REASON -.->|"needs_drug_check"| MCPCALL
-            GEN --> AUDIT
-            AUDIT -.->|"claim fails, retry ≤2"| GEN
-            AUDIT -.->|"retries exhausted"| ABSTAIN --> CONF
-            AUDIT --> CONF
-        end
-
-        subgraph Storage["Storage Layer"]
-            style Storage fill:#0d1b3e,color:#fff
-            QD[("Qdrant<br/>port 6333<br/>dense bge-base + sparse SPLADE, RRF")]
-        end
-
-        subgraph MCPServer["Medical MCP Server, mcps/main.py, port 8002"]
-            style MCPServer fill:#16213e,color:#fff
-            MEDMCP["get_medical_data (MedMCP)<br/>PubMed / OpenFDA / MedlinePlus / RxNav<br/>circuit breaker per source"]
-            VIZMCP["render_clinical_viz (VizMCP)<br/>rule-based normalize + matplotlib/seaborn"]
-        end
-
-        subgraph LocalLLM["Local LLM Backend"]
-            style LocalLLM fill:#2d1a3e,color:#fff,stroke:#4a1a6e
-            LOC["llama.cpp / MedGemma 4B (Q6_K)<br/>port 8000<br/>default, see ADR-008"]
-        end
-
-        DASH -->|"in-process invoke"| CLASSIFY
-        FB -->|"/chat request"| CLASSIFY
-        RAG --> QD
-        MCPCALL -->|"MCP protocol (SSE), retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest"| MEDMCP
-        VIZ -->|"MCP protocol (SSE)<br/>REST fallback"| VIZMCP
-        GEN -->|"HTTP POST /v1/chat/completions"| LOC
-    end
-
-    subgraph LAI["Lightning AI (GPU Cloud)"]
-        style LAI fill:#1a3a1a,color:#fff,stroke:#2d5a2d
-        LLM["SGLang / MedGemma 27B<br/>128k context, opt-in, see ADR-008"]
-    end
-
-    GEN -.->|"WAN, when llm_backend=lightning"| LLM
-```
+*Source: [`docs/img/clinical-ai.dot`](docs/img/clinical-ai.dot).*
 
 `patient_id` threads from `/chat` through to retrieval, and a request without one is refused (see [System Invariants](#system-invariants)). MCP calls go through a real protocol client with retry+backoff by default ([ADR-012](docs/adr/012-mcp-protocol-adoption.md)); the direct-HTTP path is kept only as an explicit, flagged fallback. The semantic (NLI) evidence-verification tier ships off by default; the graded retrieval evaluator is on, with one retry at most ([ADR-009](docs/adr/009-two-tier-evidence-verification.md), [ADR-010](docs/adr/010-graded-retrieval-evaluator.md)). See [`src/ai/context.md`](src/ai/context.md) for further detail.
 

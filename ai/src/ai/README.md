@@ -25,47 +25,13 @@ Naive RAG over clinical records fails in two specific ways: it retrieves documen
 
 ## Architecture
 
-```mermaid
-graph TD
-    Clinician([Clinician]) <--> Dashboard[Streamlit Dashboard]
-    Dashboard <--> FastAPI["FastAPI Backend :8001<br/>(patient_id-scoped)"]
+<p align="center"><img src="../../docs/img/clinical-ai.png" alt="Clinical AI System request path: classify and route, then the baseline record path (retrieve, reason, generate, audit), the opt-in rag-v2 record agent (typed lookups, code check, code-written answer), or outside evidence through MCP" width="700"></p>
 
-    FastAPI --> LGA{LangGraph Agent}
-    LGA --> IC[Intent Classifier — regex]
-    IC --> RLogic{route_intent<br/>chart request → visualize<br/>needs only outside evidence → MCP<br/>everything else → the record}
+*Source: [`../../docs/img/clinical-ai.dot`](../../docs/img/clinical-ai.dot). The baseline path is the default; rag-v2 needs `AGENT_V2=1`.*
 
-    RLogic -- "patient-context intent" --> RPC[rag_retrieve]
-    RLogic -- "general/drug-safety intent,<br/>or is_mcp_query" --> MCP[MCPToolManager<br/>MCP protocol, retry+backoff<br/>REST fallback: MCP_TRANSPORT=rest]
-    RLogic -- "visualization intent" --> Viz[visualize]
+**Ingestion:** patient JSON or FHIR R4 goes through `ClinicalPreprocessor` and `DocumentChunker`, is embedded (bge-base-en-v1.5 dense, SPLADE sparse) into Qdrant, and `PatientStateCompiler` builds the immutable `PatientState`. `HybridRetriever` (Qdrant, rank fusion) is the primary retriever; if it raises, `ContextRetriever` answers from the in-memory `PatientState` instead.
 
-    subgraph Ingestion
-        JSON[Patient JSON / FHIR R4] --> Preproc[ClinicalPreprocessor]
-        Preproc --> Chunk[DocumentChunker]
-        Chunk --> Embed["Embed: bge-base-en-v1.5 (dense)<br/>+ SPLADE PP (sparse)"]
-        Embed --> Qdrant[(Qdrant)]
-        Preproc --> PSC[PatientStateCompiler] --> PS[(Immutable PatientState)]
-    end
-
-    RPC -- "primary" --> HR[HybridRetriever<br/>Qdrant dense+sparse+RRF]
-    RPC -- "fallback, on exception" --> CTX[ContextRetriever<br/>in-memory, intent-strategy]
-    RPC -.-> RGate{{"adaptive retry<br/>default: relaxed threshold, x1<br/>graded reformulate/abstain: off by default"}}
-    Qdrant <--> HR
-    PS --> CTX
-    HR --> Reason[ClinicalReasoner<br/>bounded, cited reasoning]
-    CTX --> Reason
-
-    MCP <--> MCPServer["Medical MCP Server :8002<br/>get_medical_data (MedMCP): PubMed/OpenFDA/MedlinePlus/RxNav,<br/>circuit breaker per source<br/>render_clinical_viz (VizMCP)"]
-
-    Reason --> Gen[generate_response]
-    MCPServer --> Gen
-    Viz --> Gen
-    Gen --> Audit["audit_claims<br/>tier 1: citation IDs exist (always on)<br/>tier 2: NLI entailment (off by default)"]
-    Audit -- failed, retries < 2 --> Gen
-    Audit -- passed --> Response([Cited response])
-    Audit -- retries exhausted --> Abstain([Fail-closed abstention]) --> Response
-```
-
-Full annotated diagrams (including the LangGraph state machine with its confidence-gated routing, adaptive retry, and bounded ReAct loop) live in [`docs/diagrams/LangGraph-Agent-Workflow.mmd`](docs/diagrams/LangGraph-Agent-Workflow.mmd). Design rationale: [`../../docs/adr/`](../../docs/adr/) (008–013). Cross-subsystem port map: [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md).
+Full annotated diagrams (including the LangGraph state machine with its adaptive retry and bounded ReAct loop) live in [`docs/diagrams/LangGraph-Agent-Workflow.mmd`](docs/diagrams/LangGraph-Agent-Workflow.mmd). Design rationale: [`../../docs/adr/`](../../docs/adr/) (008–013). Cross-subsystem port map: [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md).
 
 ## Honest Status
 

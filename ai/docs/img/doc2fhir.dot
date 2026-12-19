@@ -1,0 +1,29 @@
+// DOC2FHIR job path. Render: dot -Tpng -Gdpi=150 doc2fhir.dot -o doc2fhir.png
+digraph G {
+  rankdir=TB; bgcolor="white"; pad=0.3; nodesep=0.5; ranksep=0.42; newrank=true;
+  fontname="Inter"; fontsize=10.5; fontcolor="#5b6570"; labelloc=b;
+  label="GPU stages (OCR and the LLM steps) share one lock, so only one runs at a time.\nYellow: the check that decides.  Red: held for a person.  Dashed: legacy or opt-in.";
+  node  [shape=box, style="rounded,filled", fillcolor="#f4f6f8", color="#8a94a0", fontname="Inter", fontsize=11, margin="0.16,0.1"];
+  edge  [color="#5b6570", fontname="Inter", fontsize=9.5, arrowsize=0.7];
+
+  client [label="Client uploads a scan, photo or PDF", fillcolor="#ffffff"];
+  gw     [label="Gateway (FastAPI)  :8001\njob queue, status polling"];
+  ocr    [label="OCR  :7862\nPaddleOCR-VL-1.5 + layout (vLLM  :8118)"];
+  cls    [label="classify\ndocument type"];
+  ext    [label="extract (LLM)\nGemma-4 on llama.cpp  :8070\nfills an intermediate schema, not FHIR"];
+  map    [label="fhir_mapper\ndeterministic code, LOINC table,\nevidence tied to the page"];
+  val    [label="validate\nFHIR R5 schema, grounding,\nambiguous dates, confidence", fillcolor="#fff6dd", color="#c9a227"];
+  held   [label="NEEDS_REVIEW\nbundle held, not delivered", fillcolor="#fde9e7", color="#c0554a"];
+  deliver[label="Node.js downstream\n(default delivery)", fillcolor="#ffffff", penwidth=1.8, color="#2f6f9f"];
+  hapi   [label="HAPI FHIR\nopt-in, manual push", style="rounded,dashed,filled", fillcolor="#ffffff"];
+  legacy [label="legacy mapper (LLM)\nwrites the whole FHIR bundle,\nthen regex repair", style="rounded,dashed,filled", fillcolor="#ffffff"];
+
+  client -> gw -> ocr -> cls -> ext -> map -> val;
+  val -> deliver [label=" pass"];
+  val -> held [label=" low confidence or\n failed validation", color="#c0554a", fontcolor="#c0554a"];
+  held -> deliver [label=" a person approves:\n POST .../approve-and-deliver", style=dashed, constraint=false];
+  ocr -> legacy [label=" DOC2FHIR_STRUCTURED_\n PIPELINE_ENABLED=false\n (no review gate)", style=dashed];
+  legacy -> deliver [style=dashed];
+  deliver -> hapi [style=dashed, label=" fallback"];
+  {rank=same; cls; legacy}
+}
