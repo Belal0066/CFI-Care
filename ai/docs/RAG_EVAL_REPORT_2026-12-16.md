@@ -81,19 +81,19 @@ the 27 false-premise questions, where it looks for an item before saying the rec
 - False-premise questions are slower in rag-v2 (P50 28.5 s against 7.1 s), because it searches before declining.
 - GPU time: 730 s for 200 questions on 2 GPUs, 192 answered; model loading not included. Not a load test.
 
-## 6. What each CV line can claim
+## 6. What the results support
 
-| Line | Supported wording |
+| Topic | Supported statement |
 |---|---|
-| 1. Design | Built an agentic clinical RAG system over FHIR records with LangGraph: a ReAct planner over typed SQL-on-FHIR tools, hybrid search as a fallback, an MCP server for medical literature and charts, answers rendered and checked by code, patient-scoped access |
-| 2. Accuracy | Raised answer accuracy from about 44% to 79% on 200 unseen FHIRPath-QA questions (paired McNemar p < 0.001) with the same model. 38.5% to 79.0% is the frozen automatic score; if quoted, call it that (section 8); separately, raised held-out retrieval recall@5 from 0.42 to 0.58 |
-| 3. Safety | Cut confident wrong answers from about 45% to 7% (frozen automatic score: 51% to 7.5%); declined 24 of 27 false-premise questions (baseline 17) |
-| 4. Isolation | 0 cross-patient leaks in 5,000 automated retrieval tests and 20 adversarial prompts. The 5,000 cover search, not the SQL tools, which have unit tests and the 247 final questions |
-| 5. Serving | Served MedGemma 2 26B-A4B on 2x T4 at P50 5.3 s and P95 18.4 s per question (2 concurrent), about 0.002 GPU-hours per answered question |
+| Design | Built an agentic clinical RAG system over FHIR records with LangGraph: a ReAct planner over typed SQL-on-FHIR tools, hybrid search as a fallback, an MCP server for medical literature and charts, answers rendered and checked by code, patient-scoped access |
+| Accuracy | Answer accuracy rose from about 44% to 79% on 200 unseen FHIRPath-QA questions (paired McNemar p < 0.001) with the same model. The frozen automatic score is 38.5% to 79.0% (section 8). Separately, held-out retrieval recall@5 rose from 0.42 to 0.58 |
+| Safety | Confident wrong answers fell from about 45% to 7% (frozen automatic score: 51% to 7.5%); declined 24 of 27 false-premise questions (baseline 17) |
+| Isolation | 0 cross-patient leaks in 5,000 automated retrieval tests and 20 adversarial prompts. The 5,000 cover search, not the SQL tools, which have unit tests and the 247 final questions |
+| Serving | MedGemma 2 26B-A4B on 2x T4 at P50 5.3 s and P95 18.4 s per question (2 concurrent), about 0.002 GPU-hours per answered question |
 
-Do not write that search or reranking caused the accuracy gain, that the system reached 90%, or "proven zero leakage".
-Correction, same day: this table first said "2 MCP servers". There is one server (`mcps/main.py`) with two tools, `get_medical_data` and
-`render_clinical_viz`. No question in this evaluation used it, so none of these numbers measure it.
+Not supported by this evaluation: that search or reranking caused the accuracy gain, that the system reached 90%, or that leakage is proven to be zero.
+
+Note: there is one MCP server (`mcps/main.py`) with two tools, `get_medical_data` and `render_clinical_viz`. No question in this evaluation used it, so none of these numbers measure it.
 
 ## 7. Limits
 

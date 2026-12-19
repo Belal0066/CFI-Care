@@ -234,13 +234,13 @@ None of these is fixed; the code stays frozen at `e355141` for this report.
 
 Proposed fixes and their reasoning: `doc2fhir-engineering-upgrades.md`.
 
-## 11. What the evidence supports saying
+## 11. What the evidence supports
 
 Supported, with the conditions attached:
-- "Converted 200 held-out synthetic lab report images (clean scans and phone photos) to FHIR R5 with 100% schema validity and field F1 0.855 (0.926 on clean scans), on one L4 GPU at a median 46 s and $0.013 per page (wall clock)."
-- "Measured and root-caused silent errors (9.5%); found that one LLM failure mode causes 57% of value errors."
-- "On the same 200 pages, PaddleOCR-VL's text was missing 3 of 2,880 current result values on clean scans and 96 (3.3%) on photos, against 35 (1.2%) and 1,813 (63%) for Tesseract 5.3.4 at default settings." (A ceiling on values lost, not a read-accuracy figure.)
-- "Built a 927,665-point hybrid (dense + sparse) index of the MIMIC-IV FHIR demo on Kaggle T4s, with checksum-verified shards."
+- 200 held-out synthetic lab report images (clean scans and phone photos) were converted to FHIR R5 with 100% schema validity and field F1 0.855 (0.926 on clean scans), on one L4 GPU at a median 46 s and $0.013 per page (wall clock).
+- 19 of 200 documents (9.5%) were delivered with a wrong value and no warning. One LLM failure mode, reading an earlier-date column, accounts for 57% of the value errors.
+- On the same 200 pages, PaddleOCR-VL's text was missing 3 of 2,880 current result values on clean scans and 96 (3.3%) on photos, against 35 (1.2%) and 1,813 (63%) for Tesseract 5.3.4 at default settings. This is a ceiling on values lost, not a read-accuracy figure.
+- The Clinical RAG index holds 927,665 points (dense and sparse vectors) from the MIMIC-IV FHIR demo, with checksum-verified shards.
 
 Not supported:
 - That PaddleOCR-VL has a lower whole-page error rate than Tesseract (on clean scans it does not), or anything against a tuned Tesseract.
