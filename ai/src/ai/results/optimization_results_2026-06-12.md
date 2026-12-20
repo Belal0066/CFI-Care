@@ -1,3 +1,7 @@
+> **Deprecated (June 2026). Do not quote these numbers.** They come from a 10-document corpus, too small to show how the
+> system performs. The file is kept only as the record behind [ADR-002](../../../docs/adr/002-hybrid-retrieval-manual-rrf.md).
+> Current results: [RAG evaluation, 2026-12-16](../../../docs/RAG_EVAL_REPORT_2026-12-16.md).
+
 # Agentic RAG Optimization Results — 2026-06-12
 
 ## Summary

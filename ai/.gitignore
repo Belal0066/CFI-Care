@@ -104,3 +104,7 @@ docs/ENGINEERING_DEMO_WALKTHROUGH_DOC2FHIR.md
 docs/doc2fhir-engineering-upgrades.md
 docs/clinical-rag-console/
 docs/ML_SYSTEMS_REVIEW.md
+
+# Local benchmark output; only the deprecated report behind ADR-002 stays tracked
+src/ai/results/*
+!src/ai/results/optimization_results_2026-06-12.md

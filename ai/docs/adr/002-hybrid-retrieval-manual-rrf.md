@@ -43,7 +43,7 @@ Option D.
 - The RRF implementation is custom code that has to be maintained and could silently drift from the standard RRF formula without a dedicated unit test comparing it against a reference implementation (not confirmed to exist,  flag as unverified, not as absent, since this wasn't specifically checked).
 
 ### New risks
-- All retrieval benchmark numbers currently in [`ai/src/ai/README.md`](../../src/ai/README.md#results) (Recall@3 0.408, Recall@10 0.875) are measured against a 10-document corpus,  too small to be conclusive at the stated targets (>0.90, >0.95). The parameter choices in this ADR (RRF constant, thresholds) are therefore tuned against a benchmark too small to trust the tuning itself.
+- The June 2026 retrieval benchmark numbers (Recall@3 0.408, Recall@10 0.875, in [`results/optimization_results_2026-06-12.md`](../../src/ai/results/optimization_results_2026-06-12.md)) were measured against a 10-document corpus,  too small to be conclusive at the stated targets (>0.90, >0.95). The parameter choices in this ADR (RRF constant, thresholds) are therefore tuned against a benchmark too small to trust the tuning itself.
 
 ## Evidence
 - `requirements.txt:9`,  `qdrant-client==1.7.0`.
