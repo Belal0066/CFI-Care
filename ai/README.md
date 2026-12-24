@@ -17,7 +17,9 @@ Two systems for medical records, built on open models and **measured on held-out
 
 ## Project demo
 
-Watch the demo video: [cfi-care-final-cut.mp4](brag-final/cfi-care-final-cut.mp4)
+<video src="https://github.com/Belal0066/CFI-Care/raw/main/ai/brag-final/cfi-care-final-cut.mp4" controls width="100%"></video>
+
+If the video does not play in your browser, [download cfi-care-final-cut.mp4](https://github.com/Belal0066/CFI-Care/raw/main/ai/brag-final/cfi-care-final-cut.mp4).
 
 
 Most of this repository's value is in the evidence, not the architecture. Each system was frozen at a tagged commit and then tested on data it had never seen, the scorers were written down before the answers were read, and the results below include the parts that did not work. If you read one thing next, read the two evaluation reports linked under [Measured results](#measured-results).
