@@ -17,7 +17,7 @@ Two systems for medical records, built on open models and **measured on held-out
 
 ## Project demo
 
-<video src="https://github.com/Belal0066/CFI-Care/raw/main/ai/brag-final/cfi-care-final-cut.mp4" controls width="100%"></video>
+https://github.com/user-attachments/assets/f81bb853-30e7-4e7b-b78a-b2b4945ea772
 
 If the video does not play in your browser, [download cfi-care-final-cut.mp4](https://github.com/Belal0066/CFI-Care/raw/main/ai/brag-final/cfi-care-final-cut.mp4).
 
