@@ -1,4 +1,4 @@
-# DocOnFHIR — Medical Document to FHIR Pipeline
+# DOC2FHIR — Medical Document to FHIR Pipeline
 
 Scanned medical reports (PDF) → OCR → structured extraction → FHIR mapping → delivery.
 
