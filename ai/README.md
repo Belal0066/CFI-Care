@@ -15,6 +15,11 @@ Two systems for medical records, built on open models and **measured on held-out
 - **Clinical AI System**: an agent that answers questions about one patient's history from their FHIR record, with every answer traceable to rows it actually looked up.
 - **DOC2FHIR**: a pipeline that turns a scanned or photographed lab report into a validated FHIR R5 bundle, and holds anything it is unsure about for a person instead of delivering it.
 
+## Project demo
+
+Watch the demo video: [cfi-care-final-cut.mp4](brag-final/cfi-care-final-cut.mp4)
+
+
 Most of this repository's value is in the evidence, not the architecture. Each system was frozen at a tagged commit and then tested on data it had never seen, the scorers were written down before the answers were read, and the results below include the parts that did not work. If you read one thing next, read the two evaluation reports linked under [Measured results](#measured-results).
 
 ## Measured results
